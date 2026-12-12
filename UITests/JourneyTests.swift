@@ -1,14 +1,16 @@
 import UIKit
 import XCTest
 
-/// Both device-family jobs import through the system PasteButton and exercise the production store.
+/// Run each journey against its own disk store, reusing it only across that journey's relaunches.
 @MainActor
 final class JourneyTests: XCTestCase {
-    private var app = XCUIApplication()
+    private let app = XCUIApplication()
+    private let storeID = UUID().uuidString
 
     private func launch(style: String = "Light", largeText: Bool = false) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AppleInterfaceStyle", style]
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
@@ -42,18 +44,19 @@ final class JourneyTests: XCTestCase {
     private func tap(_ identifier: String, pane: Pane = .sheet) {
         let element = app.buttons[identifier].firstMatch
         scroll(until: element, pane: pane)
+        if !element.isEnabled {
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: element)
+            wait(for: [enabled], timeout: 5)
+        }
         element.tap()
     }
 
     private func importFixture(_ resource: String) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
         let text = try String(contentsOf: url, encoding: .utf8)
-        tap("exchange", pane: .roster)
         UIPasteboard.general.string = text
-        let paste = app.buttons["import-paste"].firstMatch
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        scroll(until: paste)
-        paste.tap()
+        tap("exchange", pane: .roster)
+        tap("import-paste")
         tap("import-preview")
         tap("confirm-import")
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
@@ -73,7 +76,10 @@ final class JourneyTests: XCTestCase {
             scroll(until: importMode, upward: false)
             importMode.tap()
             tap("import-paste")
-            XCTAssertEqual(app.textViews["exchange-text"].value as? String, output)
+            let editor = app.textViews["exchange-text"]
+            let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", output), object: editor)
+            wait(for: [pasted], timeout: 10)
+            XCTAssertEqual(editor.value as? String, output)
         }
         app.buttons["Close"].tap()
         return output
@@ -89,14 +95,19 @@ final class JourneyTests: XCTestCase {
 
     private func pinSwap() {
         tab("Insights")
-        app.segmentedControls.buttons["Swap"].tap()
+        let swap = app.segmentedControls.buttons["Swap"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 10))
+        swap.tap()
         tap("Constraints and preferences")
         tap("pin-incoming")
-        let band = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "terrain-boosted priority")).firstMatch
+        let band = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "terrain-boosted priority")).firstMatch
         scroll(until: band)
         band.tap()
         tap("pin-outgoing")
-        app.buttons["Kingambit"].firstMatch.tap()
+        let outgoing = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Kingambit")).firstMatch
+        XCTAssertTrue(outgoing.waitForExistence(timeout: 5))
+        outgoing.tap()
         app.buttons["Done"].tap()
     }
 
@@ -108,11 +119,11 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Preview change"].waitForExistence(timeout: 10))
     }
 
-    private func assertGround(_ summary: String) {
-        tab("Weakness")
-        let line = app.descendants(matching: .any).matching(identifier: "defense-ground").firstMatch
+    private func assertSummary(_ summary: String, at identifier: String) {
+        let line = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
         scroll(until: line)
-        let content = [line.label, line.value as? String ?? "", line.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")].joined(separator: " ")
+        let labels = line.staticTexts.allElementsBoundByIndex.map(\.label)
+        let content = ([line.label, line.value as? String ?? ""] + labels).joined(separator: " ")
         XCTAssertTrue(content.contains(summary), content)
     }
 
@@ -120,13 +131,12 @@ final class JourneyTests: XCTestCase {
         launch()
         try importFixture("ground-trio")
         let original = exportText()
-        assertGround("2 weak, 1 immune")
+        tab("Weakness")
+        assertSummary("2 weak, 1 immune", at: "defense-ground")
 
         pinSwap()
         openSwap()
-        let ground = app.descendants(matching: .any).matching(identifier: "change-defense-ground").firstMatch
-        scroll(until: ground)
-        XCTAssertTrue(ground.label.contains("1 weak, 1 resistant, 1 immune"), ground.label)
+        assertSummary("1 weak, 1 resistant, 1 immune", at: "change-defense-ground")
         app.buttons["Cancel"].tap()
         tab("Builder")
         XCTAssertEqual(exportText(), original)
@@ -134,7 +144,8 @@ final class JourneyTests: XCTestCase {
         tab("Insights")
         openSwap()
         app.buttons["Apply"].tap()
-        assertGround("1 weak, 1 resistant, 1 immune")
+        tab("Weakness")
+        assertSummary("1 weak, 1 resistant, 1 immune", at: "defense-ground")
         tab("Builder")
         tap("Undo last edit", pane: .roster)
         XCTAssertEqual(exportText(), original)
@@ -156,13 +167,13 @@ final class JourneyTests: XCTestCase {
         launch(style: "Dark")
         try importFixture("ground-six")
         tab("Insights")
+        XCTAssertTrue(app.segmentedControls.buttons["Swap"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.segmentedControls.buttons["Add"].exists)
-        XCTAssertTrue(app.segmentedControls.buttons["Swap"].exists)
         tab("Builder")
         tap("member-clefable", pane: .roster)
         tap("edit-move-4", pane: .editor)
         let search = app.searchFields.firstMatch
-        if !search.isHittable { app.swipeDown() }
+        scroll(until: search, upward: false)
         search.tap()
         search.typeText("Protect")
         let protect = app.buttons["choose-move-protect"]

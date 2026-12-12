@@ -13,10 +13,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - name: Test the committed offline snapshot
         run: |
           python3 Tools/Catalog/check.py
+          if python3 Tools/Catalog/check.py --db Tests/PokelyticsCoreTests/Fixtures/fixture.sqlite; then
+            echo "The release gate accepted a test database."
+            exit 1
+          fi
           swift test
       - name: Rebuild pinned data and compare logical content
         run: |
@@ -43,11 +50,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - name: Prepare offline reference validator
-        run: Tools/Catalog/prepare.sh
-      - run: Tools/test-simulator.sh ${{ matrix.family }}
-      - name: Verify unsigned release build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the committed release snapshot
         run: xcodebuild -scheme Pokelytics -project Pokelytics.xcodeproj -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Prepare offline reference validator
+        run: |
+          Tools/Catalog/prepare.sh
+          git diff --exit-code -- '*.json'
+      - run: Tools/test-simulator.sh ${{ matrix.family }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
