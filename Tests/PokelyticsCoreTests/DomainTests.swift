@@ -1,0 +1,91 @@
+import Foundation
+import XCTest
+@testable import PokelyticsCore
+
+final class DomainTests: XCTestCase {
+    private struct StatCase: Decodable {
+        let species: SpeciesRecord
+        let nature: NatureRecord
+        let level: Int
+        let evs, ivs, expected: Stats
+    }
+    private func file(_ name: String, _ ext: String) throws -> URL {
+        try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures"))
+    }
+    func testStatsAgainstPinnedSimulator() throws {
+        let data = try Data(contentsOf: file("stat-references", "json"))
+        let cases = try JSONDecoder().decode([StatCase].self, from: data)
+        XCTAssertEqual(cases.count, 60)
+        for sample in cases {
+            let set = PokemonSet(species: sample.species.id, level: sample.level, evs: sample.evs, ivs: sample.ivs)
+            XCTAssertEqual(StatCalculator.calculate(set: set, species: sample.species, nature: sample.nature),
+                           sample.expected, "\(sample.species.name), level \(sample.level), \(sample.nature.name)")
+        }
+    }
+    func testRejectsInvalidNumericInputs() {
+        let species = SpeciesRecord(id: "example", name: "Example", num: 1, types: [.normal], baseStats: .perfect)
+        var set = PokemonSet(species: species.id)
+        for key in Stat.allCases {
+            set.evs[key] = 253
+            XCTAssertNil(StatCalculator.calculate(set: set, species: species, nature: nil))
+            set.evs[key] = 0
+            set.ivs[key] = -1
+            XCTAssertNil(StatCalculator.calculate(set: set, species: species, nature: nil))
+            set.ivs[key] = 31
+        }
+        for level in [0, 101] {
+            set.level = level
+            XCTAssertNil(StatCalculator.calculate(set: set, species: species, nature: nil))
+        }
+        set.level = 100
+        set.evs = Stats(hp: 252, atk: 252, def: 7)
+        XCTAssertNil(StatCalculator.calculate(set: set, species: species, nature: nil))
+        set.evs.def = 6
+        XCTAssertNotNil(StatCalculator.calculate(set: set, species: species, nature: nil))
+    }
+    func testChartAgainstPinnedDex() throws {
+        let data = try Data(contentsOf: file("type-chart", "json"))
+        let chart = try JSONDecoder().decode([String: [String: Double]].self, from: data)
+        for attack in PokeType.allCases {
+            for defense in PokeType.allCases {
+                XCTAssertEqual(attack.effectiveness(against: defense), chart[attack.rawValue]?[defense.rawValue])
+            }
+        }
+        XCTAssertEqual(PokeType.ice.effectiveness(against: [.ground,.flying]), 4)
+        XCTAssertEqual(PokeType.grass.effectiveness(against: [.grass,.steel]), 0.25)
+        XCTAssertEqual([[.dark,.steel], [.ground,.steel], [.dragon,.flying]].map(PokeType.ground.effectiveness), [2,2,0])
+    }
+    func testCatalogAndReleaseGate() throws {
+        let url = try file("fixture", "sqlite")
+        let catalog = try Catalog.load(from: url)
+        XCTAssertFalse(catalog.complete)
+        XCTAssertEqual(catalog.resolve("Rotom W"), "rotomwash")
+        XCTAssertNotNil(catalog.species[catalog.resolve("Rotom-Wash")])
+        XCTAssertThrowsError(try Catalog.load(from: url, requireComplete: true))
+        XCTAssertThrowsError(try Catalog.load(from: file("type-chart", "json")))
+        XCTAssertThrowsError(try Catalog.load(from: url.appendingPathExtension("missing")))
+    }
+    func testFormRequirementsSurviveSpeciesEdits() {
+        let form = SpeciesRecord(id: "form", name: "Form", num: 2, types: [.rock], requiredItems: ["mask"],
+                                 requiredMove: "signature", requiredAbility: "sturdy", requiredTeraType: "Rock")
+        let catalog = Catalog(revision: "test", species: [form.id:form])
+        let team = Team(members: [Member(set: PokemonSet(species: form.id, ability: "runaway", teraType: .flying))])
+        let issues = TeamValidator.issues(team, catalog: catalog)
+        for field in ["Ability", "Item", "Moves", "Tera type"] {
+            XCTAssertTrue(issues.contains { $0.field == field && $0.severity == .error })
+        }
+    }
+    func testKnownRulesAndDraftClassification() throws {
+        let form = SpeciesRecord(id: "rotomwash", name: "Rotom-Wash", num: 479, types: [.water,.electric])
+        let base = SpeciesRecord(id: "rotom", name: "Rotom", num: 479, types: [.ghost,.electric])
+        let catalog = Catalog(revision: "test", species: [form.id:form, base.id:base], aliases: ["wash":form.id])
+        let team = Team(members: [Member(set: PokemonSet(species: "wash", moves: ["surf","surf"])),
+                                  Member(set: PokemonSet(species: "rotom"))])
+        let issues = TeamValidator.issues(team, catalog: catalog)
+        XCTAssertTrue(issues.contains { $0.memberID == team.members[1].id && $0.field == "Species" && $0.severity == .error })
+        XCTAssertTrue(issues.contains { $0.memberID == team.members[0].id && $0.message.contains("distinct") })
+        XCTAssertTrue(issues.contains { $0.field == "Ability" && $0.severity == .incomplete })
+        XCTAssertEqual(catalog.resolve("Wash"), form.id)
+        XCTAssertEqual(try JSONDecoder().decode(Team.self, from: JSONEncoder().encode(team)), team)
+    }
+}
