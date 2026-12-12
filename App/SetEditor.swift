@@ -92,13 +92,14 @@ struct SpeciesBrowser: View {
 }
 
 private enum EditorSheet: Identifiable {
-    case species, ability, item, level, stat(Stat, Bool), move(Int), replacement(String)
+    case species, ability, item, level, happiness, stat(Stat, Bool), move(Int), replacement(String)
     var id: String {
         switch self {
         case .species: "species"
         case .ability: "ability"
         case .item: "item"
         case .level: "level"
+        case .happiness: "happiness"
         case let .stat(s, iv): "\(s.rawValue)-\(iv)"
         case let .move(i): "move\(i)"
         case let .replacement(id): "replace-\(id)"
@@ -110,6 +111,7 @@ struct SetEditor: View {
     let workspace: Workspace
     let memberID: UUID
     @State private var sheet: EditorSheet?
+    @State private var deleteMember = false
 
     private var member: Member? { workspace.team.members.first { $0.id == memberID } }
     private var catalog: Catalog { workspace.catalog }
@@ -153,6 +155,7 @@ struct SetEditor: View {
                     buildFields(set)
                     moves(set)
                     stats(set)
+                    optionalDetails(set)
                     let issues = TeamValidator.issues(workspace.team, catalog: catalog).filter { $0.memberID == member.id }
                     if !issues.isEmpty {
                         Section("Set review") {
@@ -161,6 +164,13 @@ struct SetEditor: View {
                             }
                         }
                     }
+                    Section {
+                        Button("Remove member", role: .destructive) { deleteMember = true }
+                    }
+                }
+                .confirmationDialog("Remove this member?", isPresented: $deleteMember, titleVisibility: .visible) {
+                    Button("Remove member", role: .destructive) { workspace.remove(memberID) }
+                    Button("Cancel", role: .cancel) {}
                 }
                 .navigationTitle(set.nickname ?? catalog.species[set.species]?.name ?? set.species)
                 .navigationBarTitleDisplayMode(.inline)
@@ -186,9 +196,42 @@ struct SetEditor: View {
                 }
             }
             Button { sheet = .level } label: { LabeledContent("Level", value: "\(set.level)") }
-            Picker("Tera type", selection: field(\.teraType, fallback: nil)) {
-                Text("Unspecified").tag(PokeType?.none)
-                ForEach(PokeType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+            Picker("Tera type", selection: Binding(get: {
+                member?.set.stellarTera == true ? "stellar" : (member?.set.teraType?.rawValue ?? "")
+            }, set: { type in
+                update { $0.teraType = PokeType(rawValue: type); $0.stellarTera = type == "stellar" ? true : nil }
+            })) {
+                Text("Unspecified").tag("")
+                ForEach(PokeType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0.rawValue) }
+                Text("Stellar").tag("stellar")
+            }
+        }
+    }
+
+    @ViewBuilder private func optionalDetails(_ set: PokemonSet) -> some View {
+        Section {
+            DisclosureGroup("Showdown details") {
+                Picker("Gender", selection: field(\.gender, fallback: nil)) {
+                    Text("Unspecified").tag(String?.none)
+                    Text("Male").tag(Optional("M"))
+                    Text("Female").tag(Optional("F"))
+                    Text("Genderless").tag(Optional("N"))
+                }
+                Picker("Shiny", selection: field(\.shiny, fallback: nil)) {
+                    Text("Unspecified").tag(Bool?.none)
+                    Text("Yes").tag(Optional(true))
+                    Text("No").tag(Optional(false))
+                }
+                TextField("Poké Ball", text: Binding(get: { member?.set.pokeball ?? "" }, set: { value in
+                    update { $0.pokeball = value.isEmpty ? nil : value }
+                }))
+                Button { sheet = .happiness } label: {
+                    LabeledContent("Happiness", value: set.happiness.map(String.init) ?? "Unspecified")
+                }
+                if set.happiness != nil {
+                    Button("Clear happiness") { update { $0.happiness = nil } }
+                }
+                ForEach(set.extraLines.indices, id: \.self) { Text(set.extraLines[$0]) }
             }
         }
     }
@@ -265,12 +308,16 @@ struct SetEditor: View {
             replacement(species, set: set)
         case .ability:
             let ids = catalog.species[set.species]?.abilities ?? []
-            EffectPicker(title: "Ability", records: ids.compactMap { catalog.abilities[$0] }, acceptsNone: false) { choice in
+            EffectPicker(title: "Ability", records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible), acceptsNone: false) { choice in
                 update { $0.ability = choice }; sheet = nil
             }
         case .item:
             EffectPicker(title: "Held item", records: catalog.items.values.filter(\.eligible), acceptsNone: true) { choice in
                 update { $0.item = choice }; sheet = nil
+            }
+        case .happiness:
+            ExactNumber(title: "Happiness", initial: set.happiness ?? 255, allowed: 0...255, stride: 1, budget: nil) { value in
+                update { $0.happiness = value }; sheet = nil
             }
         case .level:
             ExactNumber(title: "Level", initial: set.level, allowed: 1...100, stride: 1, budget: nil) { value in
@@ -410,7 +457,7 @@ private struct MovePicker: View {
 
     private var rows: [MoveRecord] {
         (catalog.learnsets[set.species] ?? []).compactMap { catalog.moves[$0] }.filter { move in
-            (category == nil || move.category == category) &&
+            move.eligible && (category == nil || move.category == category) &&
                 (query.isEmpty || move.name.localizedCaseInsensitiveContains(query)) &&
                 !set.moves.enumerated().contains { $0.offset != slot && $0.element == move.id }
         }.sorted { $0.name < $1.name }
