@@ -147,6 +147,35 @@ final class ExchangeTests: XCTestCase {
         }
     }
 
+    func testStartingFormPreviewAndLegality() throws {
+        let catalog = try Catalog.bundled()
+        let active = Team()
+        let shorthand = "Pika (Ogerpon) @ Wellspring Mask\nAbility: Water Absorb\nJolly Nature\n- Ivy Cudgel"
+        let preview = ImportPreview(text: shorthand, mode: .newTeam, active: active, catalog: catalog)
+        XCTAssertTrue(preview.diagnostics.contains { $0.line == 1 && $0.field == "Species" && $0.severity == .info })
+        let team = try preview.confirmed(against: active)
+        let result = try XCTUnwrap(team.members.first?.set)
+        XCTAssertEqual(result.nickname, "Pika")
+        XCTAssertEqual(result.species, "ogerponwellspring")
+        XCTAssertTrue(ShowdownCodec.export(result, catalog: catalog).hasPrefix("Pika (Ogerpon-Wellspring)"))
+        var base = result
+        base.species = "ogerpon"
+        XCTAssertTrue(ShowdownCodec.semanticallyEqual(base, result, catalog: catalog))
+        XCTAssertEqual(TeamAnalyzer.compile(base, catalog: catalog).incoming[.fire], 1)
+        for (lead, target) in [("Rockruff\nAbility: Own Tempo", "rockruffdusk"),
+                               ("Greninja\nAbility: Battle Bond", "greninjabond"),
+                               ("Keldeo\n- Secret Sword", "keldeoresolute")] {
+            let draft = ImportPreview(text: lead, mode: .newTeam, active: active, catalog: catalog)
+            XCTAssertEqual(draft.proposed.members.first?.set.species, target)
+        }
+        for invalid in ["Hoopa\n- Hyperspace Fury", "Hoopa-Unbound\n- Hyperspace Hole",
+                        "Ogerpon @ Hearthflame Mask\nAbility: Mold Breaker", "Pikachu (Kingambit)",
+                        "Pika (Kingambit)\n\nPika (Dragonite)"] {
+            let blocked = ImportPreview(text: invalid, mode: .newTeam, active: active, catalog: catalog)
+            XCTAssertFalse(blocked.canConfirm, invalid)
+        }
+    }
+
     private func fixture(_ name: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return try String(contentsOf: root.appendingPathComponent("Fixtures/\(name).txt"), encoding: .utf8)

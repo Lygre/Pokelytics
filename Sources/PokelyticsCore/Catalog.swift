@@ -1,7 +1,14 @@
 import Foundation
 import CSQLite
 
+struct FormRule: Codable, Hashable, Sendable {
+    enum Field: String, Codable, Sendable { case ability, item, move }
+    let field: Field
+    let value, target: String
+}
+
 public struct SpeciesRecord: Codable, Sendable, Hashable, Identifiable {
+    private(set) var formRules: [FormRule]?
     public let id, name: String
     public let requiredItems: [String]?
     public let requiredMove, requiredAbility, requiredTeraType, gender: String?
@@ -102,6 +109,21 @@ public struct Catalog: Sendable {
     public func resolve(_ text: String) -> String {
         let id = Self.canonicalID(text)
         return aliases[id] ?? id
+    }
+
+    /// The validator determines the starting form before checking typing and eligibility.
+    public func effectiveSpecies(for set: PokemonSet) -> SpeciesRecord? {
+        guard let selected = species[resolve(set.species)] else { return nil }
+        guard let rules = selected.formRules else { return selected }
+        for rule in rules {
+            let matches = switch rule.field {
+            case .item: set.item.map(resolve) == rule.value
+            case .ability: set.ability.map(resolve) == rule.value
+            case .move: set.moves.contains { resolve($0) == rule.value }
+            }
+            if matches { return species[rule.target] }
+        }
+        return selected
     }
 
     public static func bundled() throws -> Catalog {

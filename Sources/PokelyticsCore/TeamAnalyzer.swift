@@ -74,7 +74,7 @@ public enum TeamAnalyzer {
     public static let assumptions = "Uses base typing and equipped ordinary damaging moves against single types. Field effects, conditional abilities, items, Terastallization, fixed damage and variable typing are excluded. Matchups alone cannot predict a safe switch or a knockout."
 
     public static func compile(_ set: PokemonSet, catalog: Catalog) -> MemberFeatures {
-        let species = catalog.species[catalog.resolve(set.species)]
+        let species = catalog.effectiveSpecies(for: set)
         let name = set.nickname ?? species?.name ?? set.species
         var missing: [String] = []
         var excluded: [String] = []

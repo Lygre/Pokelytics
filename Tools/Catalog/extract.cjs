@@ -50,6 +50,7 @@ for (const move of dex.moves.all().filter(official)) {
     });
 }
 const availableMoves = records.move.filter(m => m.eligible).map(m => dex.moves.get(m.id));
+const formItems = records.item.filter(i => i.eligible && dex.items.get(i.id).forcedForme);
 // Dex.all() omits generated cosmetic formes, including seasonal and flower variants.
 const speciesByID = new Map(dex.species.all().map(s => [s.id, s]));
 for (const s of dex.species.all()) {
@@ -61,20 +62,42 @@ for (const s of dex.species.all()) {
 }
 for (const species of [...speciesByID.values()].filter(s => official(s) && s.num > 0)) {
     const eligible = !species.battleOnly && !validator.checkSpecies(testSet, species, species, {});
-    records.species.push({
+    const record = {
         id: species.id, num: species.num, name: species.name, baseSpecies: toID(species.baseSpecies),
         types: species.types.map(t => t.toLowerCase()), baseStats: species.baseStats, maxHP: species.maxHP ?? null,
         abilities: [...new Set(Object.values(species.abilities).map(toID))], eligible,
         requiredItems: (species.requiredItems ?? []).map(toID), requiredAbility: toID(species.requiredAbility) || null,
         requiredMove: toID(species.requiredMove) || null, requiredTeraType: toID(species.requiredTeraType) || null,
         gender: species.gender || null,
-    });
+    };
+    records.species.push(record);
     if (!eligible) continue;
-    // Validate each species/move pair separately. The full-set validator additionally checks
-    // combinations, transfer conflicts, ability restrictions, required items and other clauses.
-    for (const move of availableMoves) {
-        if (!validator.checkCanLearn(move, species)) learnsets.push([species.id, toID(move.name)]);
+
+    // Showdown's form validator both rejects illegal pairings and rewrites starting forms.
+    // Probe independent triggers with the remaining required fields already satisfied.
+    const formRules = [];
+    function checkForm(field, value) {
+        const trial = {
+            species: species.name, item: species.requiredItems?.[0] ?? '',
+            ability: species.abilities[0], moves: species.requiredMove ? [species.requiredMove] : [],
+        };
+        if (field === 'move') trial.moves.push(value);
+        else trial[field] = value;
+        if (validator.validateForme(trial).length) return false;
+        const target = toID(trial.species);
+        if (target !== species.id) formRules.push({field, value: toID(value), target});
+        return true;
     }
+    if (!record.requiredItems.length) {
+        for (const item of formItems) checkForm('item', item.name);
+    }
+    for (const ability of record.abilities) checkForm('ability', ability);
+    for (const move of availableMoves) {
+        if (!validator.checkCanLearn(move, species) && checkForm('move', move.name)) {
+            learnsets.push([species.id, toID(move.name)]);
+        }
+    }
+    if (formRules.length) record.formRules = formRules;
 }
 const setRows = fs.readFileSync(path.join(__dirname, 'sets.tsv'), 'utf8').trimEnd().split('\n').slice(1);
 for (const row of setRows) {

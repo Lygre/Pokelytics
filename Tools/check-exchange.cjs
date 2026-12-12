@@ -32,14 +32,19 @@ function normalize(set) {
         ball: toID(set.pokeball), moves: set.moves.map(toID)
     };
 }
-for (const fixture of ['ground-trio', 'ground-six', 'rillaboom', 'itemless-form']) {
+function startingForm(original) {
+    const set = structuredClone(original);
+    assert.deepEqual(validator.validateForme(set), []);
+    return normalize(set);
+}
+for (const fixture of ['ground-trio', 'ground-six', 'rillaboom', 'itemless-form', 'starting-forms']) {
     const input = read(fixture);
     const original = Teams.import(input);
     assert.ok(original?.length);
     assert.equal(validate(original), null, fixture + ' failed legality: ' + validate(original));
-    const expected = original.map(normalize);
+    const expected = original.map(startingForm);
     const upstreamText = Teams.export(structuredClone(original));
-    assert.deepEqual(Teams.import(upstreamText).map(normalize), expected);
+    assert.deepEqual(Teams.import(upstreamText).map(startingForm), expected);
     if (binary !== '--upstream-only') {
         for (const text of [input, upstreamText]) {
             const swift = JSON.parse(execFileSync(binary, [database], {input: text, encoding: 'utf8'}));

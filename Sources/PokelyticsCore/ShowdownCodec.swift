@@ -84,7 +84,7 @@ public enum ShowdownCodec {
 
     public static func normalized(_ original: PokemonSet, catalog: Catalog) -> PokemonSet {
         var set = original
-        set.species = catalog.resolve(set.species)
+        set.species = catalog.effectiveSpecies(for: set)?.id ?? catalog.resolve(set.species)
         set.item = set.item.map(catalog.resolve)
         set.ability = set.ability.map(catalog.resolve)
         set.nature = set.nature.map(catalog.resolve) ?? "serious"
@@ -194,6 +194,14 @@ private struct ShowdownParser {
                 parseField(line, at: number, into: &set)
                 members[last].set = set
             }
+        }
+        // Resolve only after the full set has supplied its ability, item and ordered moves.
+        for index in members.indices {
+            let member = members[index]
+            guard let form = catalog.effectiveSpecies(for: member.set), form.id != member.set.species else { continue }
+            members[index].set.species = form.id
+            issue(startLines[member.id] ?? 0, "Species", "Showdown uses \(form.name) for this build.",
+                  "Confirm this starting form or edit the set.", .info)
         }
     }
 

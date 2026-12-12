@@ -45,6 +45,15 @@ def main():
     check(all(t in references for _, t in db.execute("SELECT alias,target FROM aliases")), "orphan alias")
     for s in ids["species"].values():
         check(all(a in ids["ability"] for a in s["abilities"]), "missing species ability")
+        check(s["baseSpecies"] in ids["species"], "missing base species")
+        check(all(i in ids["item"] for i in s["requiredItems"]), "missing required item")
+        for field, kind in (("requiredMove", "move"), ("requiredAbility", "ability")):
+            check(s[field] is None or s[field] in ids[kind], "missing " + field)
+        for rule in s.get("formRules", []):
+            check(rule["field"] in ("ability", "move", "item") and rule["value"] in ids[rule["field"]],
+                  "unknown form trigger")
+            target = ids["species"].get(rule["target"])
+            check(target and target["num"] == s["num"], "invalid form target")
     for record in ids["set"].values():
         s = record["set"]
         check(record["validated"] and record["revision"] == REVISION, "unvalidated candidate")

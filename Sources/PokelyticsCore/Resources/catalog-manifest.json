@@ -1,10 +1,10 @@
 {
-  "contentSHA256": "329ad68fccd52840f0e22c8284a3633381790b882a57ed677087cd171dc4ae0a",
+  "contentSHA256": "48ce91829edb9076fe031f2df34b65abc14a6278a75665235a6e64eb6a1f456c",
   "counts": {
     "ability": 311,
     "aliases": 2222,
     "item": 540,
-    "learnsets": 46805,
+    "learnsets": 46803,
     "move": 950,
     "nature": 25,
     "set": 24,

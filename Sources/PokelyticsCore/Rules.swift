@@ -49,9 +49,11 @@ public enum TeamValidator {
             func issue(_ field: String, _ message: String, _ severity: ValidationSeverity = .error) {
                 add(field, message, severity, member: member.id)
             }
-            let speciesID = catalog.resolve(set.species)
-            let species = catalog.species[speciesID]
+            let species = catalog.effectiveSpecies(for: set)
             if let species {
+                if species.id != catalog.resolve(set.species) {
+                    issue("Species", "This build starts as \(species.name). Select that form or change the build.", .warning)
+                }
                 if !numbers.insert(species.num).inserted { issue("Species", "Species Clause allows only one member with species number \(species.num).") }
                 if !species.eligible { issue("Species", "\(species.name) is ineligible in Gen 9 OU.") }
             } else {
@@ -80,7 +82,7 @@ public enum TeamValidator {
             }
             if let nickname = set.nickname, !nickname.isEmpty {
                 if nickname.utf16.count > 18 { issue("Nickname", "Use a nickname of at most 18 UTF-16 code units.") }
-                if let other = catalog.species[catalog.resolve(nickname)] {
+                if let other = catalog.species[catalog.resolve(nickname)], other.name.lowercased() == nickname.lowercased() {
                     if other.num != species?.num { issue("Nickname", "A nickname cannot impersonate another species.") }
                 } else if !nicknames.insert(nickname).inserted { issue("Nickname", "Each nickname must be unique.") }
             }
@@ -111,7 +113,7 @@ public enum TeamValidator {
             for id in moveIDs {
                 if let move = catalog.moves[id] {
                     if !move.eligible { issue("Moves", "\(move.name) is ineligible in Gen 9 OU.") }
-                    if species != nil && catalog.learnsets[speciesID]?.contains(id) != true {
+                    if let species, catalog.learnsets[species.id]?.contains(id) != true {
                         issue("Moves", "\(move.name) is absent from this form’s learnset.")
                     }
                 } else { issue("Moves", "Unknown move “\(id)”.") }
