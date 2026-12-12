@@ -56,8 +56,18 @@ struct AnalysisView: View {
                 Section("Incoming matchups") {
                     ForEach(PokeType.allCases, id: \.self) { type in
                         if let row = snapshot.defense[type] {
-                            LabeledContent(type.rawValue.capitalized, value: defenseSummary(row))
-                                .accessibilityIdentifier("defense-" + type.rawValue)
+                            DisclosureGroup {
+                                ForEach([0.0, 0.25, 0.5, 1, 2, 4], id: \.self) { multiplier in
+                                    let ids = row.providers(taking: multiplier)
+                                    if !ids.isEmpty {
+                                        LabeledContent(multiplierText(multiplier) + " · \(ids.count)",
+                                                       value: ids.compactMap { snapshot.names[$0] }.joined(separator: ", "))
+                                    }
+                                }
+                            } label: {
+                                LabeledContent(type.rawValue.capitalized, value: defenseSummary(row))
+                            }
+                            .accessibilityIdentifier("defense-" + type.rawValue)
                         }
                     }
                 }

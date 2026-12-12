@@ -22,7 +22,9 @@ private final class InsightsModel {
     func invalidate() { token = UUID(); request = nil; report = nil }
 
     func refresh(team: Team, catalog: Catalog, savedTeams: [Team] = []) async {
-        let current = RecommendationRequest(team: team, options: options, savedTeams: savedTeams)
+        var effective = options
+        if team.members.count == 6 { effective.mode = .swap }
+        let current = RecommendationRequest(team: team, options: effective, savedTeams: savedTeams)
         request = current
         report = nil
         failure = nil
@@ -74,7 +76,7 @@ struct InsightsView: View {
         List {
             Section {
                 Picker("Action", selection: Binding(get: {
-                    model.options.mode ?? (workspace.team.members.count == 6 ? .swap : .add)
+                    workspace.team.members.count == 6 ? .swap : (model.options.mode ?? .add)
                 }, set: { model.options.mode = $0 })) {
                     if workspace.team.members.count < 6 { Text("Add").tag(ActionMode.add) }
                     Text("Swap").tag(ActionMode.swap)
@@ -88,7 +90,9 @@ struct InsightsView: View {
                 }
                 if !report.ranked.isEmpty {
                     Section(resultTitle(report)) {
-                        if model.options.pinnedSet != nil {
+                        if workspace.team.members.isEmpty {
+                            starterChoices(report)
+                        } else if model.options.pinnedSet != nil {
                             ForEach(report.ranked, id: \.id) { choice in row(choice) }
                         } else {
                             ForEach(report.groups, id: \.species) { group in
@@ -152,6 +156,23 @@ struct InsightsView: View {
         }
     }
 
+    @ViewBuilder private func starterChoices(_ report: SearchReport) -> some View {
+        ForEach(UtilityRole.allCases, id: \.self) { role in
+            let choices = report.ranked.filter { $0.after.roles[role]?.isEmpty == false }
+            if !choices.isEmpty {
+                DisclosureGroup(role.label) {
+                    ForEach(choices, id: \.id) { row($0) }
+                }
+            }
+        }
+        let other = report.ranked.filter { $0.after.roles.isEmpty }
+        if !other.isEmpty {
+            DisclosureGroup("Other starter builds") {
+                ForEach(other, id: \.id) { row($0) }
+            }
+        }
+    }
+
     private func resultTitle(_ report: SearchReport) -> String {
         if workspace.team.members.isEmpty { return "Starter sets by role" }
         if (report.ranked.first?.score.quarterPoints ?? 0) <= 0 { return "Least-cost alternatives" }
@@ -198,6 +219,9 @@ struct InsightsView: View {
                         Text("Catalog").tag(CandidateScope.catalog)
                         Text("Saved teams").tag(CandidateScope.saved)
                         Text("Catalog and saved teams").tag(CandidateScope.all)
+                    }
+                    if model.options.scope != .catalog {
+                        Text("A saved set can be scored when its build matches one validated for this catalog.").font(.footnote)
                     }
                     Picker("Species or form", selection: $model.options.species) {
                         Text("Any species").tag(nil as String?)
