@@ -1,0 +1,11 @@
+.codex/
+docs/
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.env*
+*.p12
+*.mobileprovision
+.upstream/
+.swiftpm/
