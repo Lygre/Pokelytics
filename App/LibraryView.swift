@@ -90,11 +90,10 @@ struct LibraryView: View {
                 Button("Save and switch") {
                     if workspace.save() {
                         let saved = workspace.savedTeams.first { $0.id == next.id }
-                        workspace.open(saved ?? next)
-                        dismiss()
+                        open(saved ?? next)
                     } else { writeError = workspace.message }
                 }
-                Button("Discard edits and switch", role: .destructive) { workspace.open(next); dismiss() }
+                Button("Discard edits and switch", role: .destructive) { open(next) }
                 Button("Cancel", role: .cancel) {}
             }
             .confirmationDialog("Delete this saved team?", isPresented: Binding(
@@ -108,6 +107,11 @@ struct LibraryView: View {
 
     private func switchTo(_ next: Team) {
         if workspace.dirty { pending = next }
-        else { workspace.open(next); dismiss() }
+        else { open(next) }
+    }
+
+    private func open(_ next: Team) {
+        if workspace.open(next) { dismiss() }
+        else { writeError = workspace.message }
     }
 }

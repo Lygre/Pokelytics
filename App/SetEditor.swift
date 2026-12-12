@@ -213,10 +213,18 @@ struct SetEditor: View {
     @ViewBuilder private func optionalDetails(_ set: PokemonSet) -> some View {
         Section {
             DisclosureGroup("Showdown details") {
+                let fixedGender = catalog.species[set.species]?.gender
                 Picker("Gender", selection: field(\.gender, fallback: nil)) {
                     Text("Unspecified").tag(String?.none)
-                    Text("Male").tag(Optional("M"))
-                    Text("Female").tag(Optional("F"))
+                    if fixedGender == nil || fixedGender == "M" || set.gender == "M" {
+                        Text("Male").tag(Optional("M"))
+                    }
+                    if fixedGender == nil || fixedGender == "F" || set.gender == "F" {
+                        Text("Female").tag(Optional("F"))
+                    }
+                    if fixedGender == "N" || set.gender == "N" {
+                        Text("Genderless").tag(Optional("N"))
+                    }
                 }
                 Picker("Shiny", selection: field(\.shiny, fallback: nil)) {
                     Text("Unspecified").tag(Bool?.none)
@@ -330,13 +338,26 @@ struct SetEditor: View {
             }
         case .level:
             ExactNumber(title: "Level", initial: set.level, allowed: 1...100, stride: 1, budget: nil) { value in
-                update { $0.level = value }; sheet = nil
+                update {
+                    $0.level = value
+                    $0.explicitLevel = true
+                }
+                sheet = nil
             }
         case let .stat(stat, iv):
             ExactNumber(title: "\(stat.label) \(iv ? "IV" : "EV")", initial: iv ? set.ivs[stat] : set.evs[stat],
                         allowed: iv ? 0...31 : 0...252, stride: iv ? 1 : 4,
                         budget: iv ? nil : 510 - set.evs.total + set.evs[stat]) { value in
-                update { if iv { $0.ivs[stat] = value } else { $0.evs[stat] = value } }; sheet = nil
+                update {
+                    if iv {
+                        $0.ivs[stat] = value
+                        $0.explicitIVStats = ($0.explicitIVStats ?? []).union([stat])
+                    } else {
+                        $0.evs[stat] = value
+                        $0.explicitEVStats = ($0.explicitEVStats ?? []).union([stat])
+                    }
+                }
+                sheet = nil
             }
         case let .move(index):
             MovePicker(catalog: catalog, set: set, slot: index) { choice in

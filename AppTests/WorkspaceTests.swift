@@ -117,6 +117,13 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(failing.dirty)
         XCTAssertFalse(failing.save())
         XCTAssertNotNil(failing.message)
+        let edited = failing.team
+        let selected = failing.selection
+        XCTAssertFalse(failing.open(Team(name: "Next", catalogRevision: catalog.revision)))
+        XCTAssertEqual(failing.team, edited)
+        XCTAssertEqual(failing.selection, selected)
+        XCTAssertTrue(failing.canUndo)
+        XCTAssertTrue(failing.dirty)
         XCTAssertEqual(failing.team.name, "Keep these edits")
         let reopen = try Workspace(catalog: catalog, context: ModelContext(store))
         XCTAssertEqual(reopen.team, saved)

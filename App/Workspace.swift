@@ -136,15 +136,23 @@ final class Workspace {
         commit(edited)
     }
 
-    // Switching a draft is a separate user-confirmed operation, not a save.
-    func open(_ next: Team) {
-        let revision = max(team.editRevision, next.editRevision) + 1
-        team = next
-        team.editRevision = revision
-        selection = team.members.first?.id
+    // Publish the switch only after the next draft is recoverable on relaunch.
+    func open(_ next: Team) -> Bool {
+        var draft = next
+        draft.editRevision = max(team.editRevision, next.editRevision) + 1
+        let focus = draft.members.first?.id
+        do {
+            try writeDraft(draft, selection: focus, dirty: false)
+            try writer(context)
+        } catch {
+            fail(error)
+            return false
+        }
+        team = draft
+        selection = focus
         history.removeAll()
         dirty = false
-        persistDraft()
+        return true
     }
 
     func persistDraft() {
