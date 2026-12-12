@@ -166,6 +166,19 @@ final class ScoringTests: XCTestCase {
         XCTAssertEqual(snapshot.defense[.normal]?.neutral, 1)
     }
 
+    func testSinglesClericsOnlyReceiveCreditForEntirePartyCures() throws {
+        let catalog = try Catalog.bundled()
+        // The pinned moves target allyTeam for the first pair and active allies for the second.
+        for (move, curesParty) in [("healbell", true), ("aromatherapy", true),
+                                   ("junglehealing", false), ("lunarblessing", false)] {
+            XCTAssertNotNil(catalog.moves[move], move)
+            let member = Member(set: PokemonSet(species: "clefable", moves: [move]))
+            let team = Team(members: [member])
+            let roles = TeamAnalyzer.analyze(team, catalog: catalog).roles
+            XCTAssertEqual(roles[.teamStatusRemoval]?[member.id], curesParty ? [move] : nil, move)
+        }
+    }
+
     func testRoleLossAtZeroWeightAndNonOrdinaryMovePolicy() {
         var moves = fixture.catalog.moves
         moves["reflect"] = MoveRecord(id: "reflect", name: "Reflect", type: .psychic, category: .status)
