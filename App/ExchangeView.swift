@@ -41,6 +41,7 @@ struct ExchangeView: View {
             PasteButton(payloadType: String.self) { values in
                 text = values.joined(separator: "\n\n")
             }
+            .accessibilityIdentifier("import-paste")
         }
         Section {
             Picker("Import as", selection: $mode) {

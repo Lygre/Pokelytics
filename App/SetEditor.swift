@@ -92,7 +92,7 @@ struct SpeciesBrowser: View {
 }
 
 private enum EditorSheet: Identifiable {
-    case species, ability, item, level, happiness, stat(Stat, Bool), move(Int), replacement(String)
+    case species, ability, item, level, happiness, nickname, ball, stat(Stat, Bool), move(Int), replacement(String)
     var id: String {
         switch self {
         case .species: "species"
@@ -100,6 +100,8 @@ private enum EditorSheet: Identifiable {
         case .item: "item"
         case .level: "level"
         case .happiness: "happiness"
+        case .nickname: "nickname"
+        case .ball: "ball"
         case let .stat(s, iv): "\(s.rawValue)-\(iv)"
         case let .move(i): "move\(i)"
         case let .replacement(id): "replace-\(id)"
@@ -145,9 +147,9 @@ struct SetEditor: View {
                             }
                         }
                         Button("Change species or form") { sheet = .species }
-                        TextField("Nickname", text: Binding(get: { self.member?.set.nickname ?? "" }, set: { value in
-                            update { $0.nickname = value.isEmpty ? nil : value }
-                        }))
+                        Button { sheet = .nickname } label: {
+                            LabeledContent("Nickname", value: set.nickname ?? "None")
+                        }
                         Toggle("Lock for recommendations", isOn: Binding(get: { self.member?.locked ?? false }, set: { value in
                             workspace.update(memberID) { $0.locked = value }
                         }))
@@ -215,16 +217,15 @@ struct SetEditor: View {
                     Text("Unspecified").tag(String?.none)
                     Text("Male").tag(Optional("M"))
                     Text("Female").tag(Optional("F"))
-                    Text("Genderless").tag(Optional("N"))
                 }
                 Picker("Shiny", selection: field(\.shiny, fallback: nil)) {
                     Text("Unspecified").tag(Bool?.none)
                     Text("Yes").tag(Optional(true))
                     Text("No").tag(Optional(false))
                 }
-                TextField("Poké Ball", text: Binding(get: { member?.set.pokeball ?? "" }, set: { value in
-                    update { $0.pokeball = value.isEmpty ? nil : value }
-                }))
+                Button { sheet = .ball } label: {
+                    LabeledContent("Poké Ball", value: set.pokeball ?? "Unspecified")
+                }
                 Button { sheet = .happiness } label: {
                     LabeledContent("Happiness", value: set.happiness.map(String.init) ?? "Unspecified")
                 }
@@ -315,6 +316,14 @@ struct SetEditor: View {
             EffectPicker(title: "Held item", records: catalog.items.values.filter(\.eligible), acceptsNone: true) { choice in
                 update { $0.item = choice }; sheet = nil
             }
+        case .nickname:
+            ShowdownNameField(isNickname: true, initial: set.nickname) { value in
+                update { $0.nickname = value }; sheet = nil
+            }
+        case .ball:
+            ShowdownNameField(isNickname: false, initial: set.pokeball) { value in
+                update { $0.pokeball = value }; sheet = nil
+            }
         case .happiness:
             ExactNumber(title: "Happiness", initial: set.happiness ?? 255, allowed: 0...255, stride: 1, budget: nil) { value in
                 update { $0.happiness = value }; sheet = nil
@@ -366,6 +375,52 @@ struct SetEditor: View {
                 }
             }
         }
+    }
+}
+
+private struct ShowdownNameField: View {
+    let isNickname: Bool
+    let apply: (String?) -> Void
+    @State private var text: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(isNickname: Bool, initial: String?, apply: @escaping (String?) -> Void) {
+        self.isNickname = isNickname
+        self.apply = apply
+        _text = State(initialValue: initial ?? "")
+    }
+
+    private var problem: String? {
+        if text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) != nil {
+            return "Use a single line without control characters."
+        }
+        if text != text.trimmingCharacters(in: .whitespaces) {
+            return "Remove leading or trailing spaces for a consistent Showdown export."
+        }
+        if isNickname {
+            if text.utf16.count > 18 { return "Showdown accepts up to 18 UTF-16 code units for a nickname." }
+            if text.hasPrefix("===") || text.contains("(") || text.contains("@") || text.contains("|") {
+                return "Choose a nickname without the Showdown separators (, @, | or a leading ===."
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(isNickname ? "Nickname" : "Poké Ball", text: $text)
+                if let problem { Label(problem, systemImage: "exclamationmark.circle") }
+            }
+            .navigationTitle(isNickname ? "Nickname" : "Poké Ball")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") { apply(text.isEmpty ? nil : text) }.disabled(problem != nil)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -482,6 +537,7 @@ private struct MovePicker: View {
                         }
                         .font(.subheadline)
                     }
+                    .accessibilityIdentifier("choose-move-\(move.id)")
                 }
                 if rows.isEmpty { Text("No available learnset moves match.") }
             }

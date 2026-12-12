@@ -72,6 +72,38 @@ final class WorkspaceTests: XCTestCase {
     }
 
     @MainActor
+    func testReopenDiskStoreWithFreshContainer() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("team-library.store")
+        let catalog = try Catalog.bundled()
+        func diskStore() throws -> ModelContainer {
+            let schema = Schema([LocalTeamRecord.self])
+            return try ModelContainer(for: schema, configurations: [
+                ModelConfiguration("TestLibrary", schema: schema, url: url, cloudKitDatabase: .none)
+            ])
+        }
+        let saved: Team
+        let draft: Team
+        do {
+            let writer = try diskStore()
+            let workspace = try Workspace(catalog: catalog, context: writer.mainContext)
+            workspace.add(try XCTUnwrap(catalog.sets.first?.set))
+            XCTAssertTrue(workspace.save())
+            saved = workspace.team
+            workspace.renameDraft("Tournament draft")
+            draft = workspace.team
+        }
+        let reader = try diskStore()
+        let reopened = try Workspace(catalog: catalog, context: reader.mainContext)
+        XCTAssertEqual(reopened.team, draft)
+        XCTAssertEqual(reopened.savedTeams, [saved])
+        XCTAssertEqual(reopened.selection, draft.members.first?.id)
+        XCTAssertTrue(reopened.dirty)
+    }
+
+    @MainActor
     func testWriteFailureKeepsCurrentDraftAndPreviousSave() throws {
         struct StorageFailure: Error {}
         let store = try container()
