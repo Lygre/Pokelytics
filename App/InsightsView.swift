@@ -245,7 +245,7 @@ struct InsightsView: View {
                                 Text("Previous member is no longer on the team").tag(Optional(id))
                             }
                             ForEach(workspace.team.members) { member in
-                                let name = member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species
+                                let name = member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
                                 Text(member.locked ? name + " (locked)" : name)
                                     .tag(Optional(member.id))
                                     .disabled(member.locked)

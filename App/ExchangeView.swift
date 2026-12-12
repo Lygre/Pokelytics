@@ -58,10 +58,10 @@ struct ExchangeView: View {
         if let preview {
             Section("Resulting roster · \(preview.proposed.members.count) / 6") {
                 ForEach(preview.proposed.members) { member in
-                    Text(member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species)
+                    Text(member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species)
                 }
                 if !preview.overwritten.isEmpty {
-                    Text("Replaces \(preview.overwritten.map { workspace.catalog.species[$0.set.species]?.name ?? $0.set.species }.joined(separator: ", ")).")
+                    Text("Replaces \(preview.overwritten.map { workspace.catalog.effectiveSpecies(for: $0.set)?.name ?? $0.set.species }.joined(separator: ", ")).")
                 } else if mode == .newTeam && workspace.dirty {
                     Label("Opening this team replaces your unsaved draft.", systemImage: "exclamationmark.triangle")
                 }

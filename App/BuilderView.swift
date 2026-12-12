@@ -69,7 +69,7 @@ struct BuilderView: View {
     }
 
     private func label(_ member: Member) -> String {
-        member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species
+        member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
     }
 
     private var roster: some View {
@@ -97,10 +97,10 @@ struct BuilderView: View {
                         compactEditor = true
                     } label: {
                         HStack(spacing: 12) {
-                            SpeciesMark(types: workspace.catalog.species[member.set.species]?.types ?? [])
+                            SpeciesMark(types: workspace.catalog.effectiveSpecies(for: member.set)?.types ?? [])
                             VStack(alignment: .leading) {
                                 Text(label(member)).font(.headline)
-                                Text(typeText(member.set.species)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(typeText(member.set)).font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
@@ -159,8 +159,8 @@ struct BuilderView: View {
         }
     }
 
-    private func typeText(_ species: String) -> String {
-        workspace.catalog.species[species]?.types.map { $0.rawValue.capitalized }.joined(separator: " / ") ?? "Unknown typing"
+    private func typeText(_ set: PokemonSet) -> String {
+        workspace.catalog.effectiveSpecies(for: set)?.types.map { $0.rawValue.capitalized }.joined(separator: " / ") ?? "Unknown typing"
     }
 
     private var starters: some View {

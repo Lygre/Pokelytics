@@ -132,7 +132,7 @@ struct SetEditor: View {
                 let set = member.set
                 Form {
                     Section {
-                        if let species = catalog.species[set.species] {
+                        if let species = catalog.effectiveSpecies(for: set) {
                             NavigationLink {
                                 List { SpeciesDetails(species: species, catalog: catalog) }.navigationTitle(species.name)
                             } label: {
@@ -174,7 +174,7 @@ struct SetEditor: View {
                     Button("Remove member", role: .destructive) { workspace.remove(memberID) }
                     Button("Cancel", role: .cancel) {}
                 }
-                .navigationTitle(set.nickname ?? catalog.species[set.species]?.name ?? set.species)
+                .navigationTitle(set.nickname ?? catalog.effectiveSpecies(for: set)?.name ?? set.species)
                 .navigationBarTitleDisplayMode(.inline)
                 .sheet(item: $sheet) { route in modal(route, set: set) }
             }
@@ -213,7 +213,7 @@ struct SetEditor: View {
     @ViewBuilder private func optionalDetails(_ set: PokemonSet) -> some View {
         Section {
             DisclosureGroup("Showdown details") {
-                let fixedGender = catalog.species[set.species]?.gender
+                let fixedGender = catalog.effectiveSpecies(for: set)?.gender
                 Picker("Gender", selection: field(\.gender, fallback: nil)) {
                     Text("Unspecified").tag(String?.none)
                     if fixedGender == nil || fixedGender == "M" || set.gender == "M" {
@@ -276,7 +276,7 @@ struct SetEditor: View {
 
     @ViewBuilder private func stats(_ set: PokemonSet) -> some View {
         Section("Calculated stats") {
-            if let species = catalog.species[set.species],
+            if let species = catalog.effectiveSpecies(for: set),
                let calculated = StatCalculator.calculate(set: set, species: species, nature: set.nature.flatMap { catalog.natures[$0] }) {
                 Chart(Stat.allCases, id: \.self) { stat in
                     BarMark(x: .value("Stat", stat.rawValue.uppercased()), y: .value("Value", calculated[stat]))
@@ -316,7 +316,9 @@ struct SetEditor: View {
         case let .replacement(species):
             replacement(species, set: set)
         case .ability:
-            let ids = catalog.species[set.species]?.abilities ?? []
+            let selected = catalog.species[set.species]?.abilities ?? []
+            let effective = catalog.effectiveSpecies(for: set)?.abilities ?? []
+            let ids = Set(selected + effective)
             EffectPicker(title: "Ability", records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible), acceptsNone: false) { choice in
                 update { $0.ability = choice }; sheet = nil
             }
@@ -532,7 +534,8 @@ private struct MovePicker: View {
     @Environment(\.dismiss) private var dismiss
 
     private var rows: [MoveRecord] {
-        (catalog.learnsets[set.species] ?? []).compactMap { catalog.moves[$0] }.filter { move in
+        let id = catalog.effectiveSpecies(for: set)?.id ?? set.species
+        return (catalog.learnsets[id] ?? []).compactMap { catalog.moves[$0] }.filter { move in
             move.eligible && (category == nil || move.category == category) &&
                 (query.isEmpty || move.name.localizedCaseInsensitiveContains(query)) &&
                 !set.moves.enumerated().contains { $0.offset != slot && $0.element == move.id }
