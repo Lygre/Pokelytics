@@ -1,0 +1,337 @@
+import Observation
+import PokelyticsCore
+import SwiftUI
+
+private struct SearchIdentity: Hashable {
+    let team: Team
+    let controls: UUID
+    let savedTeams: [Team]
+}
+
+@Observable @MainActor
+private final class InsightsModel {
+    var options = SearchOptions() {
+        didSet { token = UUID(); request = nil; report = nil }
+    }
+    private(set) var token = UUID()
+    private(set) var request: RecommendationRequest?
+    private(set) var report: SearchReport?
+    var failure: String?
+    private var index: RecommendationIndex?
+
+    func invalidate() { token = UUID(); request = nil; report = nil }
+
+    func refresh(team: Team, catalog: Catalog, savedTeams: [Team] = []) async {
+        let current = RecommendationRequest(team: team, options: options, savedTeams: savedTeams)
+        request = current
+        report = nil
+        failure = nil
+        do {
+            if index?.revision != catalog.revision {
+                let compiled = await Task.detached { RecommendationIndex(catalog: catalog) }.value
+                try Task.checkCancellation()
+                index = compiled
+            }
+            let result = try await RecommendationEngine.search(current, catalog: catalog, index: index)
+            try Task.checkCancellation()
+            if request?.id == current.id { report = result }
+        } catch {
+            if !Task.isCancelled && request?.id == current.id { failure = error.localizedDescription }
+        }
+    }
+}
+
+struct BuilderPicks: View {
+    let workspace: Workspace
+    @State private var model = InsightsModel()
+
+    var body: some View {
+        Button { workspace.destination = .insights } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workspace.team.members.isEmpty ? "Explore starter sets" : "Compare teammate changes")
+                        .font(.headline)
+                    if let first = model.report?.ranked.first {
+                        Text(buildName(first.incoming, workspace.catalog)).font(.subheadline)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+            }
+        }
+        .task(id: workspace.team) { await model.refresh(team: workspace.team, catalog: workspace.catalog) }
+    }
+}
+
+struct InsightsView: View {
+    let workspace: Workspace
+    @State private var model = InsightsModel()
+    @State private var preview: Recommendation?
+    @State private var filters = false
+    @State private var excluded = false
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Action", selection: Binding(get: {
+                    model.options.mode ?? (workspace.team.members.count == 6 ? .swap : .add)
+                }, set: { model.options.mode = $0 })) {
+                    if workspace.team.members.count < 6 { Text("Add").tag(ActionMode.add) }
+                    Text("Swap").tag(ActionMode.swap)
+                }.pickerStyle(.segmented)
+                Button { filters = true } label: { Label("Constraints and preferences", systemImage: "slider.horizontal.3") }
+            }
+            if let report = model.report {
+                if let message = report.message { Text(message) }
+                if model.request?.options.mode == .swap || workspace.team.members.count == 6 {
+                    LabeledContent("Keep current team", value: "0.00")
+                }
+                if !report.ranked.isEmpty {
+                    Section(resultTitle(report)) {
+                        if model.options.pinnedSet != nil {
+                            ForEach(report.ranked, id: \.id) { choice in row(choice) }
+                        } else {
+                            ForEach(report.groups, id: \.species) { group in
+                                if let best = group.choices.first { row(best) }
+                                if group.choices.count > 1 {
+                                    DisclosureGroup("Alternatives for " + (workspace.catalog.species[group.species]?.name ?? group.species)) {
+                                        ForEach(Array(group.choices.dropFirst()), id: \.id) { row($0) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !report.exclusions.isEmpty {
+                    DisclosureGroup("Excluded choices", isExpanded: $excluded) {
+                        ForEach(report.exclusions.keys.sorted(), id: \.self) { reason in
+                            LabeledContent(reason, value: "\(report.exclusions[reason, default: 0])")
+                        }
+                        ForEach(report.relaxations.keys.sorted(), id: \.self) { filter in
+                            Text("\(filter) · \(report.relaxations[filter, default: 0]) choices restored")
+                        }
+                    }
+                }
+                if !report.baseline.missing.isEmpty {
+                    Section("Typing preview") {
+                        ForEach(PokeType.allCases, id: \.self) { type in
+                            if let evidence = report.baseline.defense[type] {
+                                LabeledContent(type.rawValue.capitalized, value: defenseSummary(evidence))
+                            }
+                        }
+                    }
+                }
+            } else if let failure = model.failure { Text(failure) }
+            else { ProgressView("Comparing sets") }
+            Section { Text(TeamAnalyzer.assumptions).font(.footnote) }
+        }
+        .navigationTitle("Insights")
+        .searchable(text: $model.options.query, prompt: "Search species, form or set")
+        .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams)) {
+            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams)
+        }
+        .sheet(isPresented: $filters) { filterSheet }
+        .sheet(item: $preview) { choice in
+            ChangePreview(choice: choice, workspace: workspace) {
+                guard let request = model.request, request.id == choice.requestID, request.savedTeams == workspace.savedTeams else {
+                    preview = nil
+                    workspace.message = "The search changed. Review the updated choices."
+                    return
+                }
+                do {
+                    var next = workspace.team
+                    let edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: workspace.catalog)
+                    workspace.commit(next, selecting: edit.incomingID)
+                    preview = nil
+                } catch {
+                    preview = nil
+                    workspace.message = error.localizedDescription
+                    model.invalidate()
+                }
+            }
+        }
+    }
+
+    private func resultTitle(_ report: SearchReport) -> String {
+        if workspace.team.members.isEmpty { return "Starter sets by role" }
+        if (report.ranked.first?.score.quarterPoints ?? 0) <= 0 { return "Least-cost alternatives" }
+        return "Local checks passed"
+    }
+
+    private func row(_ choice: Recommendation) -> some View {
+        Button { preview = choice } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(buildName(choice.incoming, workspace.catalog)).font(.headline)
+                    Spacer()
+                    if !choice.isStarter { Text(points(choice.score.quarterPoints)).monospacedDigit() }
+                }
+                Text(choice.incoming.purpose).font(.subheadline).foregroundStyle(.secondary)
+                if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")).font(.caption) }
+            }
+        }
+    }
+
+    private var filterSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Limit search") {
+                    Picker("Set collection", selection: $model.options.scope) {
+                        Text("Catalog").tag(CandidateScope.catalog)
+                        Text("Saved teams").tag(CandidateScope.saved)
+                        Text("Catalog and saved teams").tag(CandidateScope.all)
+                    }
+                    Picker("Pin incoming set", selection: $model.options.pinnedSet) {
+                        Text("Any set").tag(nil as String?)
+                        ForEach(workspace.catalog.sets, id: \.id) { item in
+                            Text(buildName(item, workspace.catalog) + " · " + item.purpose).tag(Optional(item.id))
+                        }
+                    }
+                    Picker("Replace only", selection: $model.options.pinnedOutgoing) {
+                        Text("Any unlocked member").tag(nil as UUID?)
+                        ForEach(workspace.team.members) { member in
+                            Text(member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species)
+                                .tag(Optional(member.id))
+                        }
+                    }
+                    DisclosureGroup("Exclude sets") {
+                        ForEach(workspace.catalog.sets, id: \.id) { set in
+                            Toggle(buildName(set, workspace.catalog) + " · " + set.purpose,
+                                   isOn: contains($model.options.excludedSets, set.id))
+                        }
+                    }
+                    roleControls("Incoming roles", $model.options.candidateRoles)
+                }
+                Section("Requirements") {
+                    typeControls("Incoming must resist", $model.options.resist)
+                    typeControls("Reduce team weaknesses", $model.options.reduceWeaknesses)
+                    typeControls("Keep attacking coverage", $model.options.keepCoverage)
+                    roleControls("Required team roles", $model.options.requiredRoles)
+                }
+                Section("Scoring preferences") {
+                    DisclosureGroup("Priority types") {
+                        ForEach(PokeType.allCases, id: \.self) { type in
+                            Toggle(type.rawValue.capitalized, isOn: Binding(get: {
+                                model.options.profile.weight(for: type) == 2
+                            }, set: { model.options.profile.typeWeights[type] = $0 ? 2 : 1 }))
+                        }
+                    }
+                    ForEach(UtilityRole.allCases, id: \.self) { role in
+                        Stepper("\(role.label) · \(model.options.profile.weight(for: role))",
+                                value: Binding(get: { model.options.profile.weight(for: role) },
+                                               set: { model.options.profile.roleWeights[role] = $0 }), in: 0...8)
+                    }
+                }
+                Button("Reset filters and preferences") { model.options = SearchOptions() }
+            }
+            .navigationTitle("Search options")
+            .toolbar { Button("Done") { filters = false } }
+        }
+    }
+
+    private func typeControls(_ label: String, _ selection: Binding<Set<PokeType>>) -> some View {
+        DisclosureGroup(label) {
+            ForEach(PokeType.allCases, id: \.self) { type in
+                Toggle(type.rawValue.capitalized, isOn: contains(selection, type))
+            }
+        }
+    }
+
+    private func roleControls(_ label: String, _ selection: Binding<Set<UtilityRole>>) -> some View {
+        DisclosureGroup(label) {
+            ForEach(UtilityRole.allCases, id: \.self) { role in
+                Toggle(role.label, isOn: contains(selection, role))
+            }
+        }
+    }
+
+    private func contains<T: Hashable>(_ selection: Binding<Set<T>>, _ value: T) -> Binding<Bool> {
+        Binding(get: { selection.wrappedValue.contains(value) }, set: { included in
+            if included { selection.wrappedValue.insert(value) } else { selection.wrappedValue.remove(value) }
+        })
+    }
+}
+
+private func buildName(_ record: CatalogSet, _ catalog: Catalog) -> String {
+    catalog.species[record.set.species]?.name ?? record.set.species
+}
+
+private func points(_ quarterPoints: Int) -> String {
+    String(format: "%+.2f", Double(quarterPoints) / 4)
+}
+
+private struct ChangePreview: View {
+    let choice: Recommendation
+    let workspace: Workspace
+    let apply: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Proposed change") {
+                    Text(buildName(choice.incoming, workspace.catalog)).font(.title2.bold())
+                    if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
+                    Text(choice.incoming.purpose)
+                    if let species = workspace.catalog.species[choice.incoming.set.species] {
+                        NavigationLink("Species details") { SpeciesDetails(species: species, catalog: workspace.catalog) }
+                    }
+                    Text(ShowdownCodec.export(Team(members: [Member(set: choice.incoming.set)]), catalog: workspace.catalog))
+                        .font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                }
+                if !choice.isStarter {
+                    Section("Change under your preferences") {
+                        LabeledContent("Total", value: points(choice.score.quarterPoints))
+                        ForEach(ScoreMetric.allCases, id: \.self) { metric in
+                            LabeledContent(metric.rawValue.capitalized, value: points(choice.score.quarterPoints(for: metric)))
+                        }
+                        if let gain = choice.score.contributions.max(by: { $0.quarterPoints < $1.quarterPoints }), gain.quarterPoints > 0 {
+                            Text("Strongest gain · " + gain.explanation)
+                        }
+                        if let loss = choice.score.contributions.min(by: { $0.quarterPoints < $1.quarterPoints }), loss.quarterPoints < 0 {
+                            Text("Strongest loss · " + loss.explanation)
+                        }
+                    }
+                    if !choice.score.warnings.isEmpty {
+                        Section("Trade-offs") { ForEach(choice.score.warnings, id: \.self) { Text($0) } }
+                    }
+                    Section("Evidence") {
+                        ForEach(choice.score.contributions.indices, id: \.self) { index in
+                            let item = choice.score.contributions[index]
+                            DisclosureGroup {
+                                Text("Before · " + details(item.before, choice.before))
+                                Text("After · " + details(item.after, choice.after))
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    LabeledContent(item.label, value: points(item.quarterPoints))
+                                    Text(item.before.summary + " → " + item.after.summary).font(.footnote)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Validation and assumptions") {
+                    Text("Local roster checks passed. Full team legality requires the pinned Showdown validator.")
+                    Text(TeamAnalyzer.assumptions)
+                }.font(.footnote)
+            }
+            .navigationTitle("Preview change")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Apply", action: apply) }
+            }
+        }
+    }
+
+    private func details(_ evidence: MetricEvidence, _ snapshot: TeamSnapshot) -> String {
+        let rows = evidence.providers.map { id in
+            let name = snapshot.names[id] ?? "Member"
+            if case let .defense(row) = evidence, let value = row.multipliers[id] {
+                return "\(name) \(value.formatted())×"
+            }
+            let moves = (evidence.moves[id] ?? []).map { workspace.catalog.moves[$0]?.name ?? $0 }
+            return name + " · " + moves.joined(separator: ", ")
+        }
+        return rows.isEmpty ? "None" : rows.joined(separator: "\n")
+    }
+}
