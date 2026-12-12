@@ -1,0 +1,14 @@
+Rinse Cycle (Rotom-Wash)
+Ability: Levitate
+Level: 50
+Shiny: Yes
+Happiness: 0
+Pokeball: Poke Ball
+Tera Type: Electric
+EVs: 248 HP / 56 SpA / 149 SpD / 53 Spe
+Calm Nature
+IVs: 0 Atk / 29 SpD / 17 Spe
+- Hydro Pump
+- Volt Switch
+- Thunderbolt
+- Will-O-Wisp
