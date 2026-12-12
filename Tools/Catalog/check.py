@@ -27,7 +27,7 @@ def main():
     check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "1", "format or schema")
     check(manifest["formatID"] == "gen9ou" and manifest["revision"] == REVISION and manifest["schemaVersion"] == 1,
           "manifest provenance")
-    check(logical_hash(db) == manifest["contentSHA256"], "logical checksum")
+    check(logical_hash(db) == meta.get("contentRevision") == manifest["contentSHA256"], "logical checksum")
     counts = dict(db.execute("SELECT kind,count(*) FROM records GROUP BY kind"))
     for table in ("learnsets", "aliases"):
         counts[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]

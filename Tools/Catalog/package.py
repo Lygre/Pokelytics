@@ -41,7 +41,9 @@ def logical_hash(db):
     for table in sorted(TABLES):
         # Stable ordering even if an implementation uses rowid tables.
         order = "1,2" if table in ("learnsets", "records") else "1"
-        for row in db.execute(f"SELECT * FROM {table} ORDER BY {order}"):
+        # The derived digest cannot include itself.
+        predicate = " WHERE key != 'contentRevision'" if table == "metadata" else ""
+        for row in db.execute(f"SELECT * FROM {table}{predicate} ORDER BY {order}"):
             digest.update((compact([table, *row]) + "\n").encode("utf8"))
     return digest.hexdigest()
 
@@ -56,6 +58,8 @@ def write_db(path, data):
                 fields = "?,?,?" if name == "records" else "?,?"
                 db.executemany(f"INSERT INTO {name} VALUES ({fields})", sorted(rows))
         digest = logical_hash(db)
+        with db:
+            db.execute("INSERT INTO metadata VALUES ('contentRevision', ?)", (digest,))
         db.close()
         tmp.replace(path)
     return digest
