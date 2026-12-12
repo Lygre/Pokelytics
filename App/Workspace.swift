@@ -83,7 +83,7 @@ final class Workspace {
         }
         history.append((team, selection))
         if history.count > 60 { history.removeFirst() }
-        let revision = max(team.editRevision, proposed.editRevision) + 1
+        let revision = max(team.editRevision + 1, proposed.editRevision)
         team = proposed
         team.editRevision = revision
         if let incoming { selection = incoming }

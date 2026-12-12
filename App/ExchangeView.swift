@@ -65,6 +65,12 @@ struct ExchangeView: View {
                 } else if mode == .newTeam && workspace.dirty {
                     Label("Opening this team replaces your unsaved draft.", systemImage: "exclamationmark.triangle")
                 }
+                if !workspace.team.members.isEmpty && (mode == .replace || (mode == .newTeam && workspace.dirty)) {
+                    DisclosureGroup("Current roster before import") {
+                        Text(ShowdownCodec.export(workspace.team, catalog: workspace.catalog))
+                            .font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                    }
+                }
             }
             Section("Import review") {
                 ForEach(preview.diagnostics.indices, id: \.self) { index in
