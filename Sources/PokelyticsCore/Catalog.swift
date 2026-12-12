@@ -74,7 +74,9 @@ public enum CatalogError: LocalizedError {
 
 public struct Catalog: Sendable {
     public static let pinnedRevision = "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7"
+    /// Keys saved-team review and compiled analysis. The generator fingerprint changes with the logical data.
     public let revision: String
+    public let sourceRevision: String
     public let complete: Bool
     public let species: [String: SpeciesRecord]
     public let moves: [String: MoveRecord]
@@ -87,15 +89,15 @@ public struct Catalog: Sendable {
     public init(revision: String, species: [String: SpeciesRecord] = [:], moves: [String: MoveRecord] = [:],
                 items: [String: EffectRecord] = [:], abilities: [String: EffectRecord] = [:],
                 natures: [String: NatureRecord] = [:], sets: [CatalogSet] = [],
-                learnsets: [String: Set<String>] = [:], aliases: [String: String] = [:], complete: Bool = false) {
+                learnsets: [String: Set<String>] = [:], aliases: [String: String] = [:], complete: Bool = false, sourceRevision: String? = nil) {
+        self.sourceRevision = sourceRevision ?? revision
         self.revision = revision; self.species = species; self.moves = moves; self.items = items
         self.abilities = abilities; self.natures = natures; self.sets = sets; self.learnsets = learnsets
         self.aliases = aliases; self.complete = complete
     }
 
     public static func canonicalID(_ text: String) -> String {
-        String(text.lowercased().utf8.filter { (97...122).contains($0) || (48...57).contains($0) }
-            .map { Character(UnicodeScalar($0)) })
+        String(decoding: text.lowercased().utf8.filter { (97...122).contains($0) || (48...57).contains($0) }, as: UTF8.self)
     }
     public func resolve(_ text: String) -> String {
         let id = Self.canonicalID(text)
@@ -115,10 +117,11 @@ public struct Catalog: Sendable {
         var metadata: [String: String] = [:]
         try db.rows("SELECT key,value FROM metadata", columns: 2) { metadata[$0[0]] = $0[1] }
         guard metadata["schemaVersion"] == "1", metadata["formatID"] == "gen9ou",
-              let revision = metadata["revision"], !revision.isEmpty else { throw CatalogError.incompatible }
+              let sourceRevision = metadata["revision"], !sourceRevision.isEmpty,
+              let fingerprint = metadata["contentRevision"], !fingerprint.isEmpty else { throw CatalogError.incompatible }
         let complete = metadata["complete"] == "true"
         if requireComplete && !complete { throw CatalogError.incomplete }
-        if complete && revision != pinnedRevision { throw CatalogError.incompatible }
+        if complete && sourceRevision != pinnedRevision { throw CatalogError.incompatible }
         var species: [String: SpeciesRecord] = [:], moves: [String: MoveRecord] = [:]
         var items: [String: EffectRecord] = [:], abilities: [String: EffectRecord] = [:]
         var natures: [String: NatureRecord] = [:], sets: [CatalogSet] = []
@@ -151,8 +154,8 @@ public struct Catalog: Sendable {
         if complete && (species.count < 500 || moves.count < 400 || learnsets.count < 300 || sets.isEmpty) {
             throw CatalogError.incomplete
         }
-        return Catalog(revision: revision, species: species, moves: moves, items: items, abilities: abilities,
-                       natures: natures, sets: sets, learnsets: learnsets, aliases: aliases, complete: complete)
+        return Catalog(revision: sourceRevision + "/" + fingerprint, species: species, moves: moves, items: items, abilities: abilities,
+                       natures: natures, sets: sets, learnsets: learnsets, aliases: aliases, complete: complete, sourceRevision: sourceRevision)
     }
 }
 

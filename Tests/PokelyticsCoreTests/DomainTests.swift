@@ -59,6 +59,12 @@ final class DomainTests: XCTestCase {
         let url = try file("fixture", "sqlite")
         let catalog = try Catalog.load(from: url)
         XCTAssertFalse(catalog.complete)
+        let live = try Catalog.bundled()
+        XCTAssertEqual(live.sourceRevision, Catalog.pinnedRevision)
+        XCTAssertTrue(live.revision.hasPrefix(live.sourceRevision + "/"))
+        // A regenerated catalog can keep exactly the same Showdown revision.
+        let old = Team(catalogRevision: live.sourceRevision + "/old-content")
+        XCTAssertTrue(TeamValidator.issues(old, catalog: live).contains { $0.field == "Catalog" && $0.severity == .warning })
         XCTAssertEqual(catalog.resolve("Rotom W"), "rotomwash")
         XCTAssertNotNil(catalog.species[catalog.resolve("Rotom-Wash")])
         XCTAssertThrowsError(try Catalog.load(from: url, requireComplete: true))
