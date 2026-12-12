@@ -11,18 +11,20 @@ struct BuilderView: View {
     @Environment(\.horizontalSizeClass) private var width
     @State private var route: BuilderSheet?
     @State private var compactEditor = false
+    @State private var columns: NavigationSplitViewVisibility = .all
     @State private var deletion: Member?
     @State private var proposedName = ""
 
     var body: some View {
         Group {
             if width == .regular {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columns) {
                     roster
                         .navigationSplitViewColumnWidth(min: 270, ideal: 340)
                 } detail: {
                     NavigationStack { editor }
                 }
+                .navigationSplitViewStyle(.balanced)
             } else {
                 NavigationStack {
                     roster
