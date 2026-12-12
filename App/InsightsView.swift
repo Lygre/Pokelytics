@@ -24,6 +24,7 @@ private final class InsightsModel {
     func refresh(team: Team, catalog: Catalog, savedTeams: [Team] = []) async {
         var effective = options
         if team.members.count == 6 { effective.mode = .swap }
+        if effective.mode != .swap { effective.pinnedOutgoing = nil }
         let current = RecommendationRequest(team: team, options: effective, savedTeams: savedTeams)
         request = current
         report = nil
@@ -235,15 +236,24 @@ struct InsightsView: View {
                             Text(buildName(item, workspace.catalog) + " · " + item.purpose).tag(Optional(item.id))
                         }
                     }
+                    .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("pin-incoming")
-                    Picker("Replace only", selection: $model.options.pinnedOutgoing) {
-                        Text("Any unlocked member").tag(nil as UUID?)
-                        ForEach(workspace.team.members) { member in
-                            Text(member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species)
-                                .tag(Optional(member.id))
+                    if model.options.mode == .swap || workspace.team.members.count == 6 {
+                        Picker("Replace only", selection: $model.options.pinnedOutgoing) {
+                            Text("Any unlocked member").tag(nil as UUID?)
+                            if let id = model.options.pinnedOutgoing, !workspace.team.members.contains(where: { $0.id == id }) {
+                                Text("Previous member is no longer on the team").tag(Optional(id))
+                            }
+                            ForEach(workspace.team.members) { member in
+                                let name = member.set.nickname ?? workspace.catalog.species[member.set.species]?.name ?? member.set.species
+                                Text(member.locked ? name + " (locked)" : name)
+                                    .tag(Optional(member.id))
+                                    .disabled(member.locked)
+                            }
                         }
+                        .pickerStyle(.navigationLink)
+                        .accessibilityIdentifier("pin-outgoing")
                     }
-                    .accessibilityIdentifier("pin-outgoing")
                     DisclosureGroup("Exclude sets") {
                         ForEach(availableSets, id: \.id) { set in
                             Toggle(buildName(set, workspace.catalog) + " · " + set.purpose,
