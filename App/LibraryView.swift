@@ -1,0 +1,113 @@
+import PokelyticsCore
+import SwiftUI
+
+private enum NameAction: Identifiable {
+    case save, copy, rename(UUID)
+    var id: String {
+        switch self {
+        case .save: "save"
+        case .copy: "copy"
+        case .rename(let id): id.uuidString
+        }
+    }
+    var title: String {
+        switch self {
+        case .save: "Save team"
+        case .copy: "Save a copy"
+        case .rename: "Rename team"
+        }
+    }
+}
+
+struct LibraryView: View {
+    let workspace: Workspace
+    @Environment(\.dismiss) private var dismiss
+    @State private var naming: NameAction?
+    @State private var name = ""
+    @State private var pending: Team?
+    @State private var deleting: Team?
+    @State private var writeError: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(workspace.team.name) {
+                    Button("Save team") { name = workspace.team.name; naming = .save }
+                    Button("Save a copy") { name = "\(workspace.team.name) copy"; naming = .copy }
+                    Button("Create team") { switchTo(Team(catalogRevision: workspace.catalog.revision)) }
+                }
+                Section("Saved on this device") {
+                    if workspace.savedTeams.isEmpty { Text("Save your current team to add it here.") }
+                    ForEach(workspace.savedTeams) { team in
+                        HStack {
+                            Button { switchTo(team) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(team.name).font(.headline)
+                                    Text("\(team.members.count) members · \(team.formatID)")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                    if team.catalogRevision != workspace.catalog.revision {
+                                        Label("Review after catalog update", systemImage: "exclamationmark.circle")
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            Menu {
+                                Button("Rename") { name = team.name; naming = .rename(team.id) }
+                                Button("Delete", role: .destructive) { deleting = team }
+                            } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                            .accessibilityLabel("Options for \(team.name)")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                if let issue = writeError ?? workspace.message {
+                    Section("Storage") { Label(issue, systemImage: "exclamationmark.triangle") }
+                }
+            }
+            .navigationTitle("Saved teams")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .sheet(item: $naming) { action in
+                NavigationStack {
+                    Form { TextField("Team name", text: $name) }
+                        .navigationTitle(action.title)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { naming = nil } }
+                            ToolbarItem(placement: .confirmationAction) { Button("Save") {
+                                switch action {
+                                case .save: workspace.save(name: name)
+                                case .copy: workspace.save(asCopy: true, name: name)
+                                case .rename(let id): workspace.renameSaved(id, to: name)
+                                }
+                                naming = nil
+                            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                        }
+                }
+                .presentationDetents([.medium])
+            }
+            .confirmationDialog("Switch teams with unsaved edits?", isPresented: Binding(
+                get: { pending != nil }, set: { if !$0 { pending = nil } }
+            ), titleVisibility: .visible, presenting: pending) { next in
+                Button("Save and switch") {
+                    if workspace.save() {
+                        let saved = workspace.savedTeams.first { $0.id == next.id }
+                        workspace.open(saved ?? next)
+                        dismiss()
+                    } else { writeError = workspace.message }
+                }
+                Button("Discard edits and switch", role: .destructive) { workspace.open(next); dismiss() }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog("Delete this saved team?", isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+            ), titleVisibility: .visible, presenting: deleting) { team in
+                Button("Delete \(team.name)", role: .destructive) { workspace.deleteSaved(team.id) }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    private func switchTo(_ next: Team) {
+        if workspace.dirty { pending = next }
+        else { workspace.open(next); dismiss() }
+    }
+}
