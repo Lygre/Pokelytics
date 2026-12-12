@@ -112,7 +112,7 @@ struct InsightsView: View {
                         }
                     }
                 }
-                if !report.baseline.missing.isEmpty {
+                if report.isPartial {
                     Section("Typing preview") {
                         ForEach(PokeType.allCases, id: \.self) { type in
                             if let evidence = report.baseline.defense[type] {
@@ -155,11 +155,12 @@ struct InsightsView: View {
     private func resultTitle(_ report: SearchReport) -> String {
         if workspace.team.members.isEmpty { return "Starter sets by role" }
         if (report.ranked.first?.score.quarterPoints ?? 0) <= 0 { return "Least-cost alternatives" }
-        return "Local checks passed"
+        return report.ranked.first?.validation.rawValue ?? "Team changes"
     }
 
     private func row(_ choice: Recommendation) -> some View {
-        Button { preview = choice } label: {
+        let outgoing = workspace.team.members.first { $0.id == choice.outgoingID }?.set.species ?? "add"
+        return Button { preview = choice } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(buildName(choice.incoming, workspace.catalog)).font(.headline)
@@ -170,7 +171,24 @@ struct InsightsView: View {
                 if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")).font(.caption) }
             }
         }
+        .accessibilityIdentifier("recommend-\(choice.incoming.id)-\(outgoing)")
     }
+
+    private var availableSets: [CatalogSet] {
+        let saved = workspace.savedTeams.flatMap { team in
+            team.members.map { member in
+                CatalogSet(id: "saved/\(team.id.uuidString)/\(member.id.uuidString)", purpose: team.name,
+                           set: member.set, validated: false, source: "Saved team")
+            }
+        }
+        switch model.options.scope {
+        case .catalog: return workspace.catalog.sets
+        case .saved: return saved
+        case .all: return workspace.catalog.sets + saved
+        }
+    }
+
+    private var candidateSpecies: [String] { Set(availableSets.map { $0.set.species }).sorted() }
 
     private var filterSheet: some View {
         NavigationStack {
@@ -181,12 +199,19 @@ struct InsightsView: View {
                         Text("Saved teams").tag(CandidateScope.saved)
                         Text("Catalog and saved teams").tag(CandidateScope.all)
                     }
+                    Picker("Species or form", selection: $model.options.species) {
+                        Text("Any species").tag(nil as String?)
+                        ForEach(candidateSpecies, id: \.self) { id in
+                            Text(workspace.catalog.species[id]?.name ?? id).tag(Optional(id))
+                        }
+                    }
                     Picker("Pin incoming set", selection: $model.options.pinnedSet) {
                         Text("Any set").tag(nil as String?)
-                        ForEach(workspace.catalog.sets, id: \.id) { item in
+                        ForEach(availableSets, id: \.id) { item in
                             Text(buildName(item, workspace.catalog) + " · " + item.purpose).tag(Optional(item.id))
                         }
                     }
+                    .accessibilityIdentifier("pin-incoming")
                     Picker("Replace only", selection: $model.options.pinnedOutgoing) {
                         Text("Any unlocked member").tag(nil as UUID?)
                         ForEach(workspace.team.members) { member in
@@ -194,8 +219,9 @@ struct InsightsView: View {
                                 .tag(Optional(member.id))
                         }
                     }
+                    .accessibilityIdentifier("pin-outgoing")
                     DisclosureGroup("Exclude sets") {
-                        ForEach(workspace.catalog.sets, id: \.id) { set in
+                        ForEach(availableSets, id: \.id) { set in
                             Toggle(buildName(set, workspace.catalog) + " · " + set.purpose,
                                    isOn: contains($model.options.excludedSets, set.id))
                         }
@@ -274,7 +300,9 @@ private struct ChangePreview: View {
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
                     Text(choice.incoming.purpose)
                     if let species = workspace.catalog.species[choice.incoming.set.species] {
-                        NavigationLink("Species details") { SpeciesDetails(species: species, catalog: workspace.catalog) }
+                        NavigationLink("Species details") {
+                            List { SpeciesDetails(species: species, catalog: workspace.catalog) }.navigationTitle(species.name)
+                        }
                     }
                     Text(ShowdownCodec.export(Team(members: [Member(set: choice.incoming.set)]), catalog: workspace.catalog))
                         .font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
@@ -295,6 +323,20 @@ private struct ChangePreview: View {
                     if !choice.score.warnings.isEmpty {
                         Section("Trade-offs") { ForEach(choice.score.warnings, id: \.self) { Text($0) } }
                     }
+                    Section("Team roles") {
+                        ForEach(UtilityRole.allCases, id: \.self) { role in
+                            let previous = choice.before.roles[role] ?? [:]
+                            let proposed = choice.after.roles[role] ?? [:]
+                            if !previous.isEmpty || !proposed.isEmpty {
+                                DisclosureGroup {
+                                    Text("Before · " + details(.role(previous), choice.before))
+                                    Text("After · " + details(.role(proposed), choice.after))
+                                } label: {
+                                    LabeledContent(role.label, value: "\(previous.count) → \(proposed.count)")
+                                }
+                            }
+                        }
+                    }
                     Section("Evidence") {
                         ForEach(choice.score.contributions.indices, id: \.self) { index in
                             let item = choice.score.contributions[index]
@@ -306,12 +348,15 @@ private struct ChangePreview: View {
                                     LabeledContent(item.label, value: points(item.quarterPoints))
                                     Text(item.before.summary + " → " + item.after.summary).font(.footnote)
                                 }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("change-\(item.metric.rawValue)-\(item.type?.rawValue ?? item.role?.rawValue ?? "")")
                             }
                         }
                     }
                 }
                 Section("Validation and assumptions") {
-                    Text("Local roster checks passed. Full team legality requires the pinned Showdown validator.")
+                    Text(choice.validation.rawValue)
+                    if choice.validation == .local { Text("Full team legality requires the pinned Showdown validator.") }
                     Text(TeamAnalyzer.assumptions)
                 }.font(.footnote)
             }

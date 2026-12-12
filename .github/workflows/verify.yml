@@ -1,0 +1,56 @@
+name: Verify rebuild
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.1.2'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: Test the committed offline snapshot
+        run: |
+          python3 Tools/Catalog/check.py
+          swift test
+      - name: Rebuild pinned data and compare logical content
+        run: |
+          Tools/Catalog/prepare.sh
+          node Tools/StatReferences.cjs
+          git diff --exit-code -- '*.json'
+          swift test
+      - name: Compare exchange and validate legality
+        run: |
+          swift build -c release --product PokelyticsCodecCheck
+          node Tools/check-exchange.cjs .upstream/pokemon-showdown .build/release/PokelyticsCodecCheck Sources/PokelyticsCore/Resources/catalog.sqlite
+      - run: swift run -c release RecommendationBenchmark
+  simulator:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Prepare offline reference validator
+        run: Tools/Catalog/prepare.sh
+      - run: Tools/test-simulator.sh ${{ matrix.family }}
+      - name: Verify unsigned release build
+        run: xcodebuild -scheme Pokelytics -project Pokelytics.xcodeproj -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.family }}
+          path: .build/simulator/
+          include-hidden-files: true

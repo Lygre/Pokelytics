@@ -9,3 +9,9 @@ xcuserdata/
 *.mobileprovision
 .upstream/
 .swiftpm/
+__pycache__/
+*.xcresult/
+*.p8
+*.pem
+*.xcuserdatad/
+.DS_Store
