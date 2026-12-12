@@ -15,6 +15,17 @@ private struct AppRoot: View {
     @State private var failure: String?
     @State private var attempt = 0
 
+    private var storeName: String {
+        #if DEBUG
+        // Each simulator journey owns one disk store, including its relaunches.
+        if let name = ProcessInfo.processInfo.environment["POKELYTICS_UI_STORE"],
+           let identifier = UUID(uuidString: name) {
+            return "PokelyticsUITests-\(identifier.uuidString)"
+        }
+        #endif
+        return "PokelyticsTeamsV1"
+    }
+
     var body: some View {
         Group {
             if let workspace {
@@ -38,7 +49,7 @@ private struct AppRoot: View {
                     try Catalog.bundled()
                 }.value
                 let schema = Schema([LocalTeamRecord.self])
-                let configuration = ModelConfiguration("PokelyticsTeamsV1", schema: schema, cloudKitDatabase: .none)
+                let configuration = ModelConfiguration(storeName, schema: schema, cloudKitDatabase: .none)
                 let store = try ModelContainer(for: schema, configurations: [configuration])
                 workspace = try Workspace(catalog: catalog, context: store.mainContext)
             } catch { failure = error.localizedDescription }

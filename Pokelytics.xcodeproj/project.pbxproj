@@ -3,7 +3,8 @@
 0D04BFEB7D64B71C74FC925C /* App */ = { isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
 9CCF72FC5CCE3FEA6CF0D6C7 /* AppTests */ = { isa = PBXFileSystemSynchronizedRootGroup; path = AppTests; sourceTree = "<group>"; };
 791C91B03E2E5042A74623CE /* UITests */ = { isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
-44CB005EE2E65D9CC817B0A0 /* Root */ = { isa = PBXGroup; children = (0D04BFEB7D64B71C74FC925C, 9CCF72FC5CCE3FEA6CF0D6C7, 791C91B03E2E5042A74623CE, 4EDC8BFAFC6BD936B849F38C, ); sourceTree = "<group>"; };
+44CB005EE2E65D9CC817B0A0 /* Root */ = { isa = PBXGroup; children = (0D04BFEB7D64B71C74FC925C, 9CCF72FC5CCE3FEA6CF0D6C7, 791C91B03E2E5042A74623CE, 42281D037AC281722FDF112E, 4EDC8BFAFC6BD936B849F38C, ); sourceTree = "<group>"; };
+42281D037AC281722FDF112E /* Fixtures */ = { isa = PBXGroup; children = (78E1F80631E0A1DF9E8666A1, 319F248217FAC87CDF7A65AC, ); name = Fixtures; sourceTree = "<group>"; };
 4EDC8BFAFC6BD936B849F38C /* Products */ = { isa = PBXGroup; children = (EF5E997C12210BC30CFCE366, 15D0C64D618B695445527AA8, 17B27B35B9ED21DD7230E5EA, ); name = Products; sourceTree = "<group>"; };
 B26370EE394EEAA2F1EF4676 /* Core package */ = { isa = XCLocalSwiftPackageReference; relativePath = "."; };
 985959785319747668373CC6 /* Project */ = { isa = PBXProject; buildConfigurationList = 3C05BEEE7303EE3FA7B250FA; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 44CB005EE2E65D9CC817B0A0; productRefGroup = 4EDC8BFAFC6BD936B849F38C; packageReferences = (B26370EE394EEAA2F1EF4676); projectDirPath = ""; projectRoot = ""; targets = (2323548F9F2091E1E1E0BFFF, B427EDF42E85BF5A1CF1F9C2, 12C85D24752F717FC10042FF, ); attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1640; }; };
