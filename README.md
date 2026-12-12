@@ -70,6 +70,14 @@ The app checks roster size, species numbers across forms, field ranges, distinct
 
 The Linux checks exercise the actual SQLite resources, Swift package and pinned simulator code. Simulator build, UI, persistence, accessibility and personal-device performance require an Apple runner. The CI workflow encodes the Apple checks. [CI configuration](.github/workflows/verify.yml) · [Device journeys](UITests/JourneyTests.swift)
 
+### Clean-checkout results
+
+On December 12, 2026, Swift 6.1.2 on Debian 13 x86_64 passed all 23 package tests. The generator reproduced both SQLite resources byte-for-byte. The release gate rejected the fixture database. The release-built codec passed both exchange directions for the four fixtures, all 24 exported builds, the applied-and-restored three-member roster and two negative legality cases. The Xcode project file passed property-list validation, and all Swift app and test sources passed syntax parsing. The Apple SDK build and simulator tests are outstanding.
+
+One release benchmark on the shared Linux host (5 reported CPUs) measured 320 ms to cold-load the catalog and compile candidate features. The 24-build pool across six outgoing slots took 70.5 ms for the first search and 67.5 ms warm, with 108 eligible actions. Expanding the workload to 500 repeated builds across six slots took 816 ms, with 2,244 eligible actions. Cancellation returned in 6.3 ms. Peak process RSS was 106,632 KiB. These measurements include host scheduling and are specific to this Linux run.
+
+To prepare a new custom build for the same eligibility policy as the bundled pool, add its complete set to `Tools/Catalog/sets.tsv`, regenerate, and inspect the manifest for quarantine reasons. The app can keep, edit and export a custom draft independently of whether the recommender has validation evidence for it.
+
 ## Later player evaluation
 
 Hold out a mix of partial and full teams that did not inform set authoring. Record each player's desired outcome and locked members before searching. Present pairs of eligible changes in randomized order and ask which they would use and why. For each team, record how many of the top three are useful, whether the player kept their team, any overlooked last-provider or redundancy loss, and the cause of each empty result. Compare profiles on the same teams and report counts with the number of teams and reviewers. Player review remains pending.
