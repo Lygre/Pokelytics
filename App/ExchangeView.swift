@@ -11,6 +11,7 @@ struct ExchangeView: View {
     @State private var preview: ImportPreview?
     @State private var error: String?
     @State private var copied = false
+    @ScaledMetric(relativeTo: .body) private var editorHeight = 175
 
     var body: some View {
         NavigationStack {
@@ -22,6 +23,7 @@ struct ExchangeView: View {
                 .pickerStyle(.segmented)
                 if exporting { exportForm } else { importForm }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Showdown exchange")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
@@ -34,7 +36,9 @@ struct ExchangeView: View {
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .frame(minHeight: 150)
+                // Let the text scroll inside the editor. A full team can run to
+                // 70 lines and should not push Preview several screens below it.
+                .frame(height: min(editorHeight, 280))
                 .accessibilityLabel("Showdown team text")
                 .accessibilityIdentifier("exchange-text")
                 .onChange(of: text) { _, _ in preview = nil; error = nil }
@@ -117,14 +121,14 @@ struct ExchangeView: View {
             if output.isEmpty {
                 ContentUnavailableView("Empty roster", systemImage: "tray", description: Text("Add a member to export your team."))
             } else {
-                Text(output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    .accessibilityIdentifier("export-text")
                 Button {
                     UIPasteboard.general.string = output
                     copied = true
                 } label: { Label(copied ? "Copied" : "Copy team", systemImage: copied ? "checkmark" : "doc.on.doc") }
                 .accessibilityIdentifier("copy-export")
                 ShareLink(item: output)
+                Text(output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .accessibilityIdentifier("export-text")
             }
         }
     }
