@@ -50,10 +50,7 @@ final class LibrarySyncCoordinator {
 
     func enable(associateNewAccount: Bool = false, recreateZone: Bool = false) async {
         guard available else { issue = "This build is not configured for iCloud. Local saves are available."; return }
-        do {
-            try store.transaction { $0.sync.enabled = true }
-            await exchange(associateNewAccount: associateNewAccount, recreateZone: recreateZone)
-        } catch { issue = error.localizedDescription }
+        await exchange(explicitEnable: true, associateNewAccount: associateNewAccount, recreateZone: recreateZone)
     }
 
     func pause() async {
@@ -69,11 +66,14 @@ final class LibrarySyncCoordinator {
     }
 
     func syncNow() async {
-        await exchange(associateNewAccount: false, recreateZone: false)
+        await exchange(explicitEnable: false, associateNewAccount: false, recreateZone: false)
     }
 
-    private func exchange(associateNewAccount: Bool, recreateZone: Bool) async {
-        guard request == nil, enabled, let transport, !zoneLost || recreateZone else { return }
+    private func exchange(explicitEnable: Bool, associateNewAccount: Bool, recreateZone: Bool) async {
+        // An unavailable first account cannot authorize an unattended upload
+        // to whichever account happens to be signed in at a future launch.
+        guard request == nil, explicitEnable || (enabled && store.state.sync.account != nil),
+              let transport, !zoneLost || recreateZone else { return }
         let id = UUID()
         request = id
         issue = nil
@@ -97,8 +97,11 @@ final class LibrarySyncCoordinator {
                 }
             }
             requiresChoice = false
-            if store.state.sync.account == nil {
-                try store.transaction { $0.sync.account = account }
+            if store.state.sync.account == nil || !enabled {
+                try store.transaction {
+                    $0.sync.account = account
+                    $0.sync.enabled = true
+                }
             }
             let session = activation ?? Activation(account: account, installation: store.state.installation)
             if activation == nil {

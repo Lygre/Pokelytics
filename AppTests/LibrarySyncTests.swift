@@ -180,3 +180,26 @@ extension LibrarySyncTests {
         XCTAssertEqual(editor.sync.pending, 0)
     }
 }
+
+extension LibrarySyncTests {
+    @MainActor
+    func testOfflineFirstOptInCannotBindToAnUnreviewedFutureAccount() async throws {
+        let transport = FakeLibraryTransport()
+        let editor = try workspace(transport)
+        XCTAssertTrue(editor.save())
+        await transport.setOffline(true)
+        await editor.sync.enable()
+        XCTAssertFalse(editor.sync.enabled)
+        XCTAssertNil(editor.store.state.sync.account)
+        await transport.setAccount("second")
+        await transport.setOffline(false)
+        await editor.sync.resumeIfEnabled()
+        await editor.sync.syncNow()
+        let automatic = await transport.take()
+        XCTAssertTrue(automatic.isEmpty)
+        await editor.sync.enable()
+        let explicit = await transport.take()
+        XCTAssertEqual(explicit.count, 1)
+        XCTAssertEqual(editor.store.state.sync.account?.id, "second")
+    }
+}
