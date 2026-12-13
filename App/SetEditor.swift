@@ -362,7 +362,7 @@ struct SetEditor: View {
                 sheet = nil
             }
         case let .move(index):
-            MovePicker(catalog: catalog, set: set, slot: index) { choice in
+            MovePicker(workspace: workspace, memberID: memberID, set: set, slot: index) { choice in
                 update {
                     if $0.moves.indices.contains(index) { $0.moves[index] = choice }
                     else if $0.moves.count == index && index < 4 { $0.moves.append(choice) }
@@ -525,12 +525,17 @@ private struct EffectPicker: View {
 }
 
 private struct MovePicker: View {
-    let catalog: Catalog
+    let workspace: Workspace
+    let memberID: UUID
+    private var catalog: Catalog { workspace.catalog }
     let set: PokemonSet
     let slot: Int
     let choose: (String) -> Void
     @State private var query = ""
     @State private var category: MoveCategory?
+    @State private var reviewFirst = false
+    @State private var impact: MoveImpact?
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     private var rows: [MoveRecord] {
@@ -551,8 +556,16 @@ private struct MovePicker: View {
                         Text($0.rawValue.capitalized).tag(Optional($0))
                     }
                 }
+                Toggle("Preview team impact", isOn: $reviewFirst)
+                    .accessibilityIdentifier("preview-impact")
+                if let failure { Text(failure) }
                 ForEach(rows, id: \.id) { move in
-                    Button { choose(move.id) } label: {
+                    Button {
+                        guard reviewFirst else { choose(move.id); return }
+                        do {
+                            impact = try MoveImpact(workspace: workspace, memberID: memberID, slot: slot, move: move.id)
+                        } catch { failure = error.localizedDescription }
+                    } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(move.name).font(.headline)
                             Text("\(move.type.rawValue.capitalized) · \(move.category.rawValue.capitalized)")
@@ -567,6 +580,12 @@ private struct MovePicker: View {
             }
             .searchable(text: $query, prompt: "Move name")
             .navigationTitle("Move \(slot + 1)")
+            .sheet(item: $impact) { preview in
+                MoveImpactPreview(workspace: workspace, preview: preview) {
+                    impact = nil
+                    dismiss()
+                }
+            }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }

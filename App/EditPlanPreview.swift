@@ -32,6 +32,7 @@ struct EditPlanPreview: View {
                         if let old = plan.before.speeds[edit.memberID]?.effective,
                            let new = plan.after.speeds[edit.memberID]?.effective, old != new {
                             comparison("Active Speed", "\(old)", "\(new)")
+                                .accessibilityIdentifier("active-speed-" + edit.original.species)
                         }
                         if let a = stats(edit.original), let b = stats(edit.proposed) {
                             ForEach(Stat.allCases.filter { a[$0] != b[$0] }, id: \.self) { stat in
@@ -44,12 +45,7 @@ struct EditPlanPreview: View {
                 }
                 Section("Team effects") {
                     ForEach(plan.warnings, id: \.self) { Text($0) }
-                    ForEach(TeamRole.allCases, id: \.self) { role in
-                        if let rows = plan.after.roles[role], rows.count == 1, let id = rows.keys.first,
-                           plan.before.roles[role]?.keys.sorted(by: { $0.uuidString < $1.uuidString }) != [id] {
-                            Text("\(role.label) now depends on \(plan.after.base.names[id] ?? "one member").")
-                        }
-                    }
+                    TeamImpactEvidence(before: plan.before, after: plan.after, catalog: workspace.catalog)
                     ForEach(plan.after.context.targets, id: \.self) { target in
                         if let old = plan.before.threats[target], let new = plan.after.threats[target] {
                             comparison(target.name(catalog: workspace.catalog), "\(old.attackerIDs.count)", "\(new.attackerIDs.count)")
@@ -114,6 +110,94 @@ extension EditField {
         case .move(let i): "Move \(i + 1)"
         case .evs: "EVs"
         default: kind.rawValue.capitalized
+        }
+    }
+}
+
+/// A manual choice can be part of an unfinished draft. It has no generated
+/// goal or validation certificate. Only the selected move slot may change.
+struct MoveImpact: Identifiable {
+    let id = UUID()
+    let before, after: TeamReport
+    let oldName, newName: String
+    let issues: [ValidationIssue]
+    let score: ScoreBreakdown
+
+    @MainActor init(workspace: Workspace, memberID: UUID, slot: Int, move: String) throws {
+        var team = workspace.team
+        let catalog = workspace.catalog
+        guard let index = team.members.firstIndex(where: { $0.id == memberID }),
+              (0..<4).contains(slot), slot <= team.members[index].set.moves.count,
+              let record = catalog.moves[move], record.eligible else { throw EditError.stale }
+        let set = team.members[index].set
+        let species = catalog.effectiveSpecies(for: set)?.id ?? set.species
+        guard catalog.learnsets[species]?.contains(move) == true,
+              !set.moves.map(catalog.resolve).contains(move) else {
+            throw EditError.invalid("Choose a different available move.")
+        }
+        if slot < set.moves.count {
+            oldName = catalog.moves[catalog.resolve(set.moves[slot])]?.name ?? set.moves[slot]
+            team.members[index].set.moves[slot] = move
+        } else {
+            oldName = "Open slot"
+            team.members[index].set.moves.append(move)
+        }
+        newName = record.name
+        let context = workspace.analysis.context(for: team.id)
+        before = TeamReport.make(team: workspace.team, context: context, catalog: catalog)
+        after = TeamReport.make(team: team, context: context, catalog: catalog)
+        score = TeamScorer.compare(before: before.base, after: after.base)
+        issues = TeamValidator.issues(team, catalog: catalog)
+    }
+
+    @MainActor func apply(in workspace: Workspace) throws {
+        guard workspace.team == before.team, workspace.catalog.revision == before.catalogRevision,
+              workspace.analysis.context(for: before.team.id) == before.context else { throw EditError.stale }
+        try workspace.commitAtomically(after.team)
+    }
+}
+
+struct MoveImpactPreview: View {
+    let workspace: Workspace
+    let preview: MoveImpact
+    let applied: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Move change") {
+                    Text("Before · " + preview.oldName)
+                    Text("After · " + preview.newName).bold()
+                    Text("Manual draft edit. Only local checks are available.")
+                    ForEach(preview.issues.indices, id: \.self) { Text(preview.issues[$0].message) }
+                }
+                Section("Team effects") {
+                    TeamImpactEvidence(before: preview.before, after: preview.after, catalog: workspace.catalog)
+                    ForEach(preview.after.context.targets, id: \.self) { target in
+                        if let a = preview.before.threats[target], let b = preview.after.threats[target] {
+                            Text(target.name(catalog: workspace.catalog) + " · Attackers \(a.attackerIDs.count) → \(b.attackerIDs.count)")
+                        }
+                    }
+                    ForEach(preview.score.warnings, id: \.self) { Text($0) }
+                    DisclosureGroup("Base typing score change · " + String(format: "%+.2f", Double(preview.score.quarterPoints) / 4)) {
+                        ForEach(preview.score.contributions.indices, id: \.self) { Text(preview.score.contributions[$0].explanation) }
+                    }
+                }
+            }
+            .navigationTitle("Review move")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .safeAreaInset(edge: .bottom) {
+                VStack {
+                    if let failure { Text(failure).font(.footnote) }
+                    Button("Apply move") {
+                        do { try preview.apply(in: workspace); applied() }
+                        catch { failure = error.localizedDescription }
+                    }.buttonStyle(.borderedProminent)
+                }.padding().background(.bar)
+            }
         }
     }
 }

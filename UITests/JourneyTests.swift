@@ -66,9 +66,13 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, expected)
     }
 
-    func importFixture(_ resource: String) throws {
+    func importFixture(_ resource: String, bulkyDragonite: Bool = false) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
-        let text = try String(contentsOf: url, encoding: .utf8)
+        var text = try String(contentsOf: url, encoding: .utf8)
+        if bulkyDragonite {
+            text = text.replacingOccurrences(of: "252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Earthquake",
+                                             with: "252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Earthquake")
+        }
         UIPasteboard.general.string = text
         tap("exchange", pane: .roster)
         paste(text)
@@ -104,13 +108,21 @@ final class JourneyTests: XCTestCase {
         add(attachment)
     }
 
+    // Compact runtimes can place Back outside the navigation bar.
+    func returnToPreviousScreen() {
+        let floating = app.buttons["BackButton"].firstMatch
+        let back = floating.waitForExistence(timeout: 1) ? floating : app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+    }
+
     // A navigation-link picker may leave its choices on screen with a
     // checkmark. Return through the visible back button on those runtimes.
     private func returnToOptions(from title: String) {
         let picker = app.navigationBars[title].firstMatch
         if !app.navigationBars["Search options"].waitForExistence(timeout: 1),
-           picker.buttons.firstMatch.waitForExistence(timeout: 3) {
-            picker.buttons.firstMatch.tap()
+           picker.exists {
+            returnToPreviousScreen()
         }
         XCTAssertTrue(app.navigationBars["Search options"].firstMatch.waitForExistence(timeout: 5))
     }
@@ -209,6 +221,24 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(text.contains("Kingambit"))
     }
 
+    func testDeepSpeedPreviewThenCancel() throws {
+        app.launchEnvironment["POKELYTICS_DRAGON_POOL"] = "1"
+        launch()
+        try importFixture("ground-six", bulkyDragonite: true)
+        let original = exportText()
+        tab("Insights")
+        app.segmentedControls.buttons["Keep My Six"].tap()
+        tap("run-deep")
+        tap("deep-plan-0")
+        let speed = app.descendants(matching: .any).matching(identifier: "active-speed-dragonite").firstMatch
+        scroll(until: speed)
+        let text = speed.label + (speed.value as? String ?? "")
+        XCTAssertTrue(text.contains("196") && text.contains("284"), text)
+        app.buttons["Cancel"].firstMatch.tap()
+        tab("Builder")
+        XCTAssertEqual(exportText(), original)
+    }
+
     func testPairedEditUndoAndExport() throws {
         app.launchEnvironment["POKELYTICS_PAIRED_POOL"] = "1"
         launch()
@@ -262,9 +292,7 @@ final class JourneyTests: XCTestCase {
         protect.tap()
         XCTAssertTrue(protect.waitForNonExistence(timeout: 5))
         if app.frame.width <= 700 {
-            let back = app.navigationBars.buttons.firstMatch
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
-            back.tap()
+            returnToPreviousScreen()
         }
         let edited = exportText(copy: true)
         let lastSet = try XCTUnwrap(edited.components(separatedBy: "\n\n").last { $0.contains("Clefable") })

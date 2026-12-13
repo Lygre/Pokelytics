@@ -7,7 +7,7 @@ private struct BaselineInput: Hashable {
     let context: AnalysisContext
 }
 
-private struct SearchSettings: Equatable {
+struct SearchSettings: Equatable {
     var context: AnalysisContext
     var metric: AnalysisIntent
     var desired: Int?
@@ -37,6 +37,15 @@ private struct SearchSettings: Equatable {
             }
             movePool = [team.members[2].id: ["firepunch"], team.members[5].id: ["thunderbolt"]]
         }
+        if ProcessInfo.processInfo.environment["POKELYTICS_DRAGON_POOL"] == "1",
+           ProcessInfo.processInfo.environment["POKELYTICS_UI_STORE"] != nil,
+           let dragon = team.members.first(where: { $0.set.species == "dragonite" }) {
+            metric = .speed(270)
+            desired = 1
+            memberID = dragon.id
+            allowed = [.evs, .nature]
+            for member in team.members where member.id != dragon.id { protected[member.id] = EditField.all }
+        }
         #endif
     }
 
@@ -47,7 +56,21 @@ private struct SearchSettings: Equatable {
 }
 
 @MainActor @Observable
-private final class EditSession {
+final class EditSession {
+    private let workspace: Workspace
+    // SwiftUI can coalesce two changes into one render. Invalidate at mutation
+    // time so changing a setting back can never resurrect an earlier plan.
+    var settings: SearchSettings {
+        didSet {
+            if oldValue != settings { stop(in: workspace, clear: true) }
+        }
+    }
+
+    init(workspace: Workspace) {
+        self.workspace = workspace
+        settings = SearchSettings(workspace: workspace)
+    }
+
     var quick: EditReport?
     var deep: EditReport?
     var progress: SearchProgress?
@@ -71,8 +94,13 @@ private final class EditSession {
     }
 
     func run(_ next: EditRequest, deepSearch: Bool, in workspace: Workspace) {
-        stop(in: workspace, clear: !deepSearch)
-        let current = deepSearch ? request ?? next : next
+        let continuing = deepSearch && quick != nil && request?.team == next.team
+            && request?.id == workspace.activeEditID && request?.goal == next.goal
+            && request?.constraints == next.constraints && request?.context == next.context
+            && request?.protected == next.protected && request?.allowed == next.allowed
+            && request?.movePool == next.movePool && request?.profile == next.profile
+        stop(in: workspace, clear: !continuing)
+        let current = request ?? next
         let token = generation, catalog = workspace.catalog
         request = current
         workspace.activeEditID = current.id
@@ -82,6 +110,12 @@ private final class EditSession {
             do {
                 let report: EditReport
                 if deepSearch {
+                    if !continuing {
+                        let first = try await EditSearch.quick(current, catalog: catalog)
+                        guard !Task.isCancelled, self?.generation == token,
+                              workspace.activeEditID == current.id else { return }
+                        self?.quick = first
+                    }
                     report = try await DeepEditSearch.run(current, catalog: catalog) { [weak self] update in
                         Task { @MainActor in
                             guard self?.generation == token, self?.progress != nil else { return }
@@ -110,8 +144,7 @@ private final class EditSession {
 struct KeepRosterView: View {
     let workspace: Workspace
     @Binding var action: InsightAction
-    @State private var settings: SearchSettings
-    @State private var session = EditSession()
+    @State private var session: EditSession
     @State private var preview: EditPlan?
     @State private var addingRequirement = false
     @State private var baseline: TeamReport?
@@ -119,7 +152,12 @@ struct KeepRosterView: View {
     init(workspace: Workspace, action: Binding<InsightAction>) {
         _action = action
         self.workspace = workspace
-        _settings = State(initialValue: SearchSettings(workspace: workspace))
+        _session = State(initialValue: EditSession(workspace: workspace))
+    }
+
+    private var settings: SearchSettings {
+        get { session.settings }
+        nonmutating set { session.settings = newValue }
     }
 
     private var team: Team { workspace.team }
@@ -157,7 +195,6 @@ struct KeepRosterView: View {
             let report = await Task.detached { TeamReport.make(team: input.team, context: input.context, catalog: catalog) }.value
             if !Task.isCancelled { baseline = report }
         }
-        .onChange(of: settings) { session.stop(in: workspace, clear: true) }
         .onChange(of: workspace.activeEditID) {
             if let id = session.request?.id, workspace.activeEditID != id {
                 preview = nil
@@ -177,7 +214,7 @@ struct KeepRosterView: View {
 
     @ViewBuilder private var controls: some View {
         Section("Goal") {
-            GoalPicker(workspace: workspace, context: settings.context, metric: $settings.metric, memberID: $settings.memberID)
+            GoalPicker(workspace: workspace, context: settings.context, metric: $session.settings.metric, memberID: $session.settings.memberID)
                 .onChange(of: settings.metric) { settings.desired = nil }
                 .onChange(of: settings.memberID) { settings.desired = nil }
             Stepper("Target · \(desired)", value: Binding(get: { desired }, set: { settings.desired = $0 }),

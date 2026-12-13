@@ -40,10 +40,46 @@ final class EditPlanTests: XCTestCase {
 
     func testAtoBtoAIsStale() async throws {
         let (workspace, request, plan) = try await prepared()
-        workspace.activeEditID = EditRequest(team: request.team, goal: .init(metric: .speed(270), desired: 2)).id
-        workspace.activeEditID = EditRequest(team: request.team, goal: request.goal).id
+        let session = EditSession(workspace: workspace)
+        session.run(request, deepSearch: false, in: workspace)
+        XCTAssertEqual(workspace.activeEditID, request.id)
+        let original = session.settings.metric
+        // Both writes happen before SwiftUI has a chance to render or coalesce changes.
+        session.settings.metric = .speed(270)
+        session.settings.metric = original
+        XCTAssertNil(workspace.activeEditID)
+        XCTAssertNil(session.request)
         XCTAssertThrowsError(try workspace.applyPlan(plan, current: request))
         XCTAssertEqual(workspace.team, request.team)
+    }
+
+    func testDeepFirstIncludesQuickAndSurvivesCancellation() async throws {
+        let (workspace, request, plan) = try await prepared()
+        let session = EditSession(workspace: workspace)
+        session.run(request, deepSearch: true, in: workspace)
+        for _ in 0..<500 where session.progress != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(session.error)
+        XCTAssertEqual(session.quick?.results.first?.id, plan.id)
+        XCTAssertEqual(session.deep?.results.count, 0)
+        session.run(request, deepSearch: true, in: workspace)
+        session.stop(in: workspace, clear: false)
+        XCTAssertEqual(session.quick?.results.first?.id, plan.id)
+        XCTAssertNil(session.deep)
+        XCTAssertNil(session.progress)
+    }
+
+    func testManualPreviewDoesNotChangeDraftAndChecksForStaleness() async throws {
+        let (workspace, request, _) = try await prepared()
+        let member = workspace.team.members[5]
+        let preview = try MoveImpact(workspace: workspace, memberID: member.id, slot: 2, move: "thunderbolt")
+        XCTAssertEqual(workspace.team, request.team)
+        XCTAssertEqual(preview.before.roles[.hazards]?.count, 2)
+        XCTAssertEqual(preview.after.roles[.hazards]?.count, 1)
+        try preview.apply(in: workspace)
+        XCTAssertEqual(workspace.team.members[5].set.moves[2], "thunderbolt")
+        workspace.undo()
+        XCTAssertEqual(workspace.team.members, request.team.members)
+        XCTAssertThrowsError(try preview.apply(in: workspace))
     }
 
     func testWriteFailureRollsBackEntirePlan() async throws {
