@@ -240,8 +240,13 @@ final class Workspace {
         } catch { fail(error); return false }
     }
 
-    func renameSaved(_ id: UUID, to name: String) {
-        guard let current = store.state.graph.current(id), var saved = current.team, saved.name != name else { return }
+    func renameSaved(_ id: UUID, to name: String, expectedHead: UUID? = nil) {
+        guard let current = store.state.graph.current(id), var saved = current.team,
+              expectedHead == nil || expectedHead == current.id else {
+            message = LibraryError.stale.localizedDescription
+            return
+        }
+        guard saved.name != name else { return }
         saved.name = name
         saved.editRevision += 1
         let version = TeamVersion(team: saved, parents: [current.id], operation: .renamed)
@@ -261,8 +266,12 @@ final class Workspace {
         } catch { fail(error) }
     }
 
-    func deleteSaved(_ id: UUID) {
-        guard let current = store.state.graph.current(id), current.team != nil else { return }
+    func deleteSaved(_ id: UUID, expectedHead: UUID? = nil) {
+        guard let current = store.state.graph.current(id), current.team != nil,
+              expectedHead == nil || expectedHead == current.id else {
+            message = LibraryError.stale.localizedDescription
+            return
+        }
         let version = TeamVersion(deleting: id, parents: [current.id])
         var draft = active
         if team.id == id {
@@ -290,17 +299,26 @@ enum Resolution {
 }
 
 extension Workspace {
-    func restore(versionID: UUID, asCopy: Bool, discardCurrent: Bool = false) throws {
+    func restore(versionID: UUID, asCopy: Bool, discardCurrent: Bool = false,
+                 expectedHeads: Set<UUID>? = nil, saveCurrentAsCopy: Bool = false) throws {
         let graph = store.state.graph
         guard let source = graph.versions[versionID]?.team, !graph.pending.contains(versionID),
+              expectedHeads == nil || expectedHeads == graph.heads(for: source.id),
               asCopy || graph.heads(for: source.id).count == 1 else { throw LibraryError.stale }
-        if dirty && !discardCurrent && !canKeepDraft { throw LibraryError.stale }
+        let finishing = discardCurrent || saveCurrentAsCopy
+        if dirty && !finishing && !canKeepDraft { throw LibraryError.stale }
         var value = asCopy ? source.independentCopy(name: "\(source.name) copy") : source
         value.editRevision = max(value.editRevision, team.editRevision) + 1
         let version = TeamVersion(team: value, parents: asCopy ? [] : graph.heads(for: source.id),
                                   operation: asCopy ? .copied : .restored)
         let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false, base: version.id)
-        try store.transaction(transition: discardCurrent ? .finish : .keep) { next in
+        try store.transaction(transition: finishing ? .finish : .keep) { next in
+            // Validate before staging either operation, then commit the rescue
+            // copy and restored version together, including draft retirement.
+            if saveCurrentAsCopy {
+                let copy = team.independentCopy(name: "\(team.name) copy")
+                try next.append(TeamVersion(team: copy, operation: .copied))
+            }
             try next.append(version)
             next.active = draft
         }

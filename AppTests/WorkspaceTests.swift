@@ -201,3 +201,35 @@ extension WorkspaceTests {
         XCTAssertThrowsError(try editor.resolve(teamID: other.id, heads: heads, choice: .use(right.id)))
     }
 }
+
+extension WorkspaceTests {
+    @MainActor
+    func testDelayedLibraryConfirmationCannotOverwriteUnreviewedSave() throws {
+        let local = try container()
+        let editor = try Workspace(catalog: Catalog.bundled(), context: local.mainContext)
+        editor.renameDraft("Opened")
+        XCTAssertTrue(editor.save())
+        let shown = try XCTUnwrap(editor.base)
+        let teamID = editor.team.id
+        var other = editor.team
+        other.name = "Changed elsewhere"
+        let remote = TeamVersion(team: other, parents: [shown])
+        editor.renameDraft("Unfinished")
+        let dirty = editor.team
+        try editor.store.transaction { try $0.graph.insert([remote]) }
+        editor.renameSaved(teamID, to: "Unreviewed rename", expectedHead: shown)
+        XCTAssertEqual(editor.savedTeams, [other])
+        editor.deleteSaved(teamID, expectedHead: shown)
+        XCTAssertEqual(editor.savedTeams, [other])
+        XCTAssertThrowsError(try editor.restore(versionID: shown, asCopy: false, expectedHeads: [shown],
+                                               saveCurrentAsCopy: true))
+        XCTAssertEqual(editor.team, dirty)
+        XCTAssertTrue(editor.dirty)
+        XCTAssertEqual(editor.store.state.graph.versions.count, 2)
+        XCTAssertEqual(editor.store.state.graph.heads(for: teamID), [remote.id])
+        try editor.restore(versionID: shown, asCopy: false, expectedHeads: [remote.id], saveCurrentAsCopy: true)
+        XCTAssertEqual(editor.store.state.graph.versions.count, 4)
+        XCTAssertEqual(editor.store.state.graph.current(teamID)?.parents, [remote.id])
+        XCTAssertEqual(editor.savedTeams.first { $0.id != teamID }?.name, "Unfinished copy")
+    }
+}
