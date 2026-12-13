@@ -340,10 +340,17 @@ public enum RecommendationEngine {
         if request.mode == .add && team.members.count >= 6 { return ("All six slots are filled. Choose Swap.", false) }
         if request.mode == .swap && team.members.isEmpty { return ("Add a starter before choosing Swap.", false) }
         if request.mode == .swap && team.members.allSatisfy(\.locked) { return ("All slots are locked.", false) }
-        if !baseline.missing.isEmpty { return (baseline.missing.joined(separator: "\n"), true) }
         if !team.members.isEmpty {
-            let incomplete = TeamValidator.issues(team, catalog: catalog).filter { $0.severity == .incomplete }
-            if !incomplete.isEmpty { return (incomplete.map(\.message).joined(separator: "\n"), true) }
+            // Include training and build fields even when the analyzer also found
+            // unresolved moves. Name the member so the player knows where to edit.
+            var missing = baseline.missing
+            for issue in TeamValidator.issues(team, catalog: catalog) where issue.severity == .incomplete {
+                // The analyzer already names missing species and empty move lists.
+                if issue.field == "Species" || issue.field == "Moves" { continue }
+                let name = issue.memberID.flatMap { baseline.names[$0] } ?? "Team"
+                missing.append("\(name) · \(issue.message)")
+            }
+            if !missing.isEmpty { return (missing.joined(separator: "\n"), true) }
         }
         return nil
     }
@@ -380,19 +387,33 @@ public enum RecommendationEngine {
         for type in options.resist where (candidate.features.incoming[type] ?? 1) >= 1 {
             failures.insert(.resistance(type))
         }
-        for role in options.candidateRoles where candidate.features.utility[role] == nil {
+        for role in options.candidateRoles where !candidate.features.roleMask.contains(role) {
             failures.insert(.candidateRole(role))
         }
         var evaluatedRoster = roster
         let newMember = (request.incomingID, candidate.features)
         if let slot { evaluatedRoster[slot] = newMember } else { evaluatedRoster.append(newMember) }
-        let after = TeamAnalyzer.analyze(evaluatedRoster)
-        for type in options.reduceWeaknesses where (after.defense[type]?.weak ?? 0) >= (baseline.defense[type]?.weak ?? 0) {
-            failures.insert(.fewerWeaknesses(type))
+        // Test every requested outcome even after another filter fails. The
+        // complete failure set determines whether one change restores a choice.
+        // Build detailed provider dictionaries only for actions we will score.
+        for type in options.reduceWeaknesses {
+            let weak = evaluatedRoster.reduce(0) { count, entry in
+                count + ((entry.1.incoming[type] ?? 1) >= 2 ? 1 : 0)
+            }
+            if weak >= (baseline.defense[type]?.weak ?? 0) { failures.insert(.fewerWeaknesses(type)) }
         }
-        for type in options.keepCoverage where (after.offense[type]?.count ?? 0) == 0 { failures.insert(.coverage(type)) }
-        for role in options.requiredRoles where after.roles[role]?.isEmpty != false { failures.insert(.teamRole(role)) }
+        if !options.keepCoverage.isEmpty || !options.requiredRoles.isEmpty {
+            var coverage = FeatureMask<PokeType>([])
+            var roles = FeatureMask<UtilityRole>([])
+            for (_, features) in evaluatedRoster {
+                coverage.formUnion(features.coverageMask)
+                roles.formUnion(features.roleMask)
+            }
+            for type in options.keepCoverage where !coverage.contains(type) { failures.insert(.coverage(type)) }
+            for role in options.requiredRoles where !roles.contains(role) { failures.insert(.teamRole(role)) }
+        }
         guard failures.isEmpty else { return .rejected(failures) }
+        let after = TeamAnalyzer.analyze(evaluatedRoster)
         let starter = request.team.members.isEmpty
         let score = TeamScorer.compare(before: baseline, after: starter ? baseline : after, profile: options.profile)
         return .success(Recommendation(requestID: request.id, incoming: record, speciesID: species, outgoingID: outgoing?.id,

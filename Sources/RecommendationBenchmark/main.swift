@@ -55,6 +55,11 @@ struct Benchmark {
             sourceRevision: catalog.sourceRevision)
         let scaledIndex = RecommendationIndex(catalog: expanded)
         try await time("Scaled 500-record pool", request, expanded, scaledIndex)
+        var filters = SearchOptions(mode: .swap)
+        filters.resist = [.ground, .water]
+        filters.requiredRoles = [.hazardRemoval]
+        let constrained = RecommendationRequest(team: team, options: filters)
+        try await time("Scaled pool, resist Ground and Water and keep removal", constrained, expanded, scaledIndex)
         let task = Task { try await RecommendationEngine.search(request, catalog: expanded, index: scaledIndex) }
         try await Task.sleep(for: .milliseconds(10))
         let cancelStart = clock.now
