@@ -17,6 +17,22 @@ func pairRequest(_ c: Catalog, doubleLoss: Bool = false, handoff: Bool = false) 
 
 @MainActor
 final class EditSearchTests: XCTestCase {
+    func testFlingCannotSatisfyGhostCoverageWithBoosterEnergy() async throws {
+        let c = try Catalog.bundled()
+        let valiant = try XCTUnwrap(c.sets.first { $0.id == "ironvaliant-mixed" })
+        let member = Member(set: valiant.set)
+        let team = Team(catalogRevision: c.revision, members: [member])
+        let request = EditRequest(team: team, goal: .init(metric: .attackers(.types([.ghost])), desired: 1),
+            protected: [member.id: EditField.all.subtracting([.move(3)])],
+            allowed: [.move], movePool: [member.id: ["fling"]])
+        let report = try await EditSearch.quick(request, catalog: c)
+        XCTAssertEqual(report.progress.generated, 1)
+        XCTAssertTrue(report.results.isEmpty)
+        let hit = MatchupResolver.resolve(attack: .init(move: "fling"), defender: .init(types: [.ghost]), catalog: c)
+        XCTAssertNil(hit.effective)
+        XCTAssertFalse(hit.limitations.isEmpty)
+    }
+
     func testToxicDebrisCountsExactlyOnceInLastProviderRanking() throws {
         let catalog = try Catalog.bundled()
         let set = try XCTUnwrap(catalog.sets.first { $0.id == "glimmora-meteor" }?.set)

@@ -70,6 +70,11 @@ public enum MatchupResolver {
         let type: PokeType
         if let moveID {
             guard let move = catalog.moves[moveID] else { return .unknown("Move unavailable.") }
+            // Fling must pass the held item's TakeItem test at execution time.
+            // For instance, a Paradox holder cannot throw Booster Energy.
+            if moveID == "fling" {
+                return .unknown("Fling needs an available, throwable item. Item state is unconfirmed.")
+            }
             guard move.eligible, move.category != .status, move.ordinaryDamage else {
                 return .unknown("\(move.name) is outside ordinary Gen 9 OU coverage.")
             }
