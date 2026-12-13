@@ -47,9 +47,11 @@ public struct TeamReport: Equatable, Sendable {
         if scenario.tera?.type == .stellar || scenario.opposingTera == .stellar {
             blocked.append("Reset Stellar before searching. Its offensive bonuses depend on prior turns.")
         }
-        if scenario.opposingTera != nil,
-           scenario.opponent.map({ !context.targets.contains($0) }) ?? (context.targets.count != 1) {
-            blocked.append("Choose a single known opposing set for the Tera preview.")
+        if scenario.opposingTera != nil {
+            let selected = scenario.opponent ?? (context.targets.count == 1 ? context.targets.first : nil)
+            if selected.map({ context.targets.contains($0) && $0.knownSet(catalog: catalog) != nil }) != true {
+                blocked.append("Choose a single known opposing set for the Tera preview.")
+            }
         }
         for (member, (_, features)) in zip(team.members, compiled) {
             let id = member.id, set = member.set

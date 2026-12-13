@@ -1,8 +1,8 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-final class RoleEvidenceTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
+final class RoleEvidenceTests: AnalysisTestCase {
 
     func testExplicitRoles() throws {
         let positive: [(TeamRole, String)] = [
@@ -27,7 +27,7 @@ final class RoleEvidenceTests: XCTestCase {
     }
 
     func testGroupMultipleMovesAndTrackDistribution() throws {
-        var team = try AnalysisFixture.faultLine()
+        var team = try faultLine()
         team.members[1].set.moves[3] = "spikes"
         let report = TeamReport.make(team: team, context: .init(), catalog: catalog)
         XCTAssertEqual(report.roles[.hazards]?.count, 2)

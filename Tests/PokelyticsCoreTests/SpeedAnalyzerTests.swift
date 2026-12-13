@@ -1,11 +1,11 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-final class SpeedAnalyzerTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
+final class SpeedAnalyzerTests: AnalysisTestCase {
 
     func testFaultLineOrder() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let reference = try MatchupReference.load()
         let lines = team.members.map { SpeedAnalyzer.line(set: $0.set, catalog: catalog) }
         XCTAssertEqual(lines.compactMap(\.effective).sorted(by: >), [421,342,259,156,156,136])
@@ -34,7 +34,7 @@ final class SpeedAnalyzerTests: XCTestCase {
     }
 
     func testEqualPriorityOrder() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let lines = team.members.map { SpeedAnalyzer.line(set: $0.set, catalog: catalog) }
         let reference = try MatchupReference.load()
         XCTAssertEqual(SpeedAnalyzer.compare(lines[3], lines[5], trickRoom: true), .tie)
@@ -57,7 +57,7 @@ final class SpeedAnalyzerTests: XCTestCase {
             XCTAssertEqual(inactive.raw, inactive.effective)
             XCTAssertNil(SpeedAnalyzer.line(set: set, modifiers: .init(speedBoost: true), catalog: catalog).effective)
         }
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let line = SpeedAnalyzer.line(set: team.members[1].set, modifiers: .init(speedBoost: true), catalog: catalog)
         XCTAssertEqual(line.effective, 513)
         let invalid = SpeedAnalyzer.line(set: team.members[1].set, modifiers: .init(stage: 7), catalog: catalog)

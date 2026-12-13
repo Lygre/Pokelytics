@@ -1,21 +1,27 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-enum AnalysisFixture {
-    static let catalog = try! Catalog.bundled()
-    static func faultLine() throws -> Team {
+class AnalysisTestCase: XCTestCase {
+    private static let loaded = Result { try Catalog.bundled() }
+    private(set) var catalog = Catalog(revision: "unloaded")
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        catalog = try Self.loaded.get()
+    }
+
+    func faultLine() throws -> Team {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/ground-six.txt")
         let preview = ImportPreview(text: try String(contentsOf: file, encoding: .utf8), mode: .newTeam,
                                     active: Team(), catalog: catalog)
-        XCTAssertTrue(preview.canConfirm)
-        return preview.proposed
+        return try XCTUnwrap(preview.canConfirm && preview.proposed.members.count == 6 ? preview.proposed : nil)
     }
 }
 
-final class MatchupResolverTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
-    func testEveryPairAndExceptionalMove() {
+final class MatchupResolverTests: AnalysisTestCase {
+    func testEveryPairAndExceptionalMove() throws {
         let all = ThreatTarget.typeCombinations
         XCTAssertEqual(all.count, 171)
         XCTAssertEqual(Set(all).count, 171)
@@ -32,8 +38,9 @@ final class MatchupResolverTests: XCTestCase {
             MatchupResolver.resolve(attack: AttackInput(move: move),
                                     defender: DefenderInput(types: types), catalog: catalog).effective
         }
-        XCTAssertEqual(hit("Freeze-Dry", [.water, .ground]), 4)
-        XCTAssertEqual(hit("Flying Press", [.ghost]), 0)
+        let effects = try MatchupReference.load().effects
+        XCTAssertEqual(hit("Freeze-Dry", [.water, .ground]), effects["freezeDry"])
+        XCTAssertEqual(hit("Flying Press", [.ghost]), effects["flyingPress"])
         for move in ["Tera Blast", "Seismic Toss", "Swords Dance", "Fissure", "unknown"] {
             XCTAssertNil(hit(move, [.normal]), move)
         }

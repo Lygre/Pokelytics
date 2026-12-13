@@ -103,7 +103,7 @@ public enum ThreatAnalyzer {
     public static func report(team: Team, target: ThreatTarget, scenario: AnalysisScenario = .base,
                               catalog: Catalog) -> ThreatReport {
         let set = target.knownSet(catalog: catalog)
-        let active = scenario.opponent == target || scenario.opponent == nil
+        let active = set != nil && (scenario.opponent == target || scenario.opponent == nil)
         let opponent = BattleProfile(set: set, types: target.typing(catalog: catalog),
                                      tera: active ? scenario.opposingTera : nil, scenario: scenario, catalog: catalog)
         let types = opponent.types
