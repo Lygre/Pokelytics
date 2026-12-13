@@ -2,6 +2,9 @@ import Foundation
 import Observation
 import PokelyticsCore
 import SwiftData
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @Model
 final class LocalTeamRecord {
@@ -19,11 +22,13 @@ struct ActiveDraft: Codable, Equatable {
     var selection: UUID?
     var dirty: Bool
     var base: UUID?
+    var session: UUID? = nil
 }
 
 struct LibraryContents: Equatable {
     var graph = VersionGraph()
     var active: ActiveDraft?
+    var drafts = DraftLedger()
     var installation = UUID()
     var migrated = false
 
@@ -32,6 +37,32 @@ struct LibraryContents: Equatable {
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
         }
+    }
+
+    enum Transition { case edit, finish, keep, resume }
+
+    /// Undo never rewinds a sequence. Read session identity from the last
+    /// committed local state, independently of the editor's undo history.
+    mutating func updateSession(previous: ActiveDraft?, transition: Transition, device: String) throws {
+        let oldID = previous?.session.map { DraftSnapshot.ID(source: installation, session: $0) }
+        if transition == .finish, let oldID, let old = drafts.records[oldID], old.team != nil {
+            try drafts.receive(old.retired(by: installation))
+        }
+        guard var draft = active, draft.dirty else { return }
+        let continuing = transition == .edit && draft.team.id == previous?.team.id
+        let id = (continuing ? oldID : nil) ?? DraftSnapshot.ID(source: installation)
+        draft.session = id.session
+        active = draft
+
+        // A resumed copy remains local through relaunch and selection changes.
+        // Deliberately editing the copy authorizes a new independent snapshot.
+        if transition == .resume { return }
+        if continuing, draft.team.hasSameContent(as: previous?.team ?? draft.team), draft.base == previous?.base {
+            return
+        }
+        let sequence = (drafts.records[id]?.sequence ?? 0) + 1
+        try drafts.receive(DraftSnapshot(id: id, sequence: sequence, device: device,
+                                         base: draft.base, team: draft.team))
     }
 
     mutating func append(_ version: TeamVersion) throws {
@@ -50,7 +81,7 @@ private struct Record<Value: Codable>: Codable {
 final class TeamLibraryStore {
     typealias Writer = (ModelContext) throws -> Void
     // The SwiftData main context does not keep its container alive.
-    @ObservationIgnored private let container: ModelContainer
+    @ObservationIgnored let container: ModelContainer
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let writer: Writer
     @ObservationIgnored private var rows: [String: LocalTeamRecord] = [:]
@@ -89,6 +120,10 @@ final class TeamLibraryStore {
                 let version = try decode(TeamVersion.self)
                 guard row.key == "version/\(version.id)" else { throw LibraryError.invalidRecord }
                 versions.append(version)
+            case let key where key.hasPrefix("draft/"):
+                let draft = try decode(DraftSnapshot.self)
+                guard key == "draft/\(draft.id.key)" else { throw LibraryError.invalidRecord }
+                try state.drafts.receive(draft)
             case let key where key.hasPrefix("head/") || key.hasPrefix("library/"):
                 continue // Rebuild the current saved list from immutable source rows.
             case let key where key.hasPrefix("meta/recovery/"):
@@ -134,9 +169,18 @@ final class TeamLibraryStore {
 
     /// Build the entire mutation against a value snapshot. No observer sees
     /// tentative values and no SwiftData autosave can split a user operation.
-    func transaction(recovery: [String: Data] = [:], _ change: (inout LibraryContents) throws -> Void) throws {
+    func transaction(recovery: [String: Data] = [:], transition: LibraryContents.Transition = .edit,
+                     _ change: (inout LibraryContents) throws -> Void) throws {
         var next = state
         try change(&next)
+        if next.active != state.active || transition != .edit {
+            #if canImport(UIKit)
+            let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+            #else
+            let device = "Mac"
+            #endif
+            try next.updateSession(previous: state.active, transition: transition, device: device)
+        }
         let encoder = JSONEncoder()
         var newRows: [String: LocalTeamRecord] = [:]
         var removed: Set<String> = []
@@ -165,6 +209,11 @@ final class TeamLibraryStore {
         do {
             if rows["meta/installation"] == nil { try write("meta/installation", next.installation) }
             if next.active != state.active { try write("active/local", next.active) }
+            if next.drafts != state.drafts {
+                for (id, value) in next.drafts.records where state.drafts.records[id] != value {
+                    try write("draft/\(id.key)", value)
+                }
+            }
             if next.graph.versions.count != state.graph.versions.count {
                 for (key, version) in next.graph.versions where state.graph.versions[key] == nil {
                     try write("version/\(key)", version)

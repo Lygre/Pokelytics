@@ -96,9 +96,9 @@ final class Workspace {
 
     /// A reviewed recommendation either commits in full or leaves the editor,
     /// selection, draft and undo stack untouched. Ordinary typing stays editable.
-    func commitAtomically(_ proposed: Team) throws {
+    func commitAtomically(_ proposed: Team, selecting selected: UUID? = nil) throws {
         guard proposed != team else { return }
-        let draft = try edit(proposed, selecting: nil)
+        let draft = try edit(proposed, selecting: selected)
         try store.transaction { $0.active = draft }
         remember()
         publish(draft)
@@ -147,8 +147,39 @@ final class Workspace {
         commit(edited)
     }
 
-    // Publish a switch only after the new editor is recoverable on relaunch.
-    func open(_ next: Team) -> Bool {
+    var drafts: [DraftSnapshot] {
+        store.state.drafts.records.values.filter { $0.team != nil }.sorted { $0.date > $1.date }
+    }
+
+    var canKeepDraft: Bool {
+        guard let draft = store.state.active, let session = draft.session,
+              draft.team.hasSameContent(as: team) else { return false }
+        let id = DraftSnapshot.ID(source: store.state.installation, session: session)
+        return store.state.drafts.records[id]?.team?.hasSameContent(as: team) == true
+    }
+
+    func resumeAsCopy(_ snapshot: DraftSnapshot) throws {
+        guard store.state.drafts.records[snapshot.id] == snapshot, let source = snapshot.team else {
+            throw LibraryError.stale
+        }
+        let value = source.independentCopy()
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: true, base: nil)
+        try store.transaction(transition: .resume) { $0.active = draft }
+        publish(draft)
+        history.removeAll()
+    }
+
+    func retireLocalDraft() throws {
+        let original = base.flatMap { store.state.graph.versions[$0]?.team }
+        let value = original ?? Team(catalogRevision: catalog.revision)
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false,
+                                base: original == nil ? nil : base)
+        try store.transaction(transition: .finish) { $0.active = draft }
+        publish(draft)
+        history.removeAll()
+    }
+
+    func open(_ next: Team, keepAsDraft: Bool = false) -> Bool {
         var value = next
         value.editRevision = max(team.editRevision, next.editRevision) + 1
         let latest = store.state.graph.current(value.id)
@@ -156,7 +187,7 @@ final class Workspace {
         do {
             if !store.state.graph.heads(for: value.id).isEmpty,
                latest?.team?.hasSameContent(as: value) != true { throw LibraryError.stale }
-            try store.transaction { $0.active = draft }
+            try store.transaction(transition: keepAsDraft ? .keep : .finish) { $0.active = draft }
             publish(draft)
             history.removeAll()
             return true
@@ -181,7 +212,7 @@ final class Workspace {
         }
         let previous = asCopy ? nil : base
         do {
-            try store.transaction { next in
+            try store.transaction(transition: .finish) { next in
                 var id = previous
                 if previous.flatMap({ next.graph.versions[$0]?.team })?.hasSameContent(as: saved) != true {
                     let version = TeamVersion(team: saved, parents: previous.map { [$0] } ?? [],

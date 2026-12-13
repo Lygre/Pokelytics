@@ -36,6 +36,18 @@ struct LibraryView: View {
                     Button("Save a copy") { name = "\(workspace.team.name) copy"; naming = .copy }
                     Button("Create team") { switchTo(Team(catalogRevision: workspace.catalog.revision)) }
                 }
+                Section {
+                    NavigationLink {
+                        DraftLibraryView(workspace: workspace, done: { dismiss() })
+                    } label: {
+                        Label("Unfinished teams (\(workspace.drafts.count))", systemImage: "doc.badge.clock")
+                    }
+                }
+                if workspace.store.recoveryCount > 0 {
+                    Section("Needs attention") {
+                        Text("\(workspace.store.recoveryCount) unrecognized records retained for recovery. Keep this local library and check for an app update.")
+                    }
+                }
                 Section("Saved on this device") {
                     if workspace.savedTeams.isEmpty { Text("Save your current team to add it here.") }
                     ForEach(workspace.savedTeams) { team in
@@ -92,6 +104,12 @@ struct LibraryView: View {
                         let saved = workspace.savedTeams.first { $0.id == next.id }
                         open(saved ?? next)
                     } else { writeError = workspace.message }
+                }
+                if workspace.canKeepDraft {
+                    Button("Keep as draft") {
+                        if workspace.open(next, keepAsDraft: true) { dismiss() }
+                        else { writeError = workspace.message }
+                    }
                 }
                 Button("Discard edits and switch", role: .destructive) { open(next) }
                 Button("Cancel", role: .cancel) {}
