@@ -17,10 +17,21 @@ final class JourneyTests: XCTestCase {
     func launch(style: String = "Light", largeText: Bool = false) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+        #if targetEnvironment(simulator)
+        // The launch argument alone leaves the newer runtime in light mode.
+        // Restore the simulator's previous appearance even on a failed test.
+        let previous = XCUIDevice.shared.appearance
+        let dark = style == "Dark"
+        if previous != (dark ? .dark : .light) {
+            addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = previous }
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+        }
+        XCTAssertEqual(XCUIDevice.shared.appearance, dark ? .dark : .light)
+        #endif
         app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AppleInterfaceStyle", style]
         if largeText {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
@@ -185,6 +196,9 @@ final class JourneyTests: XCTestCase {
         pinSwap()
         openSwap()
         assertSummary("1 weak, 1 resistant, 1 immune", at: "change-defense-ground")
+        XCTAssertTrue(app.buttons["Cancel"].isHittable)
+        XCTAssertTrue(app.buttons["Apply"].isHittable)
+        capture("Swap evidence")
         app.buttons["Cancel"].tap()
         tab("Builder")
         XCTAssertEqual(exportText(), original)
@@ -280,6 +294,35 @@ final class JourneyTests: XCTestCase {
         launch()
         XCTAssertEqual(exportText(), text)
         try attachExport(text, scenario: "paired")
+    }
+
+    func testReviewManualMoveAndUndo() throws {
+        launch()
+        try importFixture("ground-six")
+        let original = exportText()
+        tap("member-clefable", pane: .roster)
+        tap("edit-move-3", pane: .editor)
+        let toggle = app.switches["preview-impact"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
+        scroll(until: search, upward: false)
+        search.tap()
+        search.typeText("Thunderbolt\n")
+        tap("choose-move-thunderbolt")
+        let effect = app.descendants(matching: .any).matching(identifier: "impact-hazards").firstMatch
+        XCTAssertTrue(effect.waitForExistence(timeout: 5))
+        XCTAssertTrue(effect.label.contains("Stealth Rock"), effect.label)
+        capture("Manual move impact")
+        tap("Apply move")
+        XCTAssertTrue(effect.waitForNonExistence(timeout: 5))
+        if app.frame.width <= 700 { returnToPreviousScreen() }
+        XCTAssertTrue(exportText().contains("- Thunderbolt"))
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
     }
 
     func testFourthMoveOnSixthMemberPersistsAndCopiesImmediately() throws {

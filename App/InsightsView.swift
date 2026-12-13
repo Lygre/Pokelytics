@@ -555,11 +555,25 @@ private struct ChangePreview: View {
                 }.font(.footnote)
             }
             .navigationTitle("Preview change")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Apply", action: apply) }
+            .navigationBarTitleDisplayMode(.inline)
+            // Compact toolbars can disappear while reading the evidence. Keep
+            // both decisions in reach at every scroll position and text size.
+            .safeAreaInset(edge: .bottom) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { decisions }.fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: 8) { decisions }
+                }
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal).padding(.vertical, 8)
+                .background(.bar)
             }
         }
+    }
+
+    @ViewBuilder private var decisions: some View {
+        Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.bordered)
+        Button("Apply", action: apply).buttonStyle(.borderedProminent)
     }
 
     private func details(_ evidence: MetricEvidence, _ snapshot: TeamSnapshot) -> String {
