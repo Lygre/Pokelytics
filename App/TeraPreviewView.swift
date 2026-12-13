@@ -57,6 +57,7 @@ struct TeraPreviewView: View {
                             ForEach(pins, id: \.self) { target in Text(target.name(catalog: catalog)).tag(Optional(target)) }
                         }
                     }
+                    NavigationLink("Check dependencies", value: AnalysisRoute.dependencies(member.id))
                     Button("Reset preview") { model.tera = nil; model.select(nil) }.accessibilityIdentifier("tera-reset")
                 }
                 if let failure { Text(failure) }
@@ -88,6 +89,10 @@ struct TeraPreviewView: View {
 
     @ViewBuilder private func details(_ delta: ScenarioDelta, report: TeamReport) -> some View {
         ForEach(delta.limitations, id: \.self) { Text($0).font(.footnote) }
+        if let choice = report.context.scenario.tera, let line = report.speeds[choice.memberID],
+           let raw = line.raw, let active = line.effective, raw != active {
+            LabeledContent("Speed · Base → preview", value: "\(raw) → \(active)")
+        }
         Section("Defense · Before → preview") {
             let changed = PokeType.allCases.filter { delta.before[$0]?.effective != delta.after[$0]?.effective }
             if changed.isEmpty { Text("Defensive typing is unchanged.") }
@@ -115,6 +120,9 @@ struct TeraPreviewView: View {
                 let after = delta.offenseAfter[id]?.stab
                 VStack(alignment: .leading) {
                     LabeledContent(catalog.moves[id]?.name ?? id, value: bonus(before) + " → " + bonus(after))
+                    if let ability = delta.offenseAfter[id]?.stabSource ?? delta.offenseBefore[id]?.stabSource {
+                        Text(catalog.abilities[ability]?.name ?? ability).font(.footnote)
+                    }
                     if let target = model.target {
                         Text(target.name(catalog: catalog) + " · " + multiplierText(delta.offenseAfter[id]?.effective))
                             .font(.footnote)

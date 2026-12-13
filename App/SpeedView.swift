@@ -55,6 +55,7 @@ struct SpeedView: View {
                         Text("\(report.earlier.count) teammates \(model.trickRoom ? "move earlier at equal priority" : "strictly outspeed").")
                         Button("Find another earlier move") { workspace.requestFix(.speed(threshold), context: report.context) }
                             .disabled(!report.canSearch)
+                        NavigationLink("Check benchmark dependencies", value: AnalysisRoute.dependencies(nil))
                     }
                 }
                 order(report)

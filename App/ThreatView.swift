@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ThreatView: View {
     let workspace: Workspace
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var query = ""
     @State private var mode: Mode = .species
     @State private var paste = false
@@ -30,7 +31,11 @@ struct ThreatView: View {
     }
 
     private var pairs: [ThreatTarget] {
-        ThreatTarget.typeCombinations.filter { matches(types: $0.typing(catalog: catalog)) }.sorted {
+        let key = catalog.resolve(query)
+        let forms: Set<ThreatTarget> = key.isEmpty ? [] : Set(catalog.species.values.compactMap { form in
+            form.eligible && form.id.contains(key) ? .types(form.types) : nil
+        })
+        return ThreatTarget.typeCombinations.filter { forms.contains($0) || matches(types: $0.typing(catalog: catalog)) }.sorted {
             (counts[$0] ?? 7) < (counts[$1] ?? 7)
         }
     }
@@ -83,8 +88,14 @@ struct ThreatView: View {
                 }
             case .types:
                 Section("18 single types and 153 pairs") {
-                    ForEach(pairs, id: \.self) { target in
-                        choice(target, subtitle: counts[target].map { "\($0) confirmed attackers" } ?? "Checking")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 300 : 155), spacing: 12)],
+                              alignment: .leading, spacing: 12) {
+                        ForEach(pairs, id: \.self) { target in
+                            choice(target, subtitle: counts[target].map { "\($0) confirmed attackers" } ?? "Checking")
+                                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                                .padding(8)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                        }
                     }
                 }
             }
@@ -307,6 +318,7 @@ struct ThreatDetail: View {
                 }.joined(separator: " · ")).font(.caption)
             }
             if let stab = hit.stab, stab > 1 { Text("STAB ×\(stab.formatted()) · Separate from typing").font(.footnote) }
+            if let source = hit.stabSource { Text(catalog.abilities[source]?.name ?? source).font(.caption) }
             if let ability = hit.ability {
                 Text("\(catalog.abilities[ability]?.name ?? ability) · \(multiplierText(hit.base)) → \(multiplierText(hit.effective))")
             }

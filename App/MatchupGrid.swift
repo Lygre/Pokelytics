@@ -5,6 +5,7 @@ import SwiftUI
 /// Large text and VoiceOver use an equivalent list with one labelled value per row.
 struct MatchupGrid: View {
     let report: TeamReport
+    let catalog: Catalog
     let hideNeutral: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var size
@@ -62,15 +63,20 @@ struct MatchupGrid: View {
         let hidden = hideNeutral && value == 1
         let label = (base != value ? multiplierText(base) + " → " : "") + multiplierText(value)
         let weak = (value ?? 1) >= 2
+        let source = report.hits[type]?[member.id]?.ability.flatMap { catalog.abilities[$0]?.name }
+        let spoken = "\(type.rawValue) against \(name), \(label)" + (source.map { ", " + $0 } ?? "")
         return HStack {
             if named { Text(name); Spacer() }
-            Text(hidden ? "" : label)
-                .monospacedDigit()
-                .fontWeight(weak ? .bold : .regular)
-                .foregroundStyle(weak ? warningColor : Color.primary)
+            VStack(alignment: named ? .trailing : .center, spacing: 0) {
+                Text(hidden ? "" : label)
+                    .monospacedDigit()
+                    .fontWeight(weak ? .bold : .regular)
+                    .foregroundStyle(weak ? warningColor : Color.primary)
+                if let source, !hidden { Text(source).font(.caption2).foregroundStyle(.secondary) }
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(type.rawValue) against \(name), \(label)")
+        .accessibilityLabel(spoken)
         .accessibilityHidden(hidden)
     }
 }
