@@ -162,6 +162,75 @@ extension LibrarySyncTests {
     }
 
     @MainActor
+    func testRebuildingSameZoneTwiceRetainsBothUnknownPayloadsLocally() async throws {
+        let transport = FakeLibraryTransport()
+        let editor = try workspace(transport)
+        await editor.sync.enable()
+        let payloads = [Data([1, 2]), Data([3, 4])]
+        for bytes in payloads {
+            let activation = await transport.activation
+            let receiver = await transport.receiver
+            let session = try XCTUnwrap(activation)
+            let send = try XCTUnwrap(receiver)
+            try await send(session, .invalid("unknown", bytes))
+            try await send(session, .zoneLost)
+            await editor.sync.enable(recreateZone: true)
+            XCTAssertTrue(editor.store.state.sync.quarantine.isEmpty)
+        }
+
+        let reopened = try TeamLibraryStore(context: ModelContext(editor.store.container))
+        XCTAssertEqual(reopened.recoveryCount, 2)
+        XCTAssertEqual(Set(reopened.recovered.values), Set(payloads))
+        let uploaded = await transport.take()
+        XCTAssertTrue(uploaded.isEmpty)
+    }
+
+    @MainActor
+    func testFailedAccountResetPreservesQuarantineAndQueueUntilRetry() async throws {
+        let transport = FakeLibraryTransport()
+        await transport.setAck(false)
+        let original = try workspace(transport)
+        let container = original.store.container
+        var writable = true
+        let store = try TeamLibraryStore(context: ModelContext(container)) {
+            guard writable else { throw CocoaError(.fileWriteOutOfSpace) }
+            try $0.save()
+        }
+        let editor = try Workspace(catalog: original.catalog, store: store, transport: transport)
+        editor.renameDraft("Pending")
+        await editor.sync.enable()
+        let activation = await transport.activation
+        let receiver = await transport.receiver
+        let session = try XCTUnwrap(activation)
+        let bytes = Data([42])
+        try await XCTUnwrap(receiver)(session, .invalid("future", bytes))
+        _ = await transport.take()
+        await transport.setAccount("second")
+        await editor.sync.syncNow()
+        let before = store.state
+        XCTAssertEqual(before.outbox.count, 1)
+        writable = false
+        await editor.sync.enable(associateNewAccount: true)
+        let failed = try TeamLibraryStore(context: ModelContext(container))
+        XCTAssertEqual(failed.state, before)
+        XCTAssertTrue(failed.recovered.isEmpty)
+        XCTAssertEqual(store.state, before)
+        let attempted = await transport.take()
+        XCTAssertTrue(attempted.isEmpty)
+
+        writable = true
+        await editor.sync.enable(associateNewAccount: true)
+        let reopened = try TeamLibraryStore(context: ModelContext(container))
+        XCTAssertEqual(reopened.state.sync.account?.id, "second")
+        XCTAssertTrue(reopened.state.sync.quarantine.isEmpty)
+        XCTAssertEqual(reopened.recoveryCount, 1)
+        let recovery = try XCTUnwrap(reopened.recovered.first)
+        XCTAssertTrue(recovery.key.contains(session.account.key))
+        XCTAssertTrue(recovery.key.hasSuffix("/future"))
+        XCTAssertEqual(recovery.value, bytes)
+    }
+
+    @MainActor
     func testPauseCoalescesOfflineTypingAndIgnoresOldAcknowledgement() async throws {
         let transport = FakeLibraryTransport()
         let editor = try workspace(transport)

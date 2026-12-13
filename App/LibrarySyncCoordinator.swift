@@ -91,7 +91,15 @@ final class LibrarySyncCoordinator {
                 activation = nil
                 await transport.stop()
                 guard request == id else { return }
-                try store.transaction {
+                // A lost zone may leave the only copy of unsupported records
+                // here. Archive them locally in the same write as the reset.
+                // The exchange ID keeps repeated rebuilds of one zone distinct.
+                let previous = store.state.sync
+                let prefix = "icloud/\(previous.account?.key ?? "unbound")/\(id.uuidString)"
+                let archive = Dictionary(uniqueKeysWithValues: previous.quarantine.map {
+                    ("\(prefix)/\($0.key)", $0.value)
+                })
+                try store.transaction(recovery: archive) {
                     $0.outbox.removeAll()
                     $0.sync = SyncMetadata(account: account, enabled: true)
                 }
