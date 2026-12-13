@@ -53,12 +53,21 @@ final class JourneyTests: XCTestCase {
     }
 
     // A split view has independently scrolling sidebar and detail panes.
-    enum Pane { case sheet, roster, editor }
+    enum Pane { case sheet, roster, editor, exchange, proposal }
     func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
-        let x = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
-        let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.77))
+        var x: CGFloat = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
+        if pane == .exchange {
+            // At the largest text size a center swipe scrolls inside the text
+            // editor. Drag the margin of its enclosing form on either device.
+            let editor = app.textViews["exchange-text"].firstMatch
+            if editor.exists { x = max(0.06, (editor.frame.minX - 12) / app.frame.width) }
+        }
+        // The iPad presents proposals in a centered sheet. A drag starting at
+        // 77% of screen height can land directly on its pinned decision bar.
+        let startY = pane == .proposal ? min(0.77, (app.buttons["Apply"].firstMatch.frame.minY - 48) / app.frame.height) : 0.77
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
         for _ in 0..<16 {
             if element.exists && element.isHittable { return }
@@ -96,8 +105,8 @@ final class JourneyTests: XCTestCase {
         UIPasteboard.general.string = text
         tap("exchange", pane: .roster)
         paste(text)
-        tap("import-preview")
-        tap("confirm-import")
+        tap("import-preview", pane: .exchange)
+        tap("confirm-import", pane: .exchange)
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -180,7 +189,7 @@ final class JourneyTests: XCTestCase {
 
     private func assertSummary(_ summary: String, at identifier: String) {
         let line = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        scroll(until: line)
+        scroll(until: line, pane: identifier.hasPrefix("change-") ? .proposal : .sheet)
         let labels = line.staticTexts.allElementsBoundByIndex.map(\.label)
         let content = ([line.label, line.value as? String ?? ""] + labels).joined(separator: " ")
         XCTAssertTrue(content.contains(summary), content)
@@ -304,7 +313,14 @@ final class JourneyTests: XCTestCase {
         tap("edit-move-3", pane: .editor)
         let toggle = app.switches["preview-impact"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
+        // SwiftUI exposes the full row and the switch thumb separately.
+        // Tapping the middle of a wide row can hit empty space.
+        let thumb = toggle.switches.firstMatch
+        if thumb.exists { thumb.tap() }
+        else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        }
         let search = app.searchFields.firstMatch
         if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
             app.buttons["Search"].firstMatch.tap()

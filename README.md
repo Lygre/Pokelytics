@@ -1,10 +1,10 @@
 # Pokélytics
 
-An offline iPhone and iPad team builder for Pokémon Showdown Gen 9 OU singles. Import a team into Builder, inspect its equipped moves and base-type matchups, preview a specific add or swap, then apply, undo, save or export it. The app uses native SwiftUI controls, Swift Charts, Observation and a local SwiftData store. The core package reads a separate, bundled SQLite catalog.
+**Version 1.1 (2)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
 ## Run from a clean checkout
 
-Use the `feature/pokelytics-rebuild` branch. Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
+Use the `feature/competitive-intelligence` branch. Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
 
 ```sh
 python3 Tools/Catalog/check.py
@@ -23,6 +23,7 @@ The only external game-data input is the official Showdown checkout at `24c80eef
 ```sh
 Tools/Catalog/prepare.sh
 node Tools/StatReferences.cjs
+node Tools/MatchupReferences.cjs
 python3 Tools/Catalog/check.py
 git diff --exit-code -- '*.json'
 swift test
@@ -35,7 +36,7 @@ Tools/test-simulator.sh iPhone
 Tools/test-simulator.sh iPad
 ```
 
-The simulator script runs the SwiftData and UI tests unsigned and checks their exported teams with the local Showdown validator. It leaves the result bundle and attachments in `.build/simulator/`. For a cold offline inspection, install the simulator build, quit it, disconnect the Mac's network and launch it again from the simulator. Run the walkthrough in both appearances with enlarged text, then check VoiceOver focus, spoken cell values, hardware-keyboard navigation and iPad Split View.
+Run one local simulator at a time. Set `POKELYTICS_SIMULATOR_ID` to a matching installed device UDID to reproduce a specific layout. The simulator script runs the SwiftData and UI tests unsigned and checks their exported teams with the local Showdown validator. It leaves the result bundle and attachments in `.build/simulator/`. For a cold offline inspection, install the simulator build, quit it, disconnect the Mac's network and launch it again from the simulator. Run the walkthrough in both appearances with enlarged text, then check VoiceOver focus, spoken cell values, hardware-keyboard navigation and iPad Split View.
 
 ## Catalog and legality
 
@@ -47,46 +48,95 @@ The simulator script runs the SwiftData and UI tests unsigned and checks their e
 | Items | 540 | 246 |
 | Natures | 25 | 25 |
 
-The catalog also contains 2,222 aliases and 46,803 species–move pairs. The recommendation pool contains **24 original complete builds across 21 species**. Each passed the pinned validator individually. Form, move and equipment records remain browsable outside the recommendation pool. The generator applies Showdown’s starting-form rules to items, abilities and moves, and excludes custom and future records. Its learnset pairs describe individually available moves for eligible starting forms. [Coverage and generator details](Tools/Catalog/README.md) · [Manifest](Sources/PokelyticsCore/Resources/catalog-manifest.json) · [MIT attribution for Showdown](Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt)
+The catalog also contains 2,222 aliases and 46,803 species–move pairs. The recommendation pool contains **124 original complete builds across 74 national numbers**. Of those, 49 have multiple strategies. All 24 original build IDs remain available. The pinned validator accepted all 124 individually, with no quarantined records. The content digest starts with `10a37449d4ee`. Form, move and equipment records remain browsable outside the recommendation pool. The generator applies Showdown’s starting-form rules to items, abilities and moves, and excludes custom and future records. Its learnset pairs describe individually available moves for eligible starting forms. [Coverage and generator details](Tools/Catalog/README.md) · [Manifest](Sources/PokelyticsCore/Resources/catalog-manifest.json) · [MIT attribution for Showdown](Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt)
 
-The app checks roster size, species numbers across forms, field ranges, distinct moves, eligible equipment and abilities, and known form and learnset restrictions. Combined move sources, event conditions and the full inherited validator require upstream verification of the exact roster. Saved builds can enter a scored search when they match a validated build under the same rules. Changes to the catalog flag older drafts for review. No teams leave the device. Artwork uses system symbols and an original app icon. Pokémon names and marks belong to their respective owners.
+The app checks roster size, species numbers across forms, field ranges, distinct moves, eligible equipment and abilities, and known form and learnset restrictions. Combined move sources, event conditions and the full inherited validator require upstream verification of the exact roster. Saved builds can enter a scored search when they match a validated build under the same rules. Changes to the catalog flag older drafts for review. Artwork uses system symbols and an original app icon. Pokémon names and marks belong to their respective owners.
 
 ## Acceptance walkthrough
 
 1. In Builder, open **Showdown exchange**. Paste `Fixtures/ground-trio.txt`, choose **New team**, review the three members and confirm. In **Weakness**, Ground reads **2 weak, 1 immune**.
 2. Open **Insights**, choose **Swap**, and pin the Choice Band Rillaboom build and outgoing Kingambit under **Constraints and preferences**. Open the result. Ground becomes **1 weak, 1 resistant, 1 immune**. Expand the evidence to see the providers, moves and role changes. Cancel and check the original roster.
 3. Reopen the result, apply, then use **Undo last edit** in Builder. Apply again, save, relaunch and export from Showdown exchange. Saved teams and the active draft have independent lifecycles.
-4. Import `Fixtures/ground-six.txt`. Only swaps are available. Select Clefable in the sixth slot, change its fourth move to Protect and immediately copy the export. Save a copy, then edit it and reopen the original.
+4. Import `Fixtures/ground-six.txt`. **Swap** and **Keep My Six** are available. Add returns when a slot opens. Select Clefable in the sixth slot, change its fourth move to Protect and immediately copy the export. Save a copy, then edit it and reopen the original.
 5. For the numerical regression, run `swift test --filter ScoringTests`. With double Ground weight, the six scores in descending order are +3.00, +2.50, +2.00, −0.75, −1.00 and −2.00. The tests score the separately defined partial fixture and cover all 720 roster permutations. Hard requirements filter actions. Priorities change weights. Score is the change from the original roster in integer quarter-points.
 
 ### When no change qualifies
 
 From the original trio, lock Kingambit and pin Choice Band Rillaboom in Swap mode. Require fewer Ground weaknesses and hazard removal. Replacing Iron Treads would remove Rapid Spin. Replacing Dragonite would leave two Ground weaknesses. **Change one filter** shows how many choices each adjustment restores. Tap one to rerun the search. Locks, format checks and scoring preferences stay in effect. Releasing the incoming pin lets other builds compete. A priority changes the score only.
 
-## Verification checkpoints
+## Read the evidence
 
-| Milestone | Evidence |
-| --- | --- |
-| 1 · Catalog and rules | SQLite integrity, manifest, fixture rejection, generated stat cases and all 324 standard type pairs |
-| 2 · Exchange | Line diagnostics, transactional preview, ordered semantic round trips, pinned upstream positive and negative legality cases |
-| 3 · Builder | Stable member selection, edit and undo, explicitly ordered SwiftData payloads, draft recovery, copy independence and injected storage failure tests |
-| 4 · Analysis | Live defensive, offensive and role evidence. The portable beta checks and large-text landscape matrix test passed. |
-| 5 · Recommendations | General scorer, request cancellation, pinned and grouped alternatives, filter restoration counts, stale Apply checks, benchmark and scripted device journeys |
+- Start in Builder. Choose a concern to see the supporting evidence. Keep the original coverage and weakness summaries available as a baseline. In Coverage, search the grid of 153 distinct type pairs, choose a species or a specific set and pin up to six targets per team. A species alone gives typing. A known set supplies moves, ability and training. Switching from a Levitate Rotom-Wash build to its species removes the assumed ability and Speed.
+- Compare base typing with the ability view. Supported immunity sources are Levitate, Earth Eater, Flash Fire, Well-Baked Body, Water Absorb, Storm Drain, Dry Skin, Volt Absorb, Motor Drive, Lightning Rod and Sap Sipper. Mold Breaker, Teravolt and Turboblaze can bypass those abilities. Flying's Ground immunity remains. Scrappy and Mind's Eye affect Normal and Fighting attacks against Ghost. Freeze-Dry and Flying Press have explicit type rules. STAB, including Adaptability, is separate from type effectiveness.
+- Inspect role providers and their conditions. Temporarily bench a member to see lost providers and reduced redundancy. In the sample six, benching Iron Treads removes Rapid Spin and leaves Clefable as the remaining Stealth Rock provider. Reset the preview before exporting.
+- In Speed, the unmodified sample shows Dragapult 421, Iron Treads 342, Dragonite 259, Primarina and Clefable tied at 156, then Kingambit 136. Dragonite at +1 reaches 388. Stages, held items including Choice Scarf and Power items, Klutz, Tailwind, paralysis, Quick Feet, matching weather abilities and explicit Speed triggers for Quark Drive and Protosynthesis affect the comparison. Trick Room reverses equal-priority order and retains ties. Check move priority and conditions separately.
+- Preview one member's Tera and, for a known opposing set, its opposing Tera. Inspect both defensive changes and offensive bonuses. Ogerpon loses its original ability on transformation. Teal Mask gains one capped Speed stage. Other Embody Aspect stat gains and Stellar's turn-dependent bonuses are outside this model. Stellar prevents scenario search. Reset leaves the original export unchanged.
 
-Linux CI exercises the SQLite resources, Swift package and pinned simulator code. The macOS jobs build the app and test each device family in a separate simulator. [CI configuration](.github/workflows/verify.yml) · [Device journeys](UITests/JourneyTests.swift)
+These are ordinary hit and provider checks. They exclude damage rolls, knockout predictions, turn simulation, secondary effects, field-dependent immunities, move conversions and unsupported item or ability interactions. For example, Fling has unconfirmed coverage because its held item must be available and throwable. A resistance alone cannot establish a safe switch. Missing or unsupported inputs appear with limitations. The app does not estimate usage or infer an opponent's build.
 
-### Clean-checkout results
+## Keep My Six
 
-On December 13, 2026, the clean checkout passed the unsigned simulator Release build, 35 Swift package tests and two Python catalog tests on Apple silicon with Xcode 27.3 and Swift 6.4.4. The generator reproduced the logical data and left the committed databases and reference JSON unchanged. The release gate rejected the test database. The release codec passed five fixtures in both directions. The pinned validator accepted all 24 exported sets and the restored swap and rejected both negative cases.
+1. Import [Fault Line](Fixtures/ground-six.txt), pin Corviknight in Coverage, then open **Insights → Keep My Six**. Choose three distinct super-effective attackers and require at least one hazards provider and one removal provider. Protect every field except Dragonite's fourth move and Clefable's third move. The deterministic UI case restricts those two slots to Fire Punch and Thunderbolt. In the full catalog, other permitted choices can rank ahead of them.
+2. Quick can replace Ice Spinner and Clefable's Stealth Rock together. The count goes from one to three, terrain removal is lost and Iron Treads becomes the only hazard setter while retaining Rapid Spin. Review the move order, roles, conditions, losses and validation status. Apply both, undo once, reapply, relaunch and export. Replacing both setters instead would violate the requirement. The UI export checker compares the actual three scenarios with the pinned validator.
+3. For the Speed example, set Dragonite to Adamant with 252 HP, 252 Attack and 4 Special Defense EVs. Limit changes to its nature and EVs. Require Dragonite to exceed 270 Speed. Jolly alone reaches 215 from 196. Moving the HP investment to Speed alone reaches 259. Together they reach 284, reducing HP from 386 to 323 and Attack from 403 to 367 at level 100 with 31 IVs. The test `testNaturePlusEVsBeat270` removes alternative Dragonite templates to check that independent edits can reach the goal.
+4. For a manual choice in the move picker, enable **Preview team impact**. Review changes before applying or cancel to keep editing. A manual draft may still have incomplete fields.
 
-[Hosted verification at 1b4fc6f](https://github.com/Lygre/Pokelytics-Rebuild/actions/runs/49131979607) passed on Linux and both iOS 18.5 simulators. The iPhone SE (3rd generation) and iPad mini (A17 Pro) each passed five SwiftData tests and three UI journeys. Those tests also passed locally on iOS 27.3 using an iPhone 17e and iPad mini (A20 Pro). The pinned validator accepted the actual three- and six-member exports from each device with the expected fields and move order.
+Quick evaluates single edits and eligible same-form bundles, then up to 12 choices per unlocked member for at most 2,160 unordered pairs. Deep adds independent combinations of up to three fields, eight values per field, 24 builds per member, a beam of 64 partial rosters and a total of 25,000 combination steps. Up to 10,000 are initially reserved for combining teammates. It can touch one to six members. Starting Deep also obtains Quick results. Cancel keeps completed Quick results.
 
-The matrix test checks accessibility labels through XCTest and attaches a full-screen landscape capture. Manual checks remain for spoken VoiceOver output, external keyboard focus, iPad Split View and a cold launch with the host network disconnected.
+The app ranks final rosters by the remaining goal gap, members changed, last providers lost, fields changed, legacy quarter-point delta and a stable tie-break. It checks constraints on the completed roster, including a role repaired by a second edit. Each section shows up to five alternatives. Partial improvements appear if no complete result survives. Expand search details to see counts, limits and rejection reasons. A limited search can miss a valid plan. Try changing a requirement or allowed field explicitly. Locks, form, identities, IVs, Tera, level and unrelated import fields are preserved. Applying rechecks the current request and rebuilt evidence, then writes the whole edit in one transaction.
 
-On an M1 Mac mini running macOS 27.3, the median of three Release runs measured 47.8 ms for cold catalog loading and feature compilation, 10.5 ms for the first search and 10.1 ms warm. The actual 24 builds across six outgoing slots yielded 108 actions. The repeated 500-build workload yielded 2,244 actions in 205.7 ms. Requiring Ground and Water resistance plus hazard removal yielded 315 actions in 82.9 ms. Median cancellation latency was 0.78 ms and maximum observed process RSS was 50,528 KiB. These are Mac process measurements. Check performance separately on physical iPhones and iPads.
+## Saved teams and recovery
 
-To prepare a new custom build for the same eligibility policy as the bundled pool, add its complete set to `Tools/Catalog/sets.tsv`, regenerate, and inspect the manifest for quarantine reasons. The app can keep, edit and export a custom draft independently of whether the recommender has validation evidence for it.
+Open **Saved teams → Version history** to compare a saved revision with the current draft. Save the sample, edit Clefable's last move, save again and inspect the changes. Restore the earlier team as a new version, relaunch and compare its export. The later version is still selectable. **Compare teams** also accepts drafts and unrelated saves. It pairs stable identities first, then unambiguous effective forms. Review order, locks, training, preserved import lines, matchup and role changes with **Changes only**.
 
-## Later player evaluation
+Local edits autosave, and Undo covers up to 60 edits. First save, changed saves, saved renames, restores and deletion append immutable versions. Opening, selecting, typing and unchanged saves do not add versions. This build retains all versions, including pre-deletion data. **Save a copy** starts a separate history. When switching, protect dirty work by saving a copy or keeping a draft. **Unfinished teams → Resume as copy** creates new team, member and session identities. It preserves order and locks. Only the source device can update or retire the original draft.
 
-Hold out a mix of partial and full teams that did not inform set authoring. Record each player's desired outcome and locked members before searching. Present pairs of eligible changes in randomized order and ask which they would use and why. For each team, record how many of the top three are useful, whether the player kept their team, any overlooked last-provider or redundancy loss, and the cause of each empty result. Compare profiles on the same teams and report counts with the number of teams and reviewers. Player review remains pending.
+Upgrade reads a temporary copy of the V1 SwiftData file and its journal. V2 keeps each original save as one initial version, a separate dirty draft, selection, recoverable unknown records and a migration marker. It reopens and verifies the migrated store before starting transfers. Older catalog revisions require local review. On failure preserve the original files, check storage and retry. Once V2 contains newer edits, recover forward from V2. Replacing it with V1 would discard those edits.
+
+### Optional iCloud
+
+The default build uses local storage. A provisioned device build needs the actual private CloudKit container, matching signing profile, push entitlement and background remote notifications. Configure the app target with `POKELYTICS_CLOUDKIT=YES` and `POKELYTICS_CONTAINER` set to that container's identifier. The CI placeholder tests compilation only. Simulators keep the live transport disabled.
+
+In **Saved teams → iCloud sync**, confirm separately on each device before anything transfers. The private `TeamLibraryV2` zone receives saved versions, deletion records and the latest unfinished content for each source session, including confirmed incomplete imports and preserved lines. Selection, undo, pins, analysis controls, computed reports and unconfirmed clipboard text stay local. The app persists its queue and [CKSyncEngine](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5) state locally. It requests sync after a short idle period, on backgrounding and on return. Pending changes remain queued until acknowledged.
+
+- Check status, pending count and last completed exchange. **Pause sync** keeps local data and existing cloud records. For quota or network errors keep working locally, export important teams, fix the reported condition and use **Sync now** with the same account.
+- A changed account pauses transfers. Association with a different account requires a separate decision to upload this library. Unknown records are retained locally for recovery. A missing zone requires explicit rebuilding. Never reset a production zone as a local troubleshooting step.
+- Independent offline saves or deletion versus a concurrent edit produce separate heads. The open editor stays intact. **Compare** the heads and choose **Use this version** or **Keep both**. The resolution refers to the competing versions. Saving or discarding an unfinished team retires its source session so delayed records cannot revive it.
+
+### Qualification and remaining checks
+
+The [verification workflow](.github/workflows/verify.yml) exercises SwiftPM, the pinned catalog and Showdown exchange on Linux, then builds and tests each simulator family on macOS. [UI tests](UITests/JourneyTests.swift) use separate disk stores and attach actual exports. Check the fresh install, disk upgrade, failed-write recovery, replay, retirement, renamed and deleted versions, concurrent saves, delayed checkpoints and offline first enable in [AppTests](AppTests).
+
+Local verification on 13 December 2026 used Xcode 27.3 and Swift 6.4.4. A clean checkout reproduced the reference JSON and catalog with no tracked changes. All 98 Swift package tests and seven Python checks passed before and after regeneration. The release check rejected the incomplete database. The pinned validator accepted all 124 individual Swift exports and the scripted rosters. Both the unsigned Release simulator app and the unsigned Debug device configuration with the placeholder container reported 1.1 (2). The V1 upgrade check used an on-disk store created by the original writer and confirmed the saved team, separate dirty draft, lock, extra line and selection after reopening.
+
+On iOS 27.3, the iPhone Duo and iPad mini (A20 Pro) each passed 53 app tests and 11 UI journeys across the full runs and targeted reruns. Earlier runs exposed compact navigation controls, a disappearing swap toolbar and swipes that landed inside a text editor or on the action bar. The corrected tests reached Cancel and Apply after scrolling, exercised manual preview and undo, and captured the largest text size in dark landscape mode. The pinned validator accepted the actual swap, six-member and paired exports for both simulators, including the exact move order. These results combine the latest successful run of each case. The complete suite was not repeated as a single run after the last UI test adjustment.
+
+#### Search measurements
+
+On 13 December 2026 the Release benchmark ran on an Apple M1 Mac mini, macOS 27.3 build 26C60, with catalog `10a37449d4ee` and analysis `gen9ou-context-1`. A cold SQLite load and feature compilation took 57.5 ms. Each row below is in milliseconds. The first run is excluded from the 30 warm trials. Discovery is when the engine found a complete solution. Completion includes ordering and constructing the returned plans. The UI publishes a finished section, so discovery alone cannot measure when a player sees it.
+
+| Workload | First run | Warm median | Warm p95 | Discovery p95 |
+|---|---:|---:|---:|---:|
+| Original six, Quick | 299.4 | 290.1 | 305.3 | 35.4 |
+| Original six, Deep | 1,032.5 | 1,114.2 | 1,237.1 | 768.0 |
+| Large learnset, Quick | 23.0 | 23.6 | 25.2 | 21.9 |
+| Five locks, Quick | 35.6 | 34.8 | 37.3 | 32.7 |
+| Narrow goal, Quick | 1.0 | 0.9 | 1.0 | 0.6 |
+| No complete plan, Quick | 1.5 | 1.5 | 1.6 | — |
+| Coordinating pair, Quick | 1.2 | 1.2 | 1.3 | 0.9 |
+| Same-member combination, Deep | 5.2 | 5.0 | 5.2 | 3.8 |
+| Six-member solution, Deep | 4.8 | 4.7 | 5.1 | 4.2 |
+| Swap, 124 records | 69.1 | 82.7 | 129.6 | — |
+| Swap, 500 records | 351.6 | 287.7 | 444.4 | — |
+| Swap, 500 records with constraints | 94.2 | 78.4 | 135.9 | — |
+
+Quick generated 1,582 choices, shortlisted 72 for pairing, evaluated 3,742 plans and cut 1,510 choices from pairing. Deep generated 6,215 choices, shortlisted 144, evaluated 5,206 plans and recorded 16,937 cutoffs across 12,195 combination steps on the original six. Deep cancellation p95 was 0.45 ms. Peak process RSS across the benchmark was 78,304 KiB. The benchmark prints per-workload counts and depths. The same-member and six-member workloads have tightly restricted choices.
+
+The exact search comparisons covered three Quick pools and three Deep pools with pruning. All six reached the goal, recovered the exact first choice and matched all 30 top-five choices in order. Separate tests exercise a three-member hazard handoff, all depths from one to six, rejection of a double role loss, no change, a locked near miss and deterministic cutoffs. These controlled pools establish regression coverage only. The general search is bounded.
+
+#### Pending release evidence
+
+- On a signed older supported iPhone and iPad, measure launch and presentation separately. Check p95 Quick within one second, Deep within five seconds and cancellation within 150 ms, responsiveness and memory across 20 consecutive searches. The desktop numbers above do not establish device performance.
+- Use an isolated development account on two signed devices. Enable sync, resume each device's draft on the other, then edit the source and verify each copy is unchanged. Save different changes offline on both, reconnect, resolve both heads and repeat with deletion versus edit. Test checkpoint restart before acknowledgement, background delivery, paused sync, re-enabling, delayed draft retirement, account changes, quota errors and fresh installation. Check recovery and signed entitlements before any separately authorized production schema or distribution work.
+- Check cold launch offline, dark and light appearance, largest accessibility sizes, spoken VoiceOver labels, Reduce Motion, hardware-keyboard focus and iPad Split View on hardware. Inspect the simulator's attached landscape matrix and preview screenshots.
+- Collect three independent reviews of 12 held-out fixable teams and three no-fix controls. Record intent and locks before showing randomized options. Track top-three usefulness, overlooked costs, reasons to keep a team and time to choose. The proposed target is majority approval on at least nine of the 12 fixable cases. No player ratings have been collected.
