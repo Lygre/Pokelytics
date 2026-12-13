@@ -2,12 +2,12 @@ import PokelyticsCore
 import SwiftUI
 
 private enum NameAction: Identifiable {
-    case save, copy, rename(UUID)
+    case save, copy, rename(UUID, UUID)
     var id: String {
         switch self {
         case .save: "save"
         case .copy: "copy"
-        case .rename(let id): id.uuidString
+        case .rename(_, let head): head.uuidString
         }
     }
     var title: String {
@@ -25,7 +25,7 @@ struct LibraryView: View {
     @State private var naming: NameAction?
     @State private var name = ""
     @State private var pending: Team?
-    @State private var deleting: Team?
+    @State private var deleting: TeamVersion?
     @State private var writeError: String?
 
     var body: some View {
@@ -101,11 +101,13 @@ struct LibraryView: View {
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
-                            Menu {
-                                Button("Rename") { name = team.name; naming = .rename(team.id) }
-                                Button("Delete", role: .destructive) { deleting = team }
-                            } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
-                            .accessibilityLabel("Options for \(team.name)")
+                            if let displayed = workspace.store.state.graph.current(team.id) {
+                                Menu {
+                                    Button("Rename") { name = team.name; naming = .rename(team.id, displayed.id) }
+                                    Button("Delete", role: .destructive) { deleting = displayed }
+                                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                                .accessibilityLabel("Options for \(team.name)")
+                            }
                         }
                         .buttonStyle(.borderless)
                     }
@@ -126,7 +128,7 @@ struct LibraryView: View {
                                 switch action {
                                 case .save: workspace.save(name: name)
                                 case .copy: workspace.save(asCopy: true, name: name)
-                                case .rename(let id): workspace.renameSaved(id, to: name)
+                                case .rename(let id, let head): workspace.renameSaved(id, to: name, expectedHead: head)
                                 }
                                 naming = nil
                             }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
@@ -154,8 +156,10 @@ struct LibraryView: View {
             }
             .confirmationDialog("Delete this saved team?", isPresented: Binding(
                 get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-            ), titleVisibility: .visible, presenting: deleting) { team in
-                Button("Delete \(team.name)", role: .destructive) { workspace.deleteSaved(team.id) }
+            ), titleVisibility: .visible, presenting: deleting) { displayed in
+                Button("Delete \(displayed.team?.name ?? "team")", role: .destructive) {
+                    workspace.deleteSaved(displayed.teamID, expectedHead: displayed.id)
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }

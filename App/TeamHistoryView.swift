@@ -83,6 +83,7 @@ private struct VersionPreview: View {
     let done: () -> Void
     @State private var confirm = false
     @State private var asCopy = false
+    @State private var reviewedHeads: Set<UUID>?
     @State private var issue: String?
 
     var body: some View {
@@ -101,11 +102,12 @@ private struct VersionPreview: View {
             }
         }
         .navigationTitle(team.name)
+        .onAppear {
+            if reviewedHeads == nil { reviewedHeads = workspace.store.state.graph.heads(for: team.id) }
+        }
         .confirmationDialog("Restore this version?", isPresented: $confirm, titleVisibility: .visible) {
             if workspace.dirty {
-                Button("Save a copy and restore") {
-                    if workspace.save(asCopy: true) { restore() } else { issue = workspace.message }
-                }
+                Button("Save a copy and restore") { restore(saveCopy: true) }
                 if workspace.canKeepDraft { Button("Keep as draft and restore") { restore() } }
                 Button("Discard edits and restore", role: .destructive) { restore(discard: true) }
             } else {
@@ -115,9 +117,11 @@ private struct VersionPreview: View {
         }
     }
 
-    private func restore(discard: Bool = false) {
+    private func restore(discard: Bool = false, saveCopy: Bool = false) {
         do {
-            try workspace.restore(versionID: version.id, asCopy: asCopy, discardCurrent: discard)
+            guard let reviewedHeads else { throw LibraryError.stale }
+            try workspace.restore(versionID: version.id, asCopy: asCopy, discardCurrent: discard,
+                                  expectedHeads: reviewedHeads, saveCurrentAsCopy: saveCopy)
             done()
         } catch { issue = error.localizedDescription }
     }
