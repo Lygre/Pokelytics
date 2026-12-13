@@ -21,6 +21,19 @@ private final class InsightsModel {
 
     func invalidate() { token = UUID(); request = nil; report = nil }
 
+    func choose(_ change: FilterChange, from source: RecommendationRequest, workspace: Workspace) {
+        guard request?.id == source.id, source.team == workspace.team, source.savedTeams == workspace.savedTeams else {
+            invalidate()
+            return
+        }
+        var next = change.options
+        // A full roster forces Swap only while all slots are filled. Keep the
+        // player's chosen mode and any dormant outgoing pin on a partial team.
+        next.mode = options.mode
+        if source.mode == .add { next.pinnedOutgoing = options.pinnedOutgoing }
+        options = next
+    }
+
     func refresh(team: Team, catalog: Catalog, savedTeams: [Team] = []) async {
         var effective = options
         if team.members.count == 6 { effective.mode = .swap }
@@ -55,7 +68,12 @@ struct BuilderPicks: View {
                     Text(workspace.team.members.isEmpty ? "Explore starter sets" : "Compare teammate changes")
                         .font(.headline)
                     if let first = model.report?.ranked.first {
-                        Text(buildName(first.incoming, workspace.catalog)).font(.subheadline)
+                        if first.outgoingID != nil && first.score.quarterPoints <= 0 {
+                            Text("No swap improves this score").font(.subheadline)
+                        } else {
+                            Text(buildName(first.incoming, workspace.catalog) + " · " + points(first.score.quarterPoints))
+                                .font(.subheadline)
+                        }
                     }
                 }
                 Spacer()
@@ -88,6 +106,10 @@ struct InsightsView: View {
                 if let message = report.message { Text(message) }
                 if model.request?.options.mode == .swap || workspace.team.members.count == 6 {
                     LabeledContent("Keep current team", value: "0.00")
+                    if let best = report.ranked.first, best.score.quarterPoints < 0 {
+                        Text("The lowest-cost qualifying swap scores \(points(best.score.quarterPoints)) compared with keeping this team.")
+                            .font(.subheadline)
+                    }
                 }
                 if !report.ranked.isEmpty {
                     Section(resultTitle(report)) {
@@ -107,13 +129,32 @@ struct InsightsView: View {
                         }
                     }
                 }
-                if !report.exclusions.isEmpty {
-                    DisclosureGroup("Excluded choices", isExpanded: $excluded) {
-                        ForEach(report.exclusions.keys.sorted(), id: \.self) { reason in
-                            LabeledContent(reason, value: "\(report.exclusions[reason, default: 0])")
+                if let request = model.request, !report.reasons.isEmpty {
+                    let changes = report.filterChanges(for: request, catalog: workspace.catalog)
+                    if !changes.isEmpty {
+                        Section {
+                            ForEach(changes) { change in
+                                Button {
+                                    model.choose(change, from: request, workspace: workspace)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(change.title)
+                                        Text(change.count == 1 ? "Restores 1 choice" : "Restores \(change.count) choices")
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                        } header: {
+                            Text("Change one filter")
+                        } footer: {
+                            Text("Choose a change to search again. Locks and all other requirements stay in place.")
                         }
-                        ForEach(report.relaxations.keys.sorted(), id: \.self) { filter in
-                            Text("\(filter) · \(report.relaxations[filter, default: 0]) choices restored")
+                    }
+                    DisclosureGroup("Excluded choices", isExpanded: $excluded) {
+                        ForEach(report.reasons.keys.sorted { $0.label < $1.label }, id: \.self) { reason in
+                            LabeledContent(request.rejectionLabel(reason, catalog: workspace.catalog),
+                                           value: "\(report.reasons[reason, default: 0])")
                         }
                     }
                 }
@@ -176,7 +217,9 @@ struct InsightsView: View {
 
     private func resultTitle(_ report: SearchReport) -> String {
         if workspace.team.members.isEmpty { return "Starter sets by role" }
-        if (report.ranked.first?.score.quarterPoints ?? 0) <= 0 { return "Least-cost alternatives" }
+        if model.request?.mode == .swap && (report.ranked.first?.score.quarterPoints ?? 0) <= 0 {
+            return "Least-cost alternatives"
+        }
         return report.ranked.first?.validation.rawValue ?? "Team changes"
     }
 
@@ -189,8 +232,18 @@ struct InsightsView: View {
                     Spacer()
                     if !choice.isStarter { Text(points(choice.score.quarterPoints)).monospacedDigit() }
                 }
+                if let id = choice.outgoingID {
+                    Text("Replace " + (choice.before.names[id] ?? "member")).font(.subheadline.bold())
+                }
                 Text(choice.incoming.purpose).font(.subheadline).foregroundStyle(.secondary)
-                if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")).font(.caption) }
+                if let gain = choice.score.strongestGain {
+                    Label(gain.label + " " + points(gain.quarterPoints), systemImage: "plus.circle")
+                        .font(.subheadline).foregroundStyle(.primary)
+                }
+                if let loss = choice.score.strongestLoss {
+                    Label(loss.label + " " + points(loss.quarterPoints), systemImage: "minus.circle")
+                        .font(.subheadline).foregroundStyle(.primary)
+                }
             }
         }
         .accessibilityIdentifier("recommend-\(choice.incoming.id)-\(outgoing)")
@@ -362,12 +415,15 @@ private struct ChangePreview: View {
                         ForEach(ScoreMetric.allCases, id: \.self) { metric in
                             LabeledContent(metric.rawValue.capitalized, value: points(choice.score.quarterPoints(for: metric)))
                         }
-                        if let gain = choice.score.contributions.max(by: { $0.quarterPoints < $1.quarterPoints }), gain.quarterPoints > 0 {
-                            Text("Strongest gain · " + gain.explanation)
+                        if let gain = choice.score.strongestGain {
+                            Text("Strongest gain · \(points(gain.quarterPoints)) · \(gain.explanation)")
                         }
-                        if let loss = choice.score.contributions.min(by: { $0.quarterPoints < $1.quarterPoints }), loss.quarterPoints < 0 {
-                            Text("Strongest loss · " + loss.explanation)
+                        if let loss = choice.score.strongestLoss {
+                            Text("Strongest loss · \(points(loss.quarterPoints)) · \(loss.explanation)")
                         }
+                    }
+                    if !choice.score.gains.isEmpty {
+                        Section("What you gain") { ForEach(choice.score.gains, id: \.self) { Text($0) } }
                     }
                     if !choice.score.warnings.isEmpty {
                         Section("Trade-offs") { ForEach(choice.score.warnings, id: \.self) { Text($0) } }
@@ -423,7 +479,13 @@ private struct ChangePreview: View {
             if case let .defense(row) = evidence, let value = row.multipliers[id] {
                 return "\(name) \(value.formatted())×"
             }
-            let moves = (evidence.moves[id] ?? []).map { workspace.catalog.moves[$0]?.name ?? $0 }
+            let moves = (evidence.moves[id] ?? []).map { move in
+                let name = workspace.catalog.moves[move]?.name ?? move
+                if case let .coverage(row) = evidence, row.stabMoves[id]?.contains(move) == true {
+                    return name + " (STAB)"
+                }
+                return name
+            }
             return name + " · " + moves.joined(separator: ", ")
         }
         return rows.isEmpty ? "None" : rows.joined(separator: "\n")

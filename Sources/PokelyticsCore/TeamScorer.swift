@@ -71,6 +71,42 @@ public struct ScoreBreakdown: Equatable, Sendable {
     public let warnings: [String]
     public let lostSoleProviders: Int
     public var quarterPoints: Int { contributions.reduce(0) { $0 + $1.quarterPoints } }
+
+    /// Derive benefits from the scored evidence, including first-time roles with
+    /// zero weight. Neutral provider substitutions are still visible in detail.
+    public var gains: [String] {
+        contributions.compactMap { change in
+            switch (change.before, change.after) {
+            case let (.defense(before), .defense(after)):
+                guard let type = change.type?.rawValue.capitalized else { return nil }
+                if before.weak > after.weak {
+                    return "\(type) weaknesses fall from \(before.weak) to \(after.weak)."
+                }
+                if before.resistant + before.immune == 0, after.resistant + after.immune > 0 {
+                    return "Adds the first \(after.immune > 0 ? "immunity" : "resistance") to \(type)."
+                }
+            case let (.coverage(before), .coverage(after)):
+                guard let type = change.type?.rawValue.capitalized else { return nil }
+                if before.count == 0, after.count > 0 {
+                    return "Gains super-effective coverage against \(type)."
+                }
+            case let (.role(before), .role(after)):
+                if before.isEmpty, !after.isEmpty, let role = change.role {
+                    return "Gains \(role.label.lowercased())."
+                }
+            default: break
+            }
+            return nil
+        }
+    }
+
+    public var strongestGain: Contribution? {
+        contributions.lazy.filter { $0.quarterPoints > 0 }.max { $0.quarterPoints < $1.quarterPoints }
+    }
+    public var strongestLoss: Contribution? {
+        contributions.lazy.filter { $0.quarterPoints < 0 }.min { $0.quarterPoints < $1.quarterPoints }
+    }
+
     public func quarterPoints(for metric: ScoreMetric) -> Int {
         contributions.lazy.filter { $0.metric == metric }.reduce(0) { $0 + $1.quarterPoints }
     }

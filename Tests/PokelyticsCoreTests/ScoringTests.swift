@@ -98,6 +98,11 @@ final class ScoringTests: XCTestCase {
         XCTAssertTrue(dragapult.warnings.contains("Loses the only super-effective coverage against Bug."))
         let (kingambitAfter, kingambit) = comparison(replacing: "kingambit", profile: priority)
         XCTAssertEqual(kingambitAfter.defense[.ice]?.weak, 3)
+        XCTAssertEqual(kingambit.strongestGain?.type, .ground)
+        XCTAssertEqual(kingambit.strongestGain?.quarterPoints, 24)
+        XCTAssertTrue(kingambit.gains.contains("Ground weaknesses fall from 2 to 1."))
+        XCTAssertTrue(kingambit.gains.contains("Gains super-effective coverage against Water."))
+        XCTAssertFalse(dragapult.gains.contains("Ground weaknesses fall from 2 to 1."))
         XCTAssertEqual(original.offense[.water]?.count, 0)
         XCTAssertEqual(kingambitAfter.offense[.water]?.moves[fixture.incoming.id], ["grassyglide", "woodhammer"])
         XCTAssertTrue(kingambit.warnings.contains("Loses the only super-effective coverage against Fairy."))
@@ -107,6 +112,8 @@ final class ScoringTests: XCTestCase {
         let (treadsAfter, treads) = comparison(replacing: "irontreads", profile: priority)
         XCTAssertEqual(treadsAfter.roles[.hazards]?.values.first, ["stealthrock"])
         XCTAssertTrue(treads.warnings.contains("Loses the last provider of hazard removal."))
+        XCTAssertEqual(treads.strongestLoss?.role, .hazardRemoval)
+        XCTAssertEqual(treads.strongestLoss?.quarterPoints, -16)
         XCTAssertTrue(treads.warnings.contains("Entry hazards drops from 2 providers to 1."))
     }
 
@@ -200,5 +207,9 @@ final class ScoringTests: XCTestCase {
         XCTAssertTrue(result.warnings.contains("Loses the last provider of screens."))
         XCTAssertEqual(result.contributions.first { $0.role == .screens }?.quarterPoints, 0)
         XCTAssertEqual(result.lostSoleProviders, 1)
+        let reversed = TeamScorer.compare(before: complete, after: before)
+        XCTAssertTrue(reversed.gains.contains("Gains screens."))
+        XCTAssertNil(reversed.strongestGain)
+        XCTAssertTrue(TeamScorer.compare(before: before, after: before).gains.isEmpty)
     }
 }
