@@ -29,6 +29,8 @@ struct LibraryContents: Equatable {
     var graph = VersionGraph()
     var active: ActiveDraft?
     var drafts = DraftLedger()
+    var sync = SyncMetadata()
+    var outbox: [String: SyncRecord] = [:]
     var installation = UUID()
     var migrated = false
 
@@ -85,6 +87,7 @@ final class TeamLibraryStore {
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let writer: Writer
     @ObservationIgnored private var rows: [String: LocalTeamRecord] = [:]
+    @ObservationIgnored var didCommit: ((Bool, Bool) -> Void)?
     private(set) var state = LibraryContents()
     private(set) var recovered: [String: Data] = [:]
     var recoveryCount: Int { recovered.count }
@@ -112,6 +115,12 @@ final class TeamLibraryStore {
                 state.installation = try decode(UUID.self)
             case "meta/migrated":
                 state.migrated = try decode(Bool.self)
+            case "sync/current":
+                state.sync = try decode(SyncMetadata.self)
+            case let key where key.hasPrefix("outbox/"):
+                let record = try decode(SyncRecord.self)
+                guard key == "outbox/\(record.key)" else { throw LibraryError.invalidRecord }
+                state.outbox[record.key] = record
             case "active/local":
                 let draft = try decode(ActiveDraft.self)
                 guard draft.team.validForStorage else { throw LibraryError.invalidRecord }
@@ -181,6 +190,10 @@ final class TeamLibraryStore {
             #endif
             try next.updateSession(previous: state.active, transition: transition, device: device)
         }
+        let graphChanged = next.graph.versions.count != state.graph.versions.count
+        let draftChanged = next.drafts != state.drafts
+        if graphChanged || draftChanged { next.reconcileOutbox() }
+        let additions = next.outbox.filter { state.outbox[$0.key] != $0.value }
         let encoder = JSONEncoder()
         var newRows: [String: LocalTeamRecord] = [:]
         var removed: Set<String> = []
@@ -209,12 +222,17 @@ final class TeamLibraryStore {
         do {
             if rows["meta/installation"] == nil { try write("meta/installation", next.installation) }
             if next.active != state.active { try write("active/local", next.active) }
-            if next.drafts != state.drafts {
+            if next.sync != state.sync { try write("sync/current", next.sync) }
+            for (key, record) in additions { try write("outbox/\(key)", record) }
+            for key in state.outbox.keys where next.outbox[key] == nil {
+                try write("outbox/\(key)", Optional<SyncRecord>.none)
+            }
+            if draftChanged {
                 for (id, value) in next.drafts.records where state.drafts.records[id] != value {
                     try write("draft/\(id.key)", value)
                 }
             }
-            if next.graph.versions.count != state.graph.versions.count {
+            if graphChanged {
                 for (key, version) in next.graph.versions where state.graph.versions[key] == nil {
                     try write("version/\(key)", version)
                 }
@@ -234,5 +252,6 @@ final class TeamLibraryStore {
         for key in removed { rows[key] = nil }
         recovered.merge(recovery) { _, new in new }
         state = next
+        didCommit?(graphChanged, !additions.isEmpty)
     }
 }

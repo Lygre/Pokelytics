@@ -15,7 +15,8 @@ final class TeamLibraryStoreTests: XCTestCase {
     private func fixture() throws -> (LibraryBootstrap, Team, Team) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        // SwiftData can retain SQLite descriptors beyond the teardown block.
+        // Let the OS clean this isolated temporary directory after exit.
         let bootstrap = LibraryBootstrap(directory: directory)
         let schema = Schema([LocalTeamRecord.self])
         let configuration = ModelConfiguration("PokelyticsTeamsV1", schema: schema,
