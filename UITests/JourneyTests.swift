@@ -32,6 +32,15 @@ final class JourneyTests: XCTestCase {
         tab.tap()
     }
 
+    /// Capture only fixture-based screens. The full display remains correctly
+    /// oriented when the app's own screenshot bounds lag a rotation.
+    func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     // A split view has independently scrolling sidebar and detail panes.
     enum Pane { case sheet, roster, editor }
     func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
@@ -234,6 +243,7 @@ final class JourneyTests: XCTestCase {
         scroll(until: speed)
         let text = speed.label + (speed.value as? String ?? "")
         XCTAssertTrue(text.contains("196") && text.contains("284"), text)
+        capture("Dragonite Speed preview")
         app.buttons["Cancel"].firstMatch.tap()
         tab("Builder")
         XCTAssertEqual(exportText(), original)
@@ -244,7 +254,7 @@ final class JourneyTests: XCTestCase {
         launch()
         try importFixture("ground-six")
         let original = exportText()
-        func applyPair() {
+        func applyPair(capturePreview: Bool = false) {
             tab("Insights")
             if !app.buttons["run-quick"].exists {
                 app.segmentedControls.buttons["Keep My Six"].tap()
@@ -255,10 +265,11 @@ final class JourneyTests: XCTestCase {
             plan.tap()
             XCTAssertTrue(app.staticTexts["plan-outcome"].waitForExistence(timeout: 6))
             XCTAssertTrue(app.staticTexts["plan-outcome"].label.contains("1 → 3"))
+            if capturePreview { capture("Coordinated move preview") }
             tap("apply-plan")
             tab("Builder")
         }
-        applyPair()
+        applyPair(capturePreview: true)
         tap("Undo last edit", pane: .roster)
         XCTAssertEqual(exportText(), original)
         applyPair()
@@ -312,12 +323,7 @@ final class JourneyTests: XCTestCase {
         let matchup = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "ground against Kingambit, 2×")).firstMatch
         scroll(until: matchup)
         XCTAssertTrue(matchup.isHittable)
-        // On rotated simulators the application crop can still use the portrait
-        // bounds. Capture the complete display so every visible column survives.
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "Accessible text, landscape matrix"
-        shot.lifetime = .keepAlways
-        add(shot)
+        capture("Accessible text, landscape matrix")
         XCUIDevice.shared.orientation = .portrait
     }
 }

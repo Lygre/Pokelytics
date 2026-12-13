@@ -34,6 +34,7 @@ extension JourneyTests {
                                                         "protect", "thunderwave")).firstMatch
         scroll(until: change)
         XCTAssertTrue(change.exists)
+        capture("Version comparison")
         returnToPreviousScreen()
         tap("Restore as new version")
         tap("Restore")
