@@ -92,6 +92,17 @@ public struct MemberEdit: Sendable, Hashable {
         fields = changes
         exactTemplateID = template?.validated == true && template?.set == proposed ? template?.id : nil
         projectedTemplateID = exactTemplateID == nil ? template?.id : nil
-        key = species.id + sorted.map { "|\($0.index)=\($0.value(in: proposed, catalog: catalog))" }.joined() + "|\(member.id)"
+        // Canonical IDs only. The separator precedes digits and letters, so
+        // a prefix such as "thunder" sorts before "thunderfang" in a tie.
+        func canonical(_ field: EditField) -> String {
+            switch field {
+            case .move(let i): catalog.resolve(proposed.moves[i])
+            case .item: proposed.item.map(catalog.resolve) ?? ""
+            case .ability: proposed.ability.map(catalog.resolve) ?? ""
+            case .nature: proposed.nature.map(catalog.resolve) ?? ""
+            case .evs: Stat.allCases.map { String(format: "%03d", proposed.evs[$0]) }.joined()
+            }
+        }
+        key = species.id + sorted.map { "#\($0.index)=\(canonical($0))" }.joined() + "#\(member.id)"
     }
 }
