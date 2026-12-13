@@ -4,15 +4,18 @@ public struct AttackInput: Hashable, Sendable {
     let type: PokeType?
     let move, ability: String?
     let types: [PokeType]
+    let tera: TeraKind?
 
     public init(type: PokeType, ability: String? = nil) {
         self.type = type
         self.ability = ability
         move = nil
         types = []
+        tera = nil
     }
 
-    public init(move: String, ability: String? = nil, types: [PokeType] = []) {
+    public init(move: String, ability: String? = nil, types: [PokeType] = [], tera: TeraKind? = nil) {
+        self.tera = tera
         self.move = move
         self.ability = ability
         self.types = types
@@ -99,7 +102,13 @@ public enum MatchupResolver {
         } else if let defenderID, catalog.abilities[defenderID] == nil {
             limits.append("Unrecognized ability. Only typing is known.")
         }
-        let stab: Double? = attack.types.isEmpty ? nil : (attack.types.contains(type) ? 1.5 : 1)
+        let original = attack.types.contains(type)
+        let stab: Double?
+        if attack.types.isEmpty || attack.tera == .stellar {
+            stab = nil
+        } else if attack.tera == .ordinary(type) {
+            stab = original ? 2 : 1.5
+        } else { stab = original ? 1.5 : 1 }
         return HitEvidence(base: base, effective: adjusted, components: components, ability: ability,
                            bypass: bypass, stab: stab, limitations: limits)
     }
