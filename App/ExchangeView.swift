@@ -72,7 +72,11 @@ struct ExchangeView: View {
                 if !preview.overwritten.isEmpty {
                     Text("Replaces \(preview.overwritten.map { workspace.catalog.effectiveSpecies(for: $0.set)?.name ?? $0.set.species }.joined(separator: ", ")).")
                 } else if mode == .newTeam && workspace.dirty {
-                    Label("Opening this team replaces your unsaved draft.", systemImage: "exclamationmark.triangle")
+                    if workspace.canKeepDraft {
+                        Label("Your current edits will stay in Unfinished teams.", systemImage: "doc.badge.clock")
+                    } else {
+                        Label("Confirming will save your current edits as a separate team before importing.", systemImage: "exclamationmark.triangle")
+                    }
                 }
                 if !workspace.team.members.isEmpty && (mode == .replace || (mode == .newTeam && workspace.dirty)) {
                     DisclosureGroup("Current roster before import") {
@@ -94,10 +98,13 @@ struct ExchangeView: View {
                 if preview.diagnostics.isEmpty { Text("Passed local import checks.") }
                 Text("Full Showdown team legality is unchecked.").font(.footnote).foregroundStyle(.secondary)
                 if let error { Label(error, systemImage: "exclamationmark.triangle") }
-                Button("Confirm import") {
+                Button(mode == .newTeam && workspace.dirty && !workspace.canKeepDraft ? "Save a copy and import" : "Confirm import") {
                     do {
                         let result = try preview.confirmed(against: workspace.team)
-                        workspace.commit(result, selecting: mode == .append ? workspace.selection : result.members.first?.id)
+                        if mode == .newTeam && workspace.dirty && !workspace.canKeepDraft {
+                            guard workspace.save(asCopy: true) else { error = workspace.message; return }
+                        }
+                        try workspace.commitAtomically(result, selecting: mode == .append ? workspace.selection : result.members.first?.id)
                         dismiss()
                     } catch { self.error = error.localizedDescription }
                 }
