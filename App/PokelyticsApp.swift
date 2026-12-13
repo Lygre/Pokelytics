@@ -1,5 +1,4 @@
 import PokelyticsCore
-import SwiftData
 import SwiftUI
 
 @main
@@ -48,10 +47,8 @@ private struct AppRoot: View {
                 let catalog = try await Task.detached(priority: .userInitiated) {
                     try Catalog.bundled()
                 }.value
-                let schema = Schema([LocalTeamRecord.self])
-                let configuration = ModelConfiguration(storeName, schema: schema, cloudKitDatabase: .none)
-                let store = try ModelContainer(for: schema, configurations: [configuration])
-                workspace = try Workspace(catalog: catalog, context: store.mainContext)
+                let store = try LibraryBootstrap(legacyName: storeName).open()
+                workspace = try Workspace(catalog: catalog, store: store)
             } catch { failure = error.localizedDescription }
         }
         .onChange(of: phase) { _, value in
