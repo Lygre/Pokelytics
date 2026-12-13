@@ -36,6 +36,7 @@ struct TeamHistoryView: View {
                                     if heads.contains(version.id) { Text("Current").font(.caption.bold()) }
                                 }
                             }
+                            .accessibilityIdentifier(version.parents.isEmpty ? "history-root" : "history-\(version.id)")
                         } else {
                             Label(version.label, systemImage: "trash")
                         }
