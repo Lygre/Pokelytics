@@ -4,6 +4,8 @@ import json
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
+from itertools import zip_longest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,19 +50,38 @@ def logical_hash(db):
     return digest.hexdigest()
 
 
+def matches_snapshot(path, generated):
+    """Keep a healthy, identical snapshot even when SQLite's writer version differs."""
+    if not path.is_file():
+        return False
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as existing:
+            if existing.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                return False
+            # Compare the schema and actual rows, including the stored content digest.
+            return all(a == b for a, b in zip_longest(existing.iterdump(), generated.iterdump()))
+    except sqlite3.DatabaseError:
+        return False
+
+
 def write_db(path, data):
-    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+    # SwiftPM scans resource directories recursively. A second catalog.sqlite there
+    # makes a simultaneous app build fail before the atomic replacement happens.
+    staging = ROOT / ".upstream"
+    staging.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=staging) as directory:
         tmp = Path(directory) / "catalog.sqlite"
-        db = sqlite3.connect(tmp)
-        with db:
-            for name, rows in rows_for(data).items():
-                db.execute(f"CREATE TABLE {name} ({TABLES[name]}) WITHOUT ROWID")
-                fields = "?,?,?" if name == "records" else "?,?"
-                db.executemany(f"INSERT INTO {name} VALUES ({fields})", sorted(rows))
-        digest = logical_hash(db)
-        with db:
-            db.execute("INSERT INTO metadata VALUES ('contentRevision', ?)", (digest,))
-        db.close()
+        with closing(sqlite3.connect(tmp)) as db:
+            with db:
+                for name, rows in rows_for(data).items():
+                    db.execute(f"CREATE TABLE {name} ({TABLES[name]}) WITHOUT ROWID")
+                    fields = "?,?,?" if name == "records" else "?,?"
+                    db.executemany(f"INSERT INTO {name} VALUES ({fields})", sorted(rows))
+            digest = logical_hash(db)
+            with db:
+                db.execute("INSERT INTO metadata VALUES ('contentRevision', ?)", (digest,))
+            if matches_snapshot(path, db):
+                return digest
         tmp.replace(path)
     return digest
 

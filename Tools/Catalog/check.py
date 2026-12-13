@@ -25,8 +25,10 @@ def main():
     meta = dict(db.execute("SELECT key,value FROM metadata"))
     check(meta.get("complete") == "true" and meta.get("revision") == REVISION, "fixture or wrong revision")
     check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "1", "format or schema")
-    check(manifest["formatID"] == "gen9ou" and manifest["revision"] == REVISION and manifest["schemaVersion"] == 1,
-          "manifest provenance")
+    check(manifest.get("source") == "https://github.com/smogon/pokemon-showdown"
+          and manifest["formatID"] == "gen9ou" and manifest["revision"] == REVISION
+          and manifest["schemaVersion"] == 1, "manifest provenance")
+    check(manifest.get("rules") == json.loads(meta["rules"]), "inherited rules")
     check(logical_hash(db) == meta.get("contentRevision") == manifest["contentSHA256"], "logical checksum")
     counts = dict(db.execute("SELECT kind,count(*) FROM records GROUP BY kind"))
     for table in ("learnsets", "aliases"):
@@ -39,6 +41,9 @@ def main():
         record = json.loads(payload)
         check(record_id == record["id"], "payload key mismatch")
         ids.setdefault(kind, {})[record_id] = record
+    eligible = {kind: sum(row["eligible"] for row in ids[kind].values())
+                for kind in ("species", "move", "ability", "item")}
+    check(eligible == manifest.get("eligible"), "eligible record counts")
     references = set().union(*(rows.keys() for rows in ids.values()))
     learnsets = set(db.execute("SELECT species,move FROM learnsets"))
     check(all(s in ids["species"] and m in ids["move"] for s, m in learnsets), "orphan learnset")
@@ -56,7 +61,8 @@ def main():
             check(target and target["num"] == s["num"], "invalid form target")
     for record in ids["set"].values():
         s = record["set"]
-        check(record["validated"] and record["revision"] == REVISION, "unvalidated candidate")
+        check(record["validated"] and record["revision"] == REVISION and record["formatID"] == meta["formatID"],
+              "unvalidated candidate")
         check(ids["species"][s["species"]]["eligible"] and s["ability"] in ids["species"][s["species"]]["abilities"],
               "invalid candidate species or ability")
         check(s["nature"] in ids["nature"] and (s["item"] is None or s["item"] in ids["item"]), "candidate references")

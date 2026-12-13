@@ -10,7 +10,9 @@ fi
 # Reject tracked changes before switching the isolated build input.
 [[ -z "$(git -C "$checkout" status --porcelain --untracked-files=no)" || -z "$(git -C "$checkout" ls-files)" ]]
 git -C "$checkout" checkout --detach "$revision"
+cmp "$checkout/LICENSE" Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt
 (cd "$checkout" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node build)
 node Tools/Catalog/extract.cjs "$checkout" .upstream/catalog.json
 python3 Tools/Catalog/package.py .upstream/catalog.json
 python3 Tools/Catalog/check.py
+python3 -m unittest discover -s Tools/Catalog
