@@ -169,15 +169,36 @@ final class Workspace {
         return store.state.drafts.records[id]?.team?.hasSameContent(as: team) == true
     }
 
-    func resumeAsCopy(_ snapshot: DraftSnapshot) throws {
+    func resumeAsCopy(_ snapshot: DraftSnapshot, saveCurrentAsCopy: Bool = false) throws {
         guard store.state.drafts.records[snapshot.id] == snapshot, let source = snapshot.team else {
             throw LibraryError.stale
         }
         let value = source.independentCopy()
         let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: true, base: nil)
-        try store.transaction(transition: .resume) { $0.active = draft }
+        try store.transaction(transition: saveCurrentAsCopy ? .finishAndResume : .resume) { next in
+            if saveCurrentAsCopy {
+                let copy = team.independentCopy(name: "\(team.name) copy")
+                try next.append(TeamVersion(team: copy, operation: .copied))
+            }
+            next.active = draft
+        }
         publish(draft)
         history.removeAll()
+    }
+
+    func discard(_ snapshot: DraftSnapshot) throws {
+        guard snapshot.id.source == store.state.installation else { throw LibraryError.notOwner }
+        guard store.state.drafts.records[snapshot.id] == snapshot, snapshot.team != nil else {
+            throw LibraryError.stale
+        }
+        if store.state.active?.session == snapshot.id.session {
+            guard snapshot.team?.hasSameContent(as: team) == true else { throw LibraryError.stale }
+            try retireLocalDraft()
+        } else {
+            try store.transaction { next in
+                try next.drafts.receive(snapshot.retired(by: next.installation))
+            }
+        }
     }
 
     func retireLocalDraft() throws {

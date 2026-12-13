@@ -41,24 +41,28 @@ struct LibraryContents: Equatable {
         }
     }
 
-    enum Transition { case edit, finish, keep, resume }
+    enum Transition { case edit, finish, keep, resume, finishAndResume }
 
     /// Undo never rewinds a sequence. Read session identity from the last
     /// committed local state, independently of the editor's undo history.
     mutating func updateSession(previous: ActiveDraft?, transition: Transition, device: String) throws {
         let oldID = previous?.session.map { DraftSnapshot.ID(source: installation, session: $0) }
-        if transition == .finish, let oldID, let old = drafts.records[oldID], old.team != nil {
+        if transition == .finish || transition == .finishAndResume,
+           let oldID, let old = drafts.records[oldID], old.team != nil {
             try drafts.receive(old.retired(by: installation))
         }
         guard var draft = active, draft.dirty else { return }
         let continuing = transition == .edit && draft.team.id == previous?.team.id
-        let id = (continuing ? oldID : nil) ?? DraftSnapshot.ID(source: installation)
+        // A restored backup may still reference a retired session. Its
+        // watermark is immutable, so begin a fresh session for the next edit.
+        let wasRetired = oldID.flatMap { drafts.records[$0] }.map { $0.team == nil } ?? false
+        let id = (continuing && !wasRetired ? oldID : nil) ?? DraftSnapshot.ID(source: installation)
         draft.session = id.session
         active = draft
 
         // A resumed copy remains local through relaunch and selection changes.
         // Deliberately editing the copy authorizes a new independent snapshot.
-        if transition == .resume { return }
+        if transition == .resume || transition == .finishAndResume { return }
         if continuing, draft.team.hasSameContent(as: previous?.team ?? draft.team), draft.base == previous?.base {
             return
         }
