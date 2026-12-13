@@ -51,6 +51,7 @@ struct EditEvaluation {
     let request: EditRequest
     let catalog: Catalog
     let before: TeamReport
+    let opponents: [ThreatTarget: DefenderInput]
     let initial: [Int]
     let unlocked: [Member]
     let original: [UUID: MemberFeatures]
@@ -73,6 +74,14 @@ struct EditEvaluation {
             }
         }
         before = report
+        let scenario = request.context.scenario
+        opponents = Dictionary(uniqueKeysWithValues: request.context.targets.map { target in
+            let set = target.knownSet(catalog: catalog)
+            let active = set != nil && (scenario.opponent == nil || scenario.opponent == target)
+            let profile = BattleProfile(set: set, types: target.typing(catalog: catalog),
+                                        tera: active ? scenario.opposingTera : nil, scenario: scenario, catalog: catalog)
+            return (target, profile.defender)
+        })
         initial = request.objectives.map { $0.count(in: report) }
         let members = request.team.members
         original = Dictionary(uniqueKeysWithValues: members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) })
@@ -112,26 +121,57 @@ struct EditEvaluation {
             return feature.map { (member.id, $0) }
         })
         let score = TeamScorer.compare(before: before.base, after: snapshot, profile: request.profile)
-        let extraLosses = TeamRole.allCases.filter { role in
-            guard UtilityRole(rawValue: role.rawValue) == nil else { return false }
+        // Preserve the historical score ledger, but replace its move-only role
+        // count with the active providers (including conditional abilities).
+        let baseLosses = before.base.roles.filter { role, old in
+            !old.isEmpty && snapshot.roles[role]?.isEmpty != false
+        }.count
+        let contextualLosses = before.roles.keys.filter { role in
             guard let providers = before.roles[role], !providers.isEmpty else { return false }
             return providers.keys.allSatisfy { id in options.contains { $0.edit.memberID == id } }
                 && !options.contains { $0.roles.contains(role) }
         }.count
-        return EditRank(gap: gap, members: options.count, lost: score.lostSoleProviders + extraLosses,
+        return EditRank(gap: gap, members: options.count, lost: score.lostSoleProviders - baseLosses + contextualLosses,
                         fields: options.reduce(0) { $0 + $1.edit.fields.count }, points: score.quarterPoints,
                         key: options.map(\.edit.key).sorted().joined(separator: ";"))
     }
 
     func option(_ edit: MemberEdit) -> EditOption {
-        let subteam = Team(members: [Member(id: edit.memberID, set: edit.proposed)])
-        let report = TeamReport.make(team: subteam, context: request.context, catalog: catalog)
-        let delta = request.objectives.enumerated().map { i, objective in
-            objective.count(in: report) - (contributions[edit.memberID]?[i] ?? 0)
+        // Only compute the objectives that participate in this request. Building all
+        // 18 defensive rows and every opponent’s incoming moves for every partial
+        // state dominated the broad benchmark. Finalists still use the full report.
+        let scenario = request.context.scenario
+        let set = edit.proposed
+        let features = TeamAnalyzer.compile(set, catalog: catalog)
+        let profile = BattleProfile(set: set, types: catalog.effectiveSpecies(for: set)?.types ?? [],
+                                    tera: scenario.tera?.memberID == edit.memberID ? scenario.tera?.type : nil,
+                                    scenario: scenario, catalog: catalog)
+        let roles = Set(RoleEvidence.collect(set: set, base: features.utility,
+                                             ability: profile.ability, catalog: catalog).keys)
+        let speed = SpeedAnalyzer.line(set: set, modifiers: scenario.speed[edit.memberID] ?? .init(),
+                                       tera: scenario.withAbilities ? profile.tera : nil, catalog: catalog).effective
+        func provides(_ goal: EditGoal) -> Bool {
+            if let id = goal.memberID, id != edit.memberID { return false }
+            switch goal.metric {
+            case .role(let role): return roles.contains(role)
+            case .speed(let benchmark):
+                guard let speed else { return false }
+                return scenario.trickRoom ? speed < benchmark : speed > benchmark
+            case .weakness(let type), .resistance(let type):
+                let hit = MatchupResolver.resolve(attack: AttackInput(type: type), defender: profile.defender, catalog: catalog)
+                guard let value = hit.effective else { return false }
+                return goal.decreasing ? value > 1 : value < 1
+            case .attackers(let target):
+                guard let defender = opponents[target] else { return false }
+                return set.moves.contains { move in
+                    let attack = profile.attack(catalog.resolve(move))
+                    return (MatchupResolver.resolve(attack: attack, defender: defender, catalog: catalog).effective ?? 0) > 1
+                }
+            }
         }
-        let speed = report.speeds[edit.memberID]?.effective
-        let roles = Set(report.roles.compactMap { $0.value.isEmpty ? nil : $0.key })
-        let features = TeamAnalyzer.compile(edit.proposed, catalog: catalog)
+        let delta = request.objectives.enumerated().map { i, objective in
+            (provides(objective) ? 1 : 0) - (contributions[edit.memberID]?[i] ?? 0)
+        }
         let seed = EditRank(gap: 0, members: 1, lost: 0, fields: edit.fields.count, points: 0, key: edit.key)
         let preliminary = EditOption(edit: edit, features: features, counts: delta, roles: roles, speed: speed, rank: seed)
         let rank = ranking([preliminary], gap: request.goal.gap(initial[0] + delta[0]))

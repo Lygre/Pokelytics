@@ -17,6 +17,28 @@ func pairRequest(_ c: Catalog, doubleLoss: Bool = false, handoff: Bool = false) 
 
 @MainActor
 final class EditSearchTests: XCTestCase {
+    func testToxicDebrisCountsExactlyOnceInLastProviderRanking() throws {
+        let catalog = try Catalog.bundled()
+        let set = try XCTUnwrap(catalog.sets.first { $0.id == "glimmora-meteor" }?.set)
+        let member = Member(set: set)
+        let team = Team(catalogRevision: catalog.revision, members: [member])
+        let request = EditRequest(team: team, goal: .init(metric: .role(.recovery), desired: 1),
+                                  context: .init(scenario: .init(withAbilities: true)))
+        let evaluation = try EditEvaluation(request, catalog: catalog)
+        var changed = set
+        changed.ability = "corrosion"
+        let change = try XCTUnwrap(MemberEdit(member: member, proposed: changed, catalog: catalog))
+        XCTAssertEqual(evaluation.option(change).rank.lost, 1)
+        let lead = try XCTUnwrap(catalog.sets.first { $0.id == "glimmora-lead" }?.set)
+        let setter = Member(set: lead)
+        let original = Team(catalogRevision: catalog.revision, members: [setter])
+        let second = try EditEvaluation(EditRequest(team: original, goal: request.goal, context: request.context), catalog: catalog)
+        var withAbility = lead
+        withAbility.moves[0] = "sludgewave"
+        let kept = try XCTUnwrap(MemberEdit(member: setter, proposed: withAbility, catalog: catalog))
+        XCTAssertEqual(second.option(kept).rank.lost, 0)
+    }
+
     func testTwoMembersReachThreeAttackers() async throws {
         let c = try Catalog.bundled(), request = try pairRequest(c)
         let report = try await EditSearch.quick(request, catalog: c)
@@ -93,5 +115,30 @@ final class EditSearchTests: XCTestCase {
         let options = try evaluation.options(for: member)
         XCTAssertTrue(options.contains { $0.edit.proposed.item == "choicescarf" })
         XCTAssertFalse(options.contains { $0.speed == nil })
+    }
+
+    func testExactMovePoolAndOrderAcrossPermutations() async throws {
+        let c = try Catalog.bundled()
+        var team = try faultLine(c)
+        team.members = [team.members[2], team.members[5], team.members[1]]
+        let moves = [["firepunch", "thunderpunch"], ["thunderbolt"], ["voltswitch"]]
+        let pools = Dictionary(uniqueKeysWithValues: zip(team.members, moves).map { ($0.id, Set($1)) })
+        let expected = EditSearchOracle.combinations(team: team, catalog: c, moves: moves, threshold: 2)
+        XCTAssertEqual(expected.count, 7)
+        for _ in 0..<3 {
+            let request = EditRequest(team: team, goal: .init(metric: .attackers(.species("corviknight")), desired: 2),
+                protected: Dictionary(uniqueKeysWithValues: team.members.map { ($0.id, EditField.all.subtracting([.move(3)])) }),
+                allowed: [.move], movePool: pools)
+            let quick = try await EditSearch.quick(request, catalog: c)
+            let deep = try await DeepEditSearch.run(request, catalog: c)
+            XCTAssertFalse(quick.limited || deep.limited)
+            let plans = quick.results + deep.results
+            XCTAssertEqual(plans.count, expected.count)
+            for (plan, reference) in zip(plans, expected) {
+                XCTAssertEqual(Set(plan.after.team.members), Set(reference.0.members))
+                XCTAssertEqual(plan.score.quarterPoints, reference.1)
+            }
+            team.members.append(team.members.removeFirst())
+        }
     }
 }
