@@ -454,8 +454,8 @@ private struct ChangePreview: View {
                                     Text(item.before.summary + " → " + item.after.summary).font(.footnote)
                                 }
                                 .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("change-\(item.metric.rawValue)-\(item.type?.rawValue ?? item.role?.rawValue ?? "")")
                             }
+                            .accessibilityIdentifier("change-\(item.metric.rawValue)-\(item.type?.rawValue ?? item.role?.rawValue ?? "")")
                         }
                     }
                 }
