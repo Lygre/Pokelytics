@@ -152,3 +152,52 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(reopen.savedTeams, [saved])
     }
 }
+
+extension WorkspaceTests {
+    @MainActor
+    func testRestoreAppendsAndPreservesDirtyWork() throws {
+        let local = try container()
+        let editor = try Workspace(catalog: Catalog.bundled(), context: local.mainContext)
+        editor.add(.init(species: "dragonite"))
+        XCTAssertTrue(editor.save())
+        let first = try XCTUnwrap(editor.base)
+        editor.renameDraft("Changed")
+        XCTAssertTrue(editor.save())
+        let latest = try XCTUnwrap(editor.base)
+        editor.renameDraft("Unfinished")
+        let dirty = editor.team
+        try editor.restore(versionID: first, asCopy: false)
+        XCTAssertEqual(editor.store.state.graph.versions.count, 3)
+        XCTAssertEqual(editor.store.state.graph.current(dirty.id)?.parents, [latest])
+        XCTAssertNotEqual(editor.base, first)
+        XCTAssertTrue(editor.drafts.contains { $0.team == dirty })
+        XCTAssertFalse(editor.dirty)
+        let reopened = try Workspace(catalog: editor.catalog, context: ModelContext(local))
+        XCTAssertEqual(reopened.team, editor.team)
+        XCTAssertTrue(reopened.save())
+        XCTAssertEqual(reopened.store.state.graph.versions.count, 3)
+    }
+
+    @MainActor
+    func testKeepBothCreatesIndependentHistory() throws {
+        let local = try container()
+        let editor = try Workspace(catalog: Catalog.bundled(), context: local.mainContext)
+        editor.add(.init(species: "dragonite"))
+        XCTAssertTrue(editor.save())
+        let first = try XCTUnwrap(editor.base)
+        var other = editor.team
+        other.name = "Alternative"
+        let left = TeamVersion(team: editor.team, parents: [first])
+        let right = TeamVersion(team: other, parents: [first])
+        try editor.store.transaction { try $0.graph.insert([left, right]) }
+        let heads: Set<UUID> = [left.id, right.id]
+        try editor.resolve(teamID: other.id, heads: heads, choice: .keepBoth(left.id))
+        let graph = editor.store.state.graph
+        XCTAssertEqual(graph.current(other.id)?.parents, heads)
+        let copy = try XCTUnwrap(editor.savedTeams.first { $0.id != other.id })
+        XCTAssertEqual(copy.name, "Alternative")
+        XCTAssertNotEqual(copy.members.first?.id, other.members.first?.id)
+        XCTAssertTrue(graph.current(copy.id)?.parents.isEmpty == true)
+        XCTAssertThrowsError(try editor.resolve(teamID: other.id, heads: heads, choice: .use(right.id)))
+    }
+}

@@ -13,6 +13,7 @@ final class Workspace {
     let catalog: Catalog
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?
+    let analysis = AnalysisModel()
     var fixIntent: FixIntent?
     var destination: Destination = .builder
     var message: String?
@@ -270,5 +271,55 @@ final class Workspace {
 
     private func fail(_ error: Error) {
         message = "Couldn’t write to the local store. Your current edits are still open. Try saving again. \(error.localizedDescription)"
+    }
+}
+
+enum Resolution {
+    case use(UUID)
+    case keepBoth(UUID)
+}
+
+extension Workspace {
+    func restore(versionID: UUID, asCopy: Bool, discardCurrent: Bool = false) throws {
+        let graph = store.state.graph
+        guard let source = graph.versions[versionID]?.team, !graph.pending.contains(versionID),
+              asCopy || graph.heads(for: source.id).count == 1 else { throw LibraryError.stale }
+        if dirty && !discardCurrent && !canKeepDraft { throw LibraryError.stale }
+        var value = asCopy ? source.independentCopy(name: "\(source.name) copy") : source
+        value.editRevision = max(value.editRevision, team.editRevision) + 1
+        let version = TeamVersion(team: value, parents: asCopy ? [] : graph.heads(for: source.id),
+                                  operation: asCopy ? .copied : .restored)
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false, base: version.id)
+        try store.transaction(transition: discardCurrent ? .finish : .keep) { next in
+            try next.append(version)
+            next.active = draft
+        }
+        publish(draft)
+        history.removeAll()
+        refreshLibrary()
+    }
+
+    func resolve(teamID: UUID, heads: Set<UUID>, choice: Resolution) throws {
+        let selected: UUID
+        switch choice {
+        case .use(let id), .keepBoth(let id): selected = id
+        }
+        try store.transaction { next in
+            guard heads.count > 1, next.graph.heads(for: teamID) == heads, heads.contains(selected),
+                  let version = next.graph.versions[selected] else { throw LibraryError.stale }
+            if case .keepBoth = choice {
+                for id in heads where id != selected {
+                    if let other = next.graph.versions[id]?.team {
+                        try next.append(TeamVersion(team: other.independentCopy(), operation: .copied))
+                    }
+                }
+            }
+            let resolved = version.team.map { TeamVersion(team: $0, parents: heads, operation: .resolved) }
+                ?? TeamVersion(deleting: teamID, parents: heads)
+            try next.append(resolved)
+        }
+        // Resolution concerns the saved library only. A dirty editor keeps its
+        // captured base and can be compared or saved as a separate branch.
+        refreshLibrary()
     }
 }

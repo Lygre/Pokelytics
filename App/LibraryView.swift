@@ -38,6 +38,16 @@ struct LibraryView: View {
                 }
                 Section {
                     NavigationLink {
+                        TeamHistoryView(workspace: workspace, done: { dismiss() })
+                    } label: {
+                        Label("Version history", systemImage: "clock.arrow.circlepath")
+                    }
+                    NavigationLink {
+                        TeamComparisonView(workspace: workspace)
+                    } label: {
+                        Label("Compare teams", systemImage: "rectangle.split.2x1")
+                    }
+                    NavigationLink {
                         DraftLibraryView(workspace: workspace, done: { dismiss() })
                     } label: {
                         Label("Unfinished teams (\(workspace.drafts.count))", systemImage: "doc.badge.clock")
