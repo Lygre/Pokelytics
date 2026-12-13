@@ -38,7 +38,7 @@ public struct ImportPreview: Sendable {
         for issue in TeamValidator.issues(team, catalog: catalog) {
             // The roster validator also checks members that existed before an append.
             // Line 0 is reserved for an issue belonging to the team as a whole.
-            let line = issue.memberID.flatMap { parser.startLines[$0] } ?? 0
+            let line = parser.sourceLine(for: issue)
             let severity: ImportDiagnostic.Severity
             let correction: String
             switch issue.severity {
@@ -71,6 +71,16 @@ public struct ImportPreview: Sendable {
 }
 
 public enum ShowdownCodec {
+    /// Showdown splits the header at " @ " and the species at the first "(".
+    /// A bare @ within a nickname is safe. Include the space before the species
+    /// when testing a nickname that ends with an @.
+    public static func isExportableNickname(_ name: String) -> Bool {
+        !name.hasPrefix("===") && !name.contains("(") && !name.contains("|")
+            && !(name + " ").contains(" @ ")
+            && name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+            && name == name.trimmed && name.utf16.count <= 18
+    }
+
     /// Compare interchange content in order. Persistence identity, import spelling
     /// and the presence of an explicitly written default do not affect a battle set.
     public static func semanticallyEqual(_ lhs: Team, _ rhs: Team, catalog: Catalog) -> Bool {
@@ -155,12 +165,27 @@ private extension String {
 }
 
 private struct ShowdownParser {
+    private struct SourceLines {
+        let lead: Int
+        var fields: [String: Int] = [:]
+        var moves: [Int] = []
+    }
+
     let catalog: Catalog
     var diagnostics: [ImportDiagnostic] = []
     var name: String?
     var members: [Member] = []
-    var startLines: [UUID: Int] = [:]
-    var seen: Set<String> = []
+    private var sources: [UUID: SourceLines] = [:]
+
+    init(catalog: Catalog) { self.catalog = catalog }
+
+    // Legality runs after form resolution, so it needs the source of each ordered
+    // move and field. Missing fields still belong to the set's opening line.
+    func sourceLine(for issue: ValidationIssue) -> Int {
+        guard let id = issue.memberID, let source = sources[id] else { return 0 }
+        if let index = issue.moveIndex, source.moves.indices.contains(index) { return source.moves[index] }
+        return source.fields[issue.field.lowercased()] ?? source.lead
+    }
 
     mutating func issue(_ line: Int, _ field: String, _ message: String, _ suggestion: String,
                         _ severity: ImportDiagnostic.Severity = .blocking) {
@@ -183,15 +208,14 @@ private struct ShowdownParser {
                 hasHeader = true
                 parseHeader(line, at: number)
             } else if atStart {
-                seen.removeAll()
                 let member = Member(set: parseLead(line, at: number))
-                startLines[member.id] = number
+                sources[member.id] = SourceLines(lead: number)
                 members.append(member)
                 atStart = false
             } else {
                 let last = members.count - 1
                 var set = members[last].set
-                parseField(line, at: number, into: &set)
+                parseField(line, at: number, memberID: members[last].id, into: &set)
                 members[last].set = set
             }
         }
@@ -200,7 +224,7 @@ private struct ShowdownParser {
             let member = members[index]
             guard let form = catalog.effectiveSpecies(for: member.set), form.id != member.set.species else { continue }
             members[index].set.species = form.id
-            issue(startLines[member.id] ?? 0, "Species", "Showdown uses \(form.name) for this build.",
+            issue(sources[member.id]?.lead ?? 0, "Species", "Showdown uses \(form.name) for this build.",
                   "Confirm this starting form or edit the set.", .info)
         }
     }
@@ -228,19 +252,26 @@ private struct ShowdownParser {
     mutating func parseLead(_ line: String, at number: Int) -> PokemonSet {
         var lead = line
         var held: String?
-        if let at = lead.firstIndex(of: "@") {
+        // Retain compact "species@item" input while ignoring @ inside a nickname.
+        let itemStart = lead.lastIndex(of: ")") ?? lead.startIndex
+        if let at = lead[itemStart...].firstIndex(of: "@") {
             let value = String(lead[lead.index(after: at)...]).trimmed
             lead = String(lead[..<at]).trimmed
             if value.isEmpty {
                 issue(number, "Item", "Empty held item after @.", "Remove @ for an itemless set.")
+            } else if value.contains("@") {
+                issue(number, "Item", "Repeated held item marker.", "Use a single @ before the held item.")
             } else if catalog.resolve(value) != "noitem" {
                 held = lookup(value, keys: catalog.items, field: "Item", line: number)
             }
         }
         var gender: String?
-        for marker in ["M", "F"] where lead.hasSuffix(" (\(marker))") {
+        if let marker = ["M", "F"].first(where: { lead.hasSuffix(" (\($0))") }) {
             lead = String(lead.dropLast(4)).trimmed
             gender = marker
+            if lead.hasSuffix(" (M)") || lead.hasSuffix(" (F)") {
+                issue(number, "Gender", "Repeated gender marker.", "Keep a single (M) or (F) after the species.")
+            }
         }
         var nickname: String?
         var species = lead
@@ -260,8 +291,9 @@ private struct ShowdownParser {
         return value
     }
 
-    mutating func parseField(_ line: String, at number: Int, into set: inout PokemonSet) {
+    mutating func parseField(_ line: String, at number: Int, memberID: UUID, into set: inout PokemonSet) {
         if line.hasPrefix("-") || line.hasPrefix("~") {
+            sources[memberID]?.moves.append(number)
             let value = String(line.dropFirst()).trimmed
             let move = lookup(value, keys: catalog.moves, field: "Move", line: number)
             if set.moves.contains(move) { issue(number, "Move", "Duplicate move ‘\(value)’.", "Choose a distinct move.") }
@@ -290,7 +322,7 @@ private struct ShowdownParser {
             return
         }
         let canonicalKey = ["pokéball", "poké ball"].contains(key) ? "pokeball" : key
-        if !seen.insert(canonicalKey).inserted {
+        if sources[memberID]?.fields.updateValue(number, forKey: canonicalKey) != nil {
             issue(number, key, "Repeated field ‘\(key)’.", "Keep a single value for this field.")
         }
         switch canonicalKey {
@@ -347,7 +379,8 @@ private struct ShowdownParser {
     }
 
     static func stat(named name: String) -> Stat? {
-        switch name.lowercased().filter({ $0.isLetter }) {
+        // Accept "Sp. Def" and full names without discarding stray numbers or signs.
+        switch name.lowercased().filter({ !$0.isWhitespace && $0 != "." }) {
         case "hp", "hitpoints": .hp
         case "atk", "attack": .atk
         case "def", "defense": .def
