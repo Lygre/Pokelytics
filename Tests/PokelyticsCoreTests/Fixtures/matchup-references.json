@@ -1,0 +1,132 @@
+{
+  "revision": "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7",
+  "format": "gen9ou",
+  "input": "=== [gen9ou] Fault Line ===\n\nKingambit @ Black Glasses\nAbility: Supreme Overlord\nTera Type: Dark\nEVs: 252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Kowtow Cleave\n- Sucker Punch\n- Iron Head\n- Swords Dance\n\nIron Treads @ Leftovers\nAbility: Quark Drive\nTera Type: Water\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Rapid Spin\n- Stealth Rock\n- Earthquake\n- Knock Off\n\nDragonite @ Heavy-Duty Boots\nAbility: Multiscale\nTera Type: Normal\nEVs: 252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Earthquake\n- Extreme Speed\n- Dragon Dance\n- Ice Spinner\n\nPrimarina @ Assault Vest\nAbility: Torrent\nTera Type: Water\nEVs: 252 HP / 252 SpA / 4 SpD\nModest Nature\nIVs: 0 Atk\n- Moonblast\n- Surf\n- Flip Turn\n- Psychic Noise\n\nDragapult @ Choice Specs\nAbility: Infiltrator\nTera Type: Ghost\nEVs: 4 SpD / 252 SpA / 252 Spe\nTimid Nature\n- Shadow Ball\n- Draco Meteor\n- Flamethrower\n- U-turn\n\nClefable @ Leftovers\nAbility: Magic Guard\nTera Type: Steel\nEVs: 252 HP / 252 Def / 4 SpD\nBold Nature\nIVs: 0 Atk\n- Moonblast\n- Moonlight\n- Stealth Rock\n- Thunder Wave\n",
+  "assumptions": "No field or attacker bypass unless named. Normal Dragonite Tera. Level 100 Timid Scarf Gholdengo with 252 Speed EVs.",
+  "forms": [
+    {
+      "from": "Ogerpon",
+      "item": "Wellspring Mask",
+      "to": "Ogerpon-Wellspring"
+    },
+    {
+      "from": "Keldeo",
+      "item": "Choice Specs",
+      "to": "Keldeo-Resolute"
+    }
+  ],
+  "training": {
+    "adamantBulky": {
+      "nature": "Adamant",
+      "evs": {
+        "hp": 252,
+        "atk": 252,
+        "def": 0,
+        "spa": 0,
+        "spd": 4,
+        "spe": 0
+      },
+      "hp": 386,
+      "attack": 403
+    },
+    "adamantFast": {
+      "nature": "Adamant",
+      "evs": {
+        "hp": 0,
+        "atk": 252,
+        "def": 0,
+        "spa": 0,
+        "spd": 4,
+        "spe": 252
+      },
+      "hp": 323,
+      "attack": 403
+    },
+    "jollyBulky": {
+      "nature": "Jolly",
+      "evs": {
+        "hp": 252,
+        "atk": 252,
+        "def": 0,
+        "spa": 0,
+        "spd": 4,
+        "spe": 0
+      },
+      "hp": 386,
+      "attack": 367
+    },
+    "jollyFast": {
+      "nature": "Jolly",
+      "evs": {
+        "hp": 0,
+        "atk": 252,
+        "def": 0,
+        "spa": 0,
+        "spd": 4,
+        "spe": 252
+      },
+      "hp": 323,
+      "attack": 367
+    }
+  },
+  "speeds": {
+    "kingambit": 136,
+    "irontreads": 342,
+    "dragonite": 259,
+    "primarina": 156,
+    "dragapult": 421,
+    "clefable": 156,
+    "adamantBulky": 196,
+    "adamantFast": 259,
+    "jollyBulky": 215,
+    "jollyFast": 284,
+    "plusOne": 388,
+    "level50IV27": 130,
+    "scarf": 439,
+    "scarfPlusOneTailwindParalyzed": 658
+  },
+  "priority": {
+    "extremespeed": 2,
+    "suckerpunch": 1,
+    "rapidspin": 0
+  },
+  "effects": {
+    "ground": 0,
+    "ice": 4,
+    "freezeDry": 4,
+    "flyingPress": 0,
+    "levitate": 0,
+    "teraNormalGround": 1,
+    "teraNormalIce": 1
+  },
+  "actors": {
+    "original": [
+      "dragapult"
+    ],
+    "punch": [
+      "dragonite",
+      "dragapult"
+    ],
+    "bolt": [
+      "dragapult",
+      "clefable"
+    ],
+    "paired": [
+      "dragonite",
+      "dragapult",
+      "clefable"
+    ],
+    "noHazards": [
+      "irontreads",
+      "dragapult",
+      "clefable"
+    ]
+  },
+  "hazards": {
+    "original": 2,
+    "punch": 2,
+    "bolt": 1,
+    "paired": 1,
+    "noHazards": 0
+  }
+}

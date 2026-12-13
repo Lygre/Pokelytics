@@ -29,6 +29,7 @@ jobs:
         run: |
           Tools/Catalog/prepare.sh
           node Tools/StatReferences.cjs
+          node Tools/MatchupReferences.cjs
           git diff --exit-code -- '*.json'
           swift test
       - name: Compare exchange and validate legality
