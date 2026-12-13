@@ -93,7 +93,7 @@ struct AnalysisView: View {
             if weakness {
                 Section {
                     Toggle("Hide neutral matchups", isOn: $hideNeutral)
-                    MatchupGrid(report: report, hideNeutral: hideNeutral)
+                    MatchupGrid(report: report, catalog: workspace.catalog, hideNeutral: hideNeutral)
                 }
                 Section("Incoming matchups") {
                     ForEach(PokeType.allCases, id: \.self) { type in
