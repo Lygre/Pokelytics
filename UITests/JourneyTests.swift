@@ -7,6 +7,13 @@ final class JourneyTests: XCTestCase {
     private let app = XCUIApplication()
     private let storeID = UUID().uuidString
 
+    override func tearDown() {
+        if let testRun, testRun.failureCount > 0 {
+            MainActor.assumeIsolated { print(XCUIApplication().debugDescription) }
+        }
+        super.tearDown()
+    }
+
     private func launch(style: String = "Light", largeText: Bool = false) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -33,7 +40,7 @@ final class JourneyTests: XCTestCase {
         let x = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.77))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
-        for _ in 0..<32 {
+        for _ in 0..<16 {
             if element.exists && element.isHittable { return }
             if upward { low.press(forDuration: 0.03, thenDragTo: high) }
             else { high.press(forDuration: 0.03, thenDragTo: low) }
@@ -51,12 +58,20 @@ final class JourneyTests: XCTestCase {
         element.tap()
     }
 
+    private func paste(_ expected: String) {
+        tap("import-paste")
+        let editor = app.textViews["exchange-text"].firstMatch
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: editor)
+        wait(for: [pasted], timeout: 10)
+        XCTAssertEqual(editor.value as? String, expected)
+    }
+
     private func importFixture(_ resource: String) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
         let text = try String(contentsOf: url, encoding: .utf8)
         UIPasteboard.general.string = text
         tap("exchange", pane: .roster)
-        tap("import-paste")
+        paste(text)
         tap("import-preview")
         tap("confirm-import")
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
@@ -75,11 +90,7 @@ final class JourneyTests: XCTestCase {
             let importMode = app.segmentedControls.buttons.element(boundBy: 0)
             scroll(until: importMode, upward: false)
             importMode.tap()
-            tap("import-paste")
-            let editor = app.textViews["exchange-text"]
-            let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", output), object: editor)
-            wait(for: [pasted], timeout: 10)
-            XCTAssertEqual(editor.value as? String, output)
+            paste(output)
         }
         app.buttons["Close"].tap()
         return output
@@ -179,8 +190,12 @@ final class JourneyTests: XCTestCase {
         let protect = app.buttons["choose-move-protect"]
         XCTAssertTrue(protect.waitForExistence(timeout: 5))
         protect.tap()
-        let back = app.navigationBars.buttons["Builder"].firstMatch
-        if back.exists && back.isHittable { back.tap() }
+        XCTAssertTrue(protect.waitForNonExistence(timeout: 5))
+        if app.frame.width <= 700 {
+            let back = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            back.tap()
+        }
         let edited = exportText(copy: true)
         let lastSet = try XCTUnwrap(edited.components(separatedBy: "\n\n").last { $0.contains("Clefable") })
         XCTAssertTrue(lastSet.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("- Protect"), lastSet)

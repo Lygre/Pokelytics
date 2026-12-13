@@ -38,10 +38,15 @@ struct ExchangeView: View {
                 .accessibilityLabel("Showdown team text")
                 .accessibilityIdentifier("exchange-text")
                 .onChange(of: text) { _, _ in preview = nil; error = nil }
-            PasteButton(payloadType: String.self) { values in
-                text = values.joined(separator: "\n\n")
+            HStack {
+                Spacer()
+                PasteButton(payloadType: String.self) { values in
+                    text = values.joined(separator: "\n\n")
+                }
+                .accessibilityIdentifier("import-paste")
+                Spacer()
             }
-            .accessibilityIdentifier("import-paste")
+            .buttonStyle(.borderless)
         }
         Section {
             Picker("Import as", selection: $mode) {
