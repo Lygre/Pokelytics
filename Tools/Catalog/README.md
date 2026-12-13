@@ -7,7 +7,7 @@ Tools/Catalog/prepare.sh
 python3 Tools/Catalog/check.py
 ```
 
-The generator verifies commit `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7` and clean tracked inputs, rebuilds the upstream tools, extracts the format, validates each authored set and writes the package resources. The manifest records the expanded rules, counts, quarantined sets with reasons and SHA-256 of canonical, ordered logical rows, excluding the digest itself. Drafts and compiled features can use the stored content revision to detect changes to authored builds even when the upstream commit remains fixed. The pilot contains 36 builds across 28 national numbers. Full-roster validation requires passing that exact roster to the validator. Passing an individual build provides narrower evidence.
+The generator verifies commit `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7` and clean tracked inputs, rebuilds the upstream tools, extracts the format, validates each authored set and writes the package resources. The manifest records the expanded rules, counts, quarantined sets with reasons and SHA-256 of canonical, ordered logical rows, excluding the digest itself. Drafts and compiled features can use the stored content revision to detect changes to authored builds even when the upstream commit remains fixed. The release contains 124 builds across 74 national numbers. Of those, 49 have multiple strategies. Full-roster validation requires passing that exact roster to the validator. Passing an individual build provides narrower evidence.
 
 The snapshot contains 1,419 official species and forms through Gen 9, including generated cosmetic formes. Of these, 842 pass the format species check and can start a battle in that forme. It covers 950 moves, 540 items, 311 abilities, all 25 natures and 2,222 aliases into these records. Unavailable and banned records remain identifiable. The 46,803 learnset rows pair a format-permitted move with an eligible species that passes the upstream individual move-source and starting-form checks. The generator probes the validator for starting forms determined by a held item, ability or move. For example, Wellspring Mask makes an Ogerpon set start as Ogerpon-Wellspring. The import preview identifies each such change before confirmation. The learnset checks use the default level and leave complete-set compatibility, transfer restrictions and event conditions to full validation. Type reference tests cover the 324 ordinary attacking/defending pairs. Stellar is a Tera option.
 
@@ -24,6 +24,14 @@ node Tools/Catalog/extract.cjs .upstream/pokemon-showdown .build/staging.json --
 ```
 
 Inspect the JSON quarantine for rejected lines, original inputs and reasons. The release packager refuses unresolved entries. The extractor checks stat ranges before import, runs full individual Gen 9 OU validation, and rejects duplicates by effective battle form, moves, item, ability, nature, level, EVs, IVs and Tera. Move order is ignored only for duplicate detection and preserved for exchange. Run the repository exchange check after packaging to validate each Swift export.
+
+## Coverage
+
+Run `python3 Tools/Catalog/coverage.py` for the distribution of primary jobs, missing categories, duplicate entries and original IDs. The release check requires 120 distinct builds, 60 national numbers, 30 numbers with different reviewed strategies and move selections, the original 24 IDs, and no unresolved rejections. Forms with the same national number contribute just once to species breadth. The 36-build pilot was followed by four staged batches of 22. The TSV holds original guidance for each, including the reason to choose it, suitable partners and a cost.
+
+For example, Rotom-Wash’s physical pivot uses burns and Pain Split to support repeated entries. The scarf variant trades both tools for Speed and Trick. Excadrill’s Mold Breaker set handles hazards and hits Levitate users, while its Sand Rush variant spends those turns boosting Attack and sweeping in sand. Iron Crown and Raging Bolt use the 20 Attack IVs required by their events.
+
+Primary jobs express intended use. An attacker may also pivot, set weather or carry a priority move. The app filters by both the primary job and the core’s evidence for equipped moves and abilities. Run `swift test --filter DomainTests.testReleaseBuildsAreUsableAndSupplyAllSupportedRoles` for per-role counts and local validation of every record. Each supported mechanical role must have a provider. A conditional role still requires its stated conditions. Neither frequency nor usage is inferred from this curated pool.
 
 ## Integrity and test data
 

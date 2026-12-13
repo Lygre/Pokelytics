@@ -4,6 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from coverage import summarize, require_coverage
 from package import RESOURCES, logical_hash
 
 REVISION = "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7"
@@ -35,7 +36,7 @@ def main():
     for table in ("learnsets", "aliases"):
         counts[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
     check(counts == manifest["counts"], "record counts")
-    floors = dict(species=800, move=600, ability=250, item=300, nature=25, set=15, aliases=900, learnsets=30000)
+    floors = dict(species=800, move=600, ability=250, item=300, nature=25, set=120, aliases=900, learnsets=30000)
     check(all(counts[kind] >= floor for kind, floor in floors.items()), "release coverage")
     ids = {}
     for kind, record_id, payload in db.execute("SELECT kind,id,payload FROM records"):
@@ -71,6 +72,9 @@ def main():
               "invalid candidate species or ability")
         check(s["nature"] in ids["nature"] and (s["item"] is None or s["item"] in ids["item"]), "candidate references")
         check(all((s["species"], m) in learnsets for m in s["moves"]), "candidate learnset mismatch")
+    report = summarize(ids["set"].values(), {key: r["num"] for key, r in ids["species"].items()})
+    require_coverage(report)
+    print("Library", json.dumps(report, sort_keys=True))
     print("Verified", counts, manifest["contentSHA256"])
 
 

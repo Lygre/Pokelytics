@@ -182,7 +182,7 @@ public struct Catalog: Sendable {
             learnsets[row[0], default: []].insert(row[1])
         }
         if complete {
-            guard species.count >= 500, moves.count >= 400, learnsets.count >= 300, !sets.isEmpty,
+            guard species.count >= 500, moves.count >= 400, learnsets.count >= 300, sets.count >= 120,
                   moves.values.allSatisfy({ $0.priority != nil }),
                   sets.allSatisfy({ $0.validated && !$0.role.isEmpty && !$0.strategyID.isEmpty &&
                       !$0.partners.isEmpty && !$0.purpose.isEmpty && !$0.drawback.isEmpty }) else {
@@ -222,6 +222,76 @@ private final class ReadOnlyDatabase {
                 return String(cString: bytes)
             }
             try visit(row)
+        }
+    }
+}
+
+/// Build once per collection. The live search runs on canonical strings without
+/// reclassifying every move each time the user types a character.
+public struct SetLibraryIndex: Sendable {
+    public struct Group: Identifiable, Sendable {
+        public let id, name: String
+        public let variantCount: Int
+        public let records: [CatalogSet]
+    }
+
+    private struct Entry: Sendable {
+        let record: CatalogSet
+        let roles: Set<String>
+        let terms: [String]
+    }
+
+    private let catalog: Catalog
+    private let entries: [String: [Entry]]
+    public let speciesIDs: [String]
+    public let roles: [String]
+
+    /// A non-nil collection, even an empty one, selects the player's local builds.
+    /// Never infer upstream validation from a saved team's origin or name.
+    public init(catalog: Catalog, localTeams: [Team]? = nil) {
+        self.catalog = catalog
+        let records = localTeams.map { teams in
+            teams.flatMap { team in
+                team.members.map { member in
+                    CatalogSet(id: "saved/\(team.id.uuidString)/\(member.id.uuidString)", purpose: team.name,
+                               set: member.set, validated: false, source: "Saved team")
+                }
+            }
+        } ?? catalog.sets.filter(\.validated)
+        var buckets: [String: [Entry]] = [:]
+        var labels = Set<String>()
+        for record in records {
+            let set = record.set
+            let species = catalog.effectiveSpecies(for: set)
+            let id = species?.id ?? catalog.resolve(set.species)
+            var tags = Set(RoleEvidence.collect(set: set, catalog: catalog).keys.map(\.label))
+            if !record.role.isEmpty { tags.insert(record.role) }
+            labels.formUnion(tags)
+            var fields = [id, record.id, record.strategyID, record.purpose, set.nickname ?? "",
+                          set.item ?? "", set.ability ?? "", set.nature ?? "", set.teraType?.rawValue ?? ""]
+            fields.append(contentsOf: tags)
+            fields.append(contentsOf: set.moves)
+            let entry = Entry(record: record, roles: tags, terms: fields.map(Catalog.canonicalID))
+            buckets[id, default: []].append(entry)
+        }
+        entries = buckets
+        speciesIDs = buckets.keys.sorted()
+        roles = labels.sorted()
+    }
+
+    public func groups(matching query: String = "", species: String? = nil, role: String? = nil) -> [Group] {
+        let term = Catalog.canonicalID(query)
+        let selected = species.map(catalog.resolve)
+        let alias = catalog.resolve(query)
+        return speciesIDs.compactMap { id in
+            guard selected == nil || selected == id, let variants = entries[id] else { return nil }
+            let records = variants.filter { entry in
+                if let role, !entry.roles.contains(role) { return false }
+                return term.isEmpty || alias == id || entry.terms.contains { $0.contains(term) || $0 == alias }
+            }.map(\.record)
+            guard !records.isEmpty else { return nil }
+            let name = catalog.species[id]?.name ?? (id.isEmpty ? "Unspecified species" : id)
+            return Group(id: id, name: name, variantCount: variants.count, records: records)
         }
     }
 }
