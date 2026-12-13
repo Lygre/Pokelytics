@@ -22,6 +22,21 @@ final class SpeedAnalyzerTests: AnalysisTestCase {
         XCTAssertEqual(SpeedAnalyzer.line(set: slow, catalog: catalog).raw, 117)
     }
 
+    func testKlutzSuppressesScarfAndIronBallButNotPowerItems() throws {
+        var set = PokemonSet(species: "golurk", ability: "klutz", nature: "adamant", evs: Stats(spe: 252))
+        let base = try XCTUnwrap(SpeedAnalyzer.line(set: set, catalog: catalog).raw)
+        for item in ["Choice Scarf", "Iron Ball"] {
+            set.item = item
+            let line = SpeedAnalyzer.line(set: set, catalog: catalog)
+            XCTAssertEqual(line.effective, base, item)
+            XCTAssertTrue(line.factors.joined().contains("Klutz"))
+        }
+        for item in ["Power Anklet", "Power Band", "Power Bracer", "Power Belt", "Power Lens", "Power Weight"] {
+            set.item = item
+            XCTAssertEqual(SpeedAnalyzer.line(set: set, catalog: catalog).effective, base / 2, item)
+        }
+    }
+
     func testScarfRounding() throws {
         let references = try MatchupReference.load()
         let set = PokemonSet(species: "gholdengo", item: "Choice Scarf", ability: "Good as Gold", nature: "Timid", evs: Stats(spe: 252))

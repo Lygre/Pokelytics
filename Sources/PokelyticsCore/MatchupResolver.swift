@@ -38,10 +38,11 @@ public struct HitEvidence: Hashable, Sendable {
     public let components: [PokeType: Double]
     public let ability, bypass: String?
     public let stab: Double?
+    public let stabSource: String?
     public let limitations: [String]
 
     static func unknown(_ reason: String) -> Self {
-        Self(base: nil, effective: nil, components: [:], ability: nil, bypass: nil, stab: nil, limitations: [reason])
+        Self(base: nil, effective: nil, components: [:], ability: nil, bypass: nil, stab: nil, stabSource: nil, limitations: [reason])
     }
 }
 
@@ -81,14 +82,21 @@ public enum MatchupResolver {
         } else { return .unknown("Unknown attack.") }
 
         let original = attack.types.contains(type)
+        // Adaptability applies to the current type. An original type that is
+        // lost on transformation retains only its ordinary offensive bonus.
+        let matchingTera = attack.tera == .ordinary(type)
+        let currentType = attack.tera == nil ? original : matchingTera
+        let adapted = source == "adaptability" && currentType && !attack.types.isEmpty
+        let stabSource = adapted ? source : nil
         let stab: Double?
         if attack.types.isEmpty || attack.tera == .stellar {
             stab = nil
-        } else if attack.tera == .ordinary(type) {
-            stab = original ? 2 : 1.5
-        } else { stab = original ? 1.5 : 1 }
+        } else if matchingTera && original {
+            stab = adapted ? 2.25 : 2
+        } else if adapted { stab = 2 }
+        else { stab = original || matchingTera ? 1.5 : 1 }
         guard let defender else {
-            return HitEvidence(base: nil, effective: nil, components: [:], ability: nil, bypass: nil, stab: stab, limitations: [])
+            return HitEvidence(base: nil, effective: nil, components: [:], ability: nil, bypass: nil, stab: stab, stabSource: stabSource, limitations: [])
         }
         guard (1...2).contains(defender.types.count), Set(defender.types).count == defender.types.count else {
             return .unknown("Unresolved defensive typing.")
@@ -121,6 +129,6 @@ public enum MatchupResolver {
             limits.append("Unrecognized ability. Only typing is known.")
         }
         return HitEvidence(base: base, effective: adjusted, components: components, ability: ability,
-                           bypass: bypass, stab: stab, limitations: limits)
+                           bypass: bypass, stab: stab, stabSource: stabSource, limitations: limits)
     }
 }

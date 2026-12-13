@@ -52,6 +52,34 @@ final class TeraPreviewTests: AnalysisTestCase {
         XCTAssertFalse(report.canSearch)
     }
 
+    func testAdaptabilityFollowsCurrentTypeAndRetainsOriginalSTAB() throws {
+        let set = PokemonSet(species: "crawdaunt", ability: "adaptability", moves: ["crabhammer", "knockoff", "icebeam"])
+        let member = Member(set: set)
+        let team = Team(members: [member])
+        let water = try TeraPreview.compare(team: team, choice: .init(memberID: member.id, type: .ordinary(.water)), catalog: catalog)
+        XCTAssertEqual(water.offenseBefore["crabhammer"]?.stab, 2)
+        XCTAssertEqual(water.offenseAfter["crabhammer"]?.stab, 2.25)
+        XCTAssertEqual(water.offenseAfter["knockoff"]?.stab, 1.5)
+        let ice = try TeraPreview.compare(team: team, choice: .init(memberID: member.id, type: .ordinary(.ice)), catalog: catalog)
+        XCTAssertEqual(ice.offenseAfter["icebeam"]?.stab, 2)
+        XCTAssertEqual(ice.offenseAfter["crabhammer"]?.stab, 1.5)
+    }
+
+    func testTealMaskSpeedUsesTransformedAbility() {
+        let set = PokemonSet(species: "ogerpon", ability: "defiant", nature: "jolly", evs: Stats(spe: 252), moves: ["knockoff"])
+        let member = Member(set: set)
+        let team = Team(members: [member])
+        let target = ThreatTarget.set(set)
+        let type = TeraKind.ordinary(.grass)
+        let scenario = AnalysisScenario(tera: .init(memberID: member.id, type: type), opposingTera: type, opponent: target)
+        let report = TeamReport.make(team: team, context: .init(scenario: scenario, targets: [target]), catalog: catalog)
+        let line = report.speeds[member.id]
+        XCTAssertEqual(line?.raw, 350)
+        XCTAssertEqual(line?.effective, 525)
+        XCTAssertEqual(report.opponentSpeeds[target]?.effective, 525)
+        XCTAssertTrue(line?.factors.joined().contains("Embody Aspect") == true)
+    }
+
     func testRequiredFormAndTransformation() throws {
         let set = PokemonSet(species: "Ogerpon", item: "Wellspring Mask", ability: "Water Absorb", moves: ["Ivy Cudgel"])
         let member = Member(set: set)

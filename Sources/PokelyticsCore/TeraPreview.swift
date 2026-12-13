@@ -48,7 +48,12 @@ struct BattleProfile {
         // The four pinned Ogerpon forms all replace their former ability with Embody Aspect.
         // No Embody Aspect variant confers a type immunity or bypass.
         ability = species.num == 1017 ? nil : originalAbility
-        var warnings = species.num == 1017 ? ["Embody Aspect replaces the starting ability. Its stat boost is excluded."] : []
+        var warnings: [String] = []
+        if species.num == 1017 && scenario.withAbilities {
+            warnings.append(species.id == "ogerpon"
+                            ? "Embody Aspect (Teal) replaces Defiant and raises Speed one stage."
+                            : "Embody Aspect replaces the starting ability. Its non-Speed stat boost is excluded.")
+        }
         switch tera {
         case .ordinary(let type): self.types = [type]
         case .stellar:
