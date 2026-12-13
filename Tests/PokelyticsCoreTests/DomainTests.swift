@@ -3,6 +3,42 @@ import XCTest
 @testable import PokelyticsCore
 
 final class DomainTests: XCTestCase {
+    func testReleaseBuildsAreUsableAndSupplyAllSupportedRoles() throws {
+        let catalog = try Catalog.bundled()
+        var counts: [TeamRole: Int] = [:]
+        for record in catalog.sets {
+            let team = Team(catalogRevision: catalog.revision, members: [Member(set: record.set)])
+            XCTAssertEqual(TeamValidator.issues(team, catalog: catalog).map(\.message), [], record.id)
+            let evidence = RoleEvidence.collect(set: record.set, catalog: catalog)
+            for role in evidence.keys { counts[role, default: 0] += 1 }
+            let required: [String: TeamRole] = ["Removal": .hazardRemoval, "Weather": .weather, "Screens": .screens]
+            if let role = required[record.role] { XCTAssertNotNil(evidence[role], record.id) }
+        }
+        for role in TeamRole.allCases {
+            XCTAssertGreaterThan(counts[role, default: 0], 0, role.label)
+            print("Library role · \(role.label) · \(counts[role, default: 0])")
+        }
+    }
+
+    func testLibrarySearchSeparatesSavedSetsAndKeepsVariantCounts() throws {
+        let catalog = try Catalog.bundled()
+        let library = SetLibraryIndex(catalog: catalog)
+        let result = library.groups(matching: "Rotom W")
+        XCTAssertEqual(result.map(\.id), ["rotomwash"])
+        XCTAssertTrue(Set(["rotomwash-pivot", "rotomwash-scarf"]).isSubset(of: Set(result.flatMap(\.records).map(\.id))))
+        let filtered = library.groups(matching: "Choice Scarf", species: "Rotom-W", role: "Fast offense")
+        XCTAssertEqual(filtered.first?.variantCount, result.first?.records.count)
+        XCTAssertEqual(filtered.first?.records.map(\.id), ["rotomwash-scarf"])
+        XCTAssertEqual(library.groups(matching: "Pain Split", species: "rotomwash", role: TeamRole.status.label)
+            .first?.records.map(\.id), ["rotomwash-pivot"])
+        let custom = Team(name: "Rebuild", members: [Member(set: PokemonSet(species: "Rotom-W", nickname: "Rinse"))])
+        let local = SetLibraryIndex(catalog: catalog, localTeams: [custom])
+        let saved = try XCTUnwrap(local.groups(matching: "Rinse").first)
+        XCTAssertEqual(saved.id, "rotomwash")
+        XCTAssertEqual(saved.variantCount, 1)
+        XCTAssertFalse(try XCTUnwrap(saved.records.first).validated)
+    }
+
     func testSetDetailsAndPriority() throws {
         let catalog = try Catalog.bundled()
         let scarf = try XCTUnwrap(catalog.sets.first { $0.id == "rotomwash-scarf" })

@@ -34,8 +34,61 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(output.read_text())
 
+    def test_release_coverage(self):
+        with closing(sqlite3.connect(package.RESOURCES / "catalog.sqlite")) as db:
+            entries = [json.loads(row[0]) for row in db.execute("SELECT payload FROM records WHERE kind='set'")]
+            numbers = {key: json.loads(value)["num"] for key, value in db.execute(
+                "SELECT id,payload FROM records WHERE kind='species'")}
+        self.assertGreaterEqual(len(entries), 120)
+        self.assertGreaterEqual(len({numbers[r["set"]["species"]] for r in entries}), 60)
+        with self.subTest("delivery"):
+            import coverage
+            report = coverage.summarize(entries, numbers)
+            self.assertGreaterEqual(report["multipleStrategies"], 30)
+            self.assertEqual(report["gaps"], [])
+            self.assertEqual(report["missingOriginals"], [])
+            self.assertEqual(report["duplicates"], [])
+            self.assertEqual(report["incomplete"], [])
+            coverage.require_coverage(report)
+            for key, insufficient in [("builds", 119), ("numbers", 59), ("multipleStrategies", 29),
+                                      ("gaps", ["Screens"]), ("missingOriginals", ["kingambit-endgame"]),
+                                      ("duplicates", ["copy"]), ("incomplete", ["unknown"])]:
+                with self.subTest(key=key), self.assertRaisesRegex(SystemExit, key):
+                    coverage.require_coverage({**report, key: insufficient})
+
+    def test_distinct_strategies_require_more_than_cosmetics_or_training_tweaks(self):
+        import coverage
+        with closing(sqlite3.connect(package.RESOURCES / "catalog.sqlite")) as db:
+            original = json.loads(db.execute("SELECT payload FROM records WHERE kind='set' AND id='rotomwash-pivot'").fetchone()[0])
+        build = original["set"]
+        twin = {**original, "id": "twin", "strategyID": "new", "set": {**build, "moves": build["moves"][::-1]}}
+        changed = {**original, "id": "training", "strategyID": "tweak",
+                   "set": {**build, "evs": {**build["evs"], "hp": 244}}}
+        form = {**original, "id": "form", "set": {**build, "species": "rotomheat"}}
+        empty = {**original, "id": "empty", "partners": "  "}
+        report = coverage.summarize([original, twin, changed, form, empty], {"rotomwash": 479, "rotomheat": 479})
+        self.assertEqual(report["numbers"], 1)
+        self.assertEqual(report["multipleStrategies"], 0)
+        self.assertIn("twin", report["duplicates"])
+        self.assertIn("empty", report["incomplete"])
+        self.assertIn("kingambit-endgame", report["missingOriginals"])
+        self.assertIn("Screens", report["gaps"])
+
     def test_tsv_requires_a_known_header(self):
         self.extract_sets(["id\tspecies", "bad\tDragonite"], bad_header=True)
+
+    def test_cosmetic_and_effective_forms_do_not_pad_the_library(self):
+        header = "id\tspecies\titem\tability\tnature\tevs\ttera\tmoves\trole\tstrategyID\tpartners\tdrawback\tivs\tpurpose"
+        west = ("west\tGastrodon\tLeftovers\tStorm Drain\tCalm\t252 HP / 252 SpD\tWater\tSurf / Earth Power / "
+                "Recover / Ice Beam\tDefense\tstorm\tFire-types\tSlow\t0 Atk\tAbsorb Water attacks")
+        mask = ("mask\tOgerpon\tWellspring Mask\tWater Absorb\tJolly\t252 Atk / 252 Spe\tWater\tIvy Cudgel / "
+                "Power Whip / Play Rough / Swords Dance\tSetup\tdance\tScreens\tFixed item\t\tBoost Attack")
+        result = self.extract_sets([header, west, west.replace("west\tGastrodon", "east\tGastrodon-East"),
+                                    mask, mask.replace("mask\tOgerpon", "form\tOgerpon-Wellspring")])
+        self.assertEqual([r["id"] for r in result["records"]["set"]], ["west", "mask"])
+        self.assertEqual([r["id"] for r in result["quarantine"]], ["east", "form"])
+        for rejected in result["quarantine"]:
+            self.assertIn("Duplicate build", rejected["reasons"][0])
 
     def test_rejected_rows_are_retained_and_never_counted(self):
         header = "id\tpurpose\tspecies\titem\tability\tnature\tevs\ttera\tmoves\trole\tstrategyID\tpartners\tdrawback\tivs"
@@ -86,6 +139,7 @@ class CatalogTests(unittest.TestCase):
         path = self.directory / "manifest.json"
         for field, value, reason in [
             ("source", "wrong", "manifest provenance"),
+            ("quarantined", ["unexpected"], "quarantined builds"),
             ("rules", [], "inherited rules"),
             ("eligible", {}, "eligible record counts"),
         ]:

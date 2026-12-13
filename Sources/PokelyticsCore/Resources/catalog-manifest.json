@@ -1,5 +1,5 @@
 {
-  "contentSHA256": "1690b2537a90e9e318ae753f3c47a1df761646cc0cbb72a41b326b7abdc818a8",
+  "contentSHA256": "10a37449d4ee78445987a9139a31455fb5e2841540e65c7b2ca639a20914d775",
   "counts": {
     "ability": 311,
     "aliases": 2222,
@@ -7,7 +7,7 @@
     "learnsets": 46803,
     "move": 950,
     "nature": 25,
-    "set": 36,
+    "set": 124,
     "species": 1419
   },
   "eligible": {
