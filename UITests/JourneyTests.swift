@@ -4,7 +4,7 @@ import XCTest
 /// Run each journey against its own disk store, reusing it only across that journey's relaunches.
 @MainActor
 final class JourneyTests: XCTestCase {
-    private let app = XCUIApplication()
+    let app = XCUIApplication()
     private let storeID = UUID().uuidString
 
     override func tearDown() {
@@ -14,7 +14,7 @@ final class JourneyTests: XCTestCase {
         super.tearDown()
     }
 
-    private func launch(style: String = "Light", largeText: Bool = false) {
+    func launch(style: String = "Light", largeText: Bool = false) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
@@ -26,15 +26,15 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
     }
 
-    private func tab(_ name: String) {
+    func tab(_ name: String) {
         let tab = app.buttons[name].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
     }
 
     // A split view has independently scrolling sidebar and detail panes.
-    private enum Pane { case sheet, roster, editor }
-    private func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
+    enum Pane { case sheet, roster, editor }
+    func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
         let x = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
@@ -48,7 +48,7 @@ final class JourneyTests: XCTestCase {
         XCTFail("Expected a visible control: \(element)", file: file, line: line)
     }
 
-    private func tap(_ identifier: String, pane: Pane = .sheet) {
+    func tap(_ identifier: String, pane: Pane = .sheet) {
         let element = app.buttons[identifier].firstMatch
         scroll(until: element, pane: pane)
         if !element.isEnabled {
@@ -66,7 +66,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, expected)
     }
 
-    private func importFixture(_ resource: String) throws {
+    func importFixture(_ resource: String) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
         let text = try String(contentsOf: url, encoding: .utf8)
         UIPasteboard.general.string = text
@@ -77,7 +77,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
     }
 
-    @discardableResult private func exportText(copy: Bool = false) -> String {
+    @discardableResult func exportText(copy: Bool = false) -> String {
         tap("exchange", pane: .roster)
         app.segmentedControls.buttons.element(boundBy: 1).tap()
         let exported = app.staticTexts["export-text"]
@@ -108,7 +108,8 @@ final class JourneyTests: XCTestCase {
     // checkmark. Return through the visible back button on those runtimes.
     private func returnToOptions(from title: String) {
         let picker = app.navigationBars[title].firstMatch
-        if picker.exists {
+        if !app.navigationBars["Search options"].waitForExistence(timeout: 1),
+           picker.buttons.firstMatch.waitForExistence(timeout: 3) {
             picker.buttons.firstMatch.tap()
         }
         XCTAssertTrue(app.navigationBars["Search options"].firstMatch.waitForExistence(timeout: 5))
@@ -121,6 +122,10 @@ final class JourneyTests: XCTestCase {
         swap.tap()
         tap("Constraints and preferences")
         tap("pin-incoming")
+        let search = app.textFields["filter-incoming"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("rillaboom\n")
         let band = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rillaboom · Use terrain-boosted priority")).firstMatch
         scroll(until: band)
         band.tap()
@@ -185,6 +190,57 @@ final class JourneyTests: XCTestCase {
         try attachExport(applied, scenario: "swap")
     }
 
+    func testBrowseAnotherBuildFromAnOpenSlot() throws {
+        launch()
+        try importFixture("ground-trio")
+        tap("browse-sets", pane: .roster)
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("rotomwash\n")
+        tap("library-set-rotomwash-scarf")
+        tap("library-apply")
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 8))
+        let text = exportText()
+        XCTAssertTrue(text.contains("Rotom-Wash @ Choice Scarf"))
+        XCTAssertTrue(text.contains("Kingambit"))
+    }
+
+    func testPairedEditUndoAndExport() throws {
+        app.launchEnvironment["POKELYTICS_PAIRED_POOL"] = "1"
+        launch()
+        try importFixture("ground-six")
+        let original = exportText()
+        func applyPair() {
+            tab("Insights")
+            if !app.buttons["run-quick"].exists {
+                app.segmentedControls.buttons["Keep My Six"].tap()
+            }
+            tap("run-quick")
+            let plan = app.buttons["quick-plan-0"].firstMatch
+            scroll(until: plan)
+            plan.tap()
+            XCTAssertTrue(app.staticTexts["plan-outcome"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.staticTexts["plan-outcome"].label.contains("1 → 3"))
+            tap("apply-plan")
+            tab("Builder")
+        }
+        applyPair()
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
+        applyPair()
+        let text = exportText()
+        XCTAssertTrue(text.contains("- Fire Punch"))
+        XCTAssertTrue(text.contains("- Thunderbolt"))
+        app.terminate()
+        launch()
+        XCTAssertEqual(exportText(), text)
+        try attachExport(text, scenario: "paired")
+    }
+
     func testFourthMoveOnSixthMemberPersistsAndCopiesImmediately() throws {
         launch(style: "Dark")
         try importFixture("ground-six")
@@ -195,6 +251,9 @@ final class JourneyTests: XCTestCase {
         tap("member-clefable", pane: .roster)
         tap("edit-move-4", pane: .editor)
         let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
         scroll(until: search, upward: false)
         search.tap()
         search.typeText("Protect")

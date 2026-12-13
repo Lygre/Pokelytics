@@ -6,6 +6,16 @@ private struct SearchIdentity: Hashable {
     let team: Team
     let controls: UUID
     let savedTeams: [Team]
+    let keep: Bool
+}
+
+private struct TeammateSearch: ViewModifier {
+    let enabled: Bool
+    @Binding var query: String
+    func body(content: Content) -> some View {
+        if enabled { content.searchable(text: $query, prompt: "Search species, form or set") }
+        else { content }
+    }
 }
 
 @Observable @MainActor
@@ -84,24 +94,97 @@ struct BuilderPicks: View {
     }
 }
 
+struct InsightPicker: View {
+    let count: Int
+    @Binding var action: InsightAction
+
+    var body: some View {
+        Picker("Action", selection: $action) {
+            ForEach(InsightAction.available(count: count), id: \.self) { mode in
+                switch mode {
+                case .add: Text("Add").tag(mode)
+                case .swap: Text("Swap").tag(mode)
+                case .keep: Text(count == 6 ? "Keep My Six" : "Keep my roster").tag(mode)
+                }
+            }
+        }.pickerStyle(.segmented)
+    }
+}
+
 struct InsightsView: View {
     let workspace: Workspace
     @State private var model = InsightsModel()
     @State private var preview: Recommendation?
     @State private var filters = false
     @State private var excluded = false
+    @State private var keep = false
+    @State private var library = false
+
+    private var action: Binding<InsightAction> {
+        Binding(get: {
+            if workspace.team.members.isEmpty { return .add }
+            if keep { return .keep }
+            return workspace.team.members.count == 6 || model.options.mode == .swap ? .swap : .add
+        }, set: { next in
+            keep = next == .keep
+            workspace.activeEditID = nil
+            workspace.fixIntent = nil
+            if !keep && workspace.team.members.count < 6 { model.options.mode = next == .swap ? .swap : .add }
+        })
+    }
 
     var body: some View {
-        List {
-            Section {
-                Picker("Action", selection: Binding(get: {
-                    workspace.team.members.count == 6 ? .swap : (model.options.mode ?? .add)
-                }, set: { model.options.mode = $0 })) {
-                    if workspace.team.members.count < 6 { Text("Add").tag(ActionMode.add) }
-                    Text("Swap").tag(ActionMode.swap)
-                }.pickerStyle(.segmented)
-                Button { filters = true } label: { Label("Constraints and preferences", systemImage: "slider.horizontal.3") }
+        Group {
+            if action.wrappedValue == .keep {
+                KeepRosterView(workspace: workspace, action: action)
+                    .id(workspace.fixIntent?.id ?? workspace.team.id)
+            } else {
+                List {
+                    Section {
+                        InsightPicker(count: workspace.team.members.count, action: action)
+                        Button { filters = true } label: { Label("Constraints and preferences", systemImage: "slider.horizontal.3") }
+                        Button { library = true } label: { Label("Browse sets", systemImage: "list.star") }
+                    }
+                    teammateResults
+                }
             }
+        }
+        .navigationTitle("Insights")
+        .modifier(TeammateSearch(enabled: action.wrappedValue != .keep, query: $model.options.query))
+        .onChange(of: workspace.fixIntent?.id, initial: true) {
+            if workspace.fixIntent?.teamID == workspace.team.id { keep = true }
+        }
+        .onChange(of: workspace.team.id) {
+            if workspace.fixIntent?.teamID != workspace.team.id { workspace.fixIntent = nil; keep = false }
+        }
+        .sheet(isPresented: $library) { SetLibraryView(workspace: workspace) }
+        .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams, keep: keep)) {
+            guard action.wrappedValue != .keep else { return }
+            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams)
+        }
+        .sheet(isPresented: $filters) { filterSheet }
+        .sheet(item: $preview) { choice in
+            ChangePreview(choice: choice, workspace: workspace) {
+                guard let request = model.request, request.id == choice.requestID, request.savedTeams == workspace.savedTeams else {
+                    preview = nil
+                    workspace.message = "The search changed. Review the updated choices."
+                    return
+                }
+                do {
+                    var next = workspace.team
+                    let edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: workspace.catalog)
+                    try workspace.commitAtomically(next, selecting: edit.incomingID)
+                    preview = nil
+                } catch {
+                    preview = nil
+                    workspace.message = error.localizedDescription
+                    model.invalidate()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var teammateResults: some View {
             if let report = model.report {
                 if let message = report.message { Text(message) }
                 if model.request?.options.mode == .swap || workspace.team.members.count == 6 {
@@ -171,32 +254,6 @@ struct InsightsView: View {
             else { ProgressView("Comparing sets") }
             Section { Text(TeamAnalyzer.assumptions).font(.footnote) }
         }
-        .navigationTitle("Insights")
-        .searchable(text: $model.options.query, prompt: "Search species, form or set")
-        .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams)) {
-            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams)
-        }
-        .sheet(isPresented: $filters) { filterSheet }
-        .sheet(item: $preview) { choice in
-            ChangePreview(choice: choice, workspace: workspace) {
-                guard let request = model.request, request.id == choice.requestID, request.savedTeams == workspace.savedTeams else {
-                    preview = nil
-                    workspace.message = "The search changed. Review the updated choices."
-                    return
-                }
-                do {
-                    var next = workspace.team
-                    let edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: workspace.catalog)
-                    workspace.commit(next, selecting: edit.incomingID)
-                    preview = nil
-                } catch {
-                    preview = nil
-                    workspace.message = error.localizedDescription
-                    model.invalidate()
-                }
-            }
-        }
-    }
 
     @ViewBuilder private func starterChoices(_ report: SearchReport) -> some View {
         ForEach(UtilityRole.allCases, id: \.self) { role in
@@ -289,16 +346,16 @@ struct InsightsView: View {
                             Text(workspace.catalog.species[id]?.name ?? id).tag(Optional(id))
                         }
                     }
-                    Picker("Pin incoming set", selection: $model.options.pinnedSet) {
-                        Text("Any set").tag(nil as String?)
-                        if let id = model.options.pinnedSet, !availableSets.contains(where: { $0.id == id }) {
-                            Text("Pinned set unavailable in this collection").tag(Optional(id))
-                        }
-                        ForEach(availableSets, id: \.id) { item in
-                            Text(buildName(item, workspace.catalog) + " · " + item.purpose).tag(Optional(item.id))
+                    NavigationLink {
+                        IncomingSetPicker(catalog: workspace.catalog, sets: availableSets, selected: $model.options.pinnedSet)
+                    } label: {
+                        LabeledContent("Pin incoming set") {
+                            if let pinned = model.options.pinnedSet {
+                                Text(availableSets.first { $0.id == pinned }.map { buildName($0, workspace.catalog) }
+                                     ?? "Unavailable in this collection")
+                            } else { Text("Any set") }
                         }
                     }
-                    .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("pin-incoming")
                     if model.options.mode == .swap || workspace.team.members.count == 6 {
                         Picker("Replace only", selection: $model.options.pinnedOutgoing) {
@@ -377,6 +434,38 @@ struct InsightsView: View {
         Binding(get: { selection.wrappedValue.contains(value) }, set: { included in
             if included { selection.wrappedValue.insert(value) } else { selection.wrappedValue.remove(value) }
         })
+    }
+}
+
+private struct IncomingSetPicker: View {
+    let catalog: Catalog
+    let sets: [CatalogSet]
+    @Binding var selected: String?
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            TextField("Species, form or purpose", text: $query)
+                .accessibilityIdentifier("filter-incoming")
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Any set") { selected = nil; dismiss() }
+            ForEach(sets.filter { record in
+                query.isEmpty || record.purpose.localizedCaseInsensitiveContains(query)
+                    || catalog.resolve(record.set.species).contains(catalog.resolve(query))
+                    || record.id.contains(query.lowercased())
+            }) { record in
+                Button {
+                    selected = record.id
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(buildName(record, catalog) + " · " + record.purpose)
+                        if record.id == selected { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }.navigationTitle("Pin incoming set")
     }
 }
 
