@@ -1,6 +1,52 @@
 import PokelyticsCore
 import SwiftUI
 
+/// A saved row's ID survives edits, deletions and restorations. Keep the
+/// version that supplied the visible build in the navigation value.
+struct LibraryBuildSelection: Hashable {
+    let record: CatalogSet
+    private let sourceVersion: UUID?
+
+    @MainActor
+    init(_ record: CatalogSet, in workspace: Workspace) {
+        self.record = record
+        // A detached index may still show a previous build during a refresh.
+        // Never attach that row to a newer version with different content.
+        let parts = record.id.split(separator: "/")
+        guard !record.validated, parts.count == 3, parts[0] == "saved",
+              let teamID = UUID(uuidString: String(parts[1])),
+              let memberID = UUID(uuidString: String(parts[2])),
+              let version = workspace.store.state.graph.current(teamID),
+              let team = version.team, team.name == record.purpose,
+              team.members.contains(where: { $0.id == memberID && $0.set == record.set }) else {
+            sourceVersion = nil
+            return
+        }
+        sourceVersion = version.id
+    }
+
+    @MainActor
+    func validate(in workspace: Workspace) throws {
+        guard !workspace.needsCatalogReview else { throw EditError.review }
+        guard !record.validated else { return }
+        let graph = workspace.store.state.graph
+        guard let sourceVersion, let source = graph.versions[sourceVersion],
+              graph.current(source.teamID)?.id == sourceVersion else { throw LibraryError.stale }
+    }
+
+    @MainActor
+    func add(to workspace: Workspace) throws {
+        try validate(in: workspace)
+        // The rest of a draft can be incomplete. Block errors such as Species Clause.
+        var next = workspace.team
+        let member = Member(set: record.set)
+        next.members.append(member)
+        let errors = TeamValidator.issues(next, catalog: workspace.catalog).filter { $0.severity == .error }
+        guard errors.isEmpty else { throw EditError.invalid(errors.map(\.message).joined(separator: "\n")) }
+        try workspace.commitAtomically(next, selecting: member.id)
+    }
+}
+
 /// Shared sheet for the starter, member picker and Insights. Saved builds stay
 /// in their own collection even when a local copy matches a catalog build.
 struct SetLibraryView: View {
@@ -54,8 +100,8 @@ struct SetLibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
-            .navigationDestination(for: CatalogSet.self) { record in
-                LibraryBuildDetail(workspace: workspace, record: record) {
+            .navigationDestination(for: LibraryBuildSelection.self) { selection in
+                LibraryBuildDetail(workspace: workspace, selection: selection) {
                     dismiss()
                     onApplied()
                 }
@@ -82,7 +128,7 @@ struct SetLibraryView: View {
         ForEach(groups) { group in
             Section {
                 ForEach(group.records) { record in
-                    NavigationLink(value: record) {
+                    NavigationLink(value: LibraryBuildSelection(record, in: workspace)) {
                         LibraryBuildRow(record: record, catalog: workspace.catalog)
                     }
                     .accessibilityIdentifier("library-set-\(record.id)")
@@ -117,9 +163,10 @@ private struct LibraryBuildRow: View {
 
 private struct LibraryBuildDetail: View {
     let workspace: Workspace
-    let record: CatalogSet
+    let selection: LibraryBuildSelection
     let applied: () -> Void
     @State private var problem: String?
+    private var record: CatalogSet { selection.record }
     private var catalog: Catalog { workspace.catalog }
     private var species: SpeciesRecord? { catalog.effectiveSpecies(for: record.set) }
 
@@ -214,7 +261,7 @@ private struct LibraryBuildDetail: View {
                 let id = catalog.effectiveSpecies(for: member.set)?.id ?? member.set.species
                 let name = member.set.nickname ?? catalog.species[id]?.name ?? id
                 NavigationLink {
-                    LibrarySwapPreview(workspace: workspace, record: record, outgoing: member, applied: applied)
+                    LibrarySwapPreview(workspace: workspace, selection: selection, outgoing: member, applied: applied)
                 } label: {
                     Label(member.locked ? "\(name) · Locked" : "Replace \(name)",
                           systemImage: member.locked ? "lock" : "arrow.triangle.2.circlepath")
@@ -226,18 +273,8 @@ private struct LibraryBuildDetail: View {
     }
 
     private func add() {
-        // Adding to a draft can leave other members incomplete. Block errors
-        // such as Species Clause even when the incoming build is individually legal.
-        var next = workspace.team
-        let member = Member(set: record.set)
-        next.members.append(member)
-        let errors = TeamValidator.issues(next, catalog: catalog).filter { $0.severity == .error }
-        guard errors.isEmpty else {
-            problem = errors.map(\.message).joined(separator: "\n")
-            return
-        }
         do {
-            try workspace.commitAtomically(next, selecting: member.id)
+            try selection.add(to: workspace)
             applied()
         } catch { problem = error.localizedDescription }
     }
@@ -247,11 +284,12 @@ private struct LibraryBuildDetail: View {
 /// request alongside the preview so a roster or saved-set change invalidates it.
 private struct LibrarySwapPreview: View {
     let workspace: Workspace
-    let record: CatalogSet
+    let selection: LibraryBuildSelection
     let outgoing: Member
     let applied: () -> Void
     @State private var preview: (RecommendationRequest, Recommendation)?
     @State private var problem: String?
+    private var record: CatalogSet { selection.record }
 
     var body: some View {
         List {
@@ -279,8 +317,10 @@ private struct LibrarySwapPreview: View {
             options.scope = record.validated ? .catalog : .saved
             let request = RecommendationRequest(team: workspace.team, options: options, savedTeams: workspace.savedTeams)
             do {
+                try selection.validate(in: workspace)
                 let report = try await RecommendationEngine.search(request, catalog: workspace.catalog)
                 try Task.checkCancellation()
+                try selection.validate(in: workspace)
                 guard let choice = report.ranked.first, choice.incoming.set == record.set else {
                     problem = report.message ?? "This build cannot replace the selected member."
                     return
@@ -293,6 +333,7 @@ private struct LibrarySwapPreview: View {
     private func apply(_ request: RecommendationRequest, _ choice: Recommendation) {
         var team = workspace.team
         do {
+            try selection.validate(in: workspace)
             guard workspace.savedTeams == request.savedTeams else { throw RecommendationFailure.stale }
             let change = try RecommendationEngine.apply(choice, currentRequest: request, team: &team,
                                                         catalog: workspace.catalog)
