@@ -210,7 +210,9 @@ struct InsightsView: View {
         }
     }
 
-    private var candidateSpecies: [String] { Set(availableSets.map { $0.set.species }).sorted() }
+    private var candidateSpecies: [String] {
+        Set(availableSets.map { workspace.catalog.effectiveSpecies(for: $0.set)?.id ?? $0.set.species }).sorted()
+    }
 
     private var filterSheet: some View {
         NavigationStack {
@@ -226,12 +228,19 @@ struct InsightsView: View {
                     }
                     Picker("Species or form", selection: $model.options.species) {
                         Text("Any species").tag(nil as String?)
+                        if let id = model.options.species, !candidateSpecies.contains(id) {
+                            Text("\(workspace.catalog.species[id]?.name ?? id) · Outside this collection")
+                                .tag(Optional(id))
+                        }
                         ForEach(candidateSpecies, id: \.self) { id in
                             Text(workspace.catalog.species[id]?.name ?? id).tag(Optional(id))
                         }
                     }
                     Picker("Pin incoming set", selection: $model.options.pinnedSet) {
                         Text("Any set").tag(nil as String?)
+                        if let id = model.options.pinnedSet, !availableSets.contains(where: { $0.id == id }) {
+                            Text("Pinned set unavailable in this collection").tag(Optional(id))
+                        }
                         ForEach(availableSets, id: \.id) { item in
                             Text(buildName(item, workspace.catalog) + " · " + item.purpose).tag(Optional(item.id))
                         }
@@ -258,6 +267,12 @@ struct InsightsView: View {
                         ForEach(availableSets, id: \.id) { set in
                             Toggle(buildName(set, workspace.catalog) + " · " + set.purpose,
                                    isOn: contains($model.options.excludedSets, set.id))
+                        }
+                    }
+                    DisclosureGroup("Exclude species and forms") {
+                        ForEach(candidateSpecies, id: \.self) { id in
+                            Toggle(workspace.catalog.species[id]?.name ?? id,
+                                   isOn: contains($model.options.excludedSpecies, id))
                         }
                     }
                     roleControls("Incoming roles", $model.options.candidateRoles)
@@ -313,7 +328,7 @@ struct InsightsView: View {
 }
 
 private func buildName(_ record: CatalogSet, _ catalog: Catalog) -> String {
-    catalog.species[record.set.species]?.name ?? record.set.species
+    catalog.effectiveSpecies(for: record.set)?.name ?? record.set.species
 }
 
 private func points(_ quarterPoints: Int) -> String {
@@ -333,7 +348,7 @@ private struct ChangePreview: View {
                     Text(buildName(choice.incoming, workspace.catalog)).font(.title2.bold())
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
                     Text(choice.incoming.purpose)
-                    if let species = workspace.catalog.species[choice.incoming.set.species] {
+                    if let species = workspace.catalog.species[choice.speciesID] {
                         NavigationLink("Species details") {
                             List { SpeciesDetails(species: species, catalog: workspace.catalog) }.navigationTitle(species.name)
                         }
