@@ -19,8 +19,9 @@ final class TeamLibraryStoreTests: XCTestCase {
         // Let the OS clean this isolated temporary directory after exit.
         let bootstrap = LibraryBootstrap(directory: directory)
         let schema = Schema([LocalTeamRecord.self])
+        let writerURL = directory.appendingPathComponent("legacy-writer.store")
         let configuration = ModelConfiguration("PokelyticsTeamsV1", schema: schema,
-                                               url: bootstrap.legacyURL, cloudKitDatabase: .none)
+                                               url: writerURL, cloudKitDatabase: .none)
         let original = try ModelContainer(for: schema, configurations: [configuration])
         let saved = Team(members: [
             Member(set: .init(species: "dragonite")),
@@ -34,6 +35,15 @@ final class TeamLibraryStoreTests: XCTestCase {
         original.mainContext.insert(LocalTeamRecord(key: "active-draft-v1", payload: try encoder.encode(active)))
         original.mainContext.insert(LocalTeamRecord(key: "unknown", payload: Data([42])))
         try original.mainContext.save()
+        // Snapshot the committed WAL while the original writer is still alive.
+        // Its asynchronous close can checkpoint its own database after return,
+        // so compare the migration input against a separate, frozen copy.
+        try withExtendedLifetime(original) {
+            for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: writerURL.path + suffix) {
+                try FileManager.default.copyItem(atPath: writerURL.path + suffix,
+                                                 toPath: bootstrap.legacyURL.path + suffix)
+            }
+        }
         return (bootstrap, saved, draft)
     }
 
