@@ -21,6 +21,9 @@ public enum SpeedAnalyzer {
     private static let weather: [String: SpeedWeather] = [
         "swiftswim": .rain, "sandrush": .sand, "chlorophyll": .sun, "slushrush": .snow
     ]
+    private static let powerItems: Set<String> = [
+        "poweranklet", "powerband", "powerbelt", "powerbracer", "powerlens", "powerweight"
+    ]
     private static let conditions = [
         "suckerpunch": "Only against an attacking foe", "thunderclap": "Only against an attacking foe",
         "grassyglide": "+1 on Grassy Terrain while grounded", "firstimpression": "Only on entry",
@@ -28,8 +31,14 @@ public enum SpeedAnalyzer {
     ]
 
     public static func line(set: PokemonSet, modifiers: SpeedModifiers = .init(), catalog: Catalog) -> SpeedLine {
+        line(set: set, modifiers: modifiers, tera: nil, catalog: catalog)
+    }
+
+    static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
-        let ability = ThreatAnalyzer.knownAbility(set, catalog: catalog)
+        let form = catalog.effectiveSpecies(for: set)
+        let transformed = tera != nil && form?.num == 1017
+        let ability = transformed ? nil : ThreatAnalyzer.knownAbility(set, catalog: catalog)
         let item = set.item.map(catalog.resolve)
         for raw in set.moves {
             let id = catalog.resolve(raw)
@@ -42,18 +51,24 @@ public enum SpeedAnalyzer {
         func incomplete(_ message: String, raw: Int? = nil) -> SpeedLine {
             SpeedLine(raw: raw, effective: nil, factors: [], limitations: [message], priority: priority)
         }
-        guard let species = catalog.effectiveSpecies(for: set),
+        guard let species = form,
               let nature = set.nature.flatMap({ catalog.natures[catalog.resolve($0)] }),
               let stats = StatCalculator.calculate(set: set, species: species, nature: nature),
               set.level == 1 || set.evs.total > 0 else {
             return incomplete("Choose a known form, nature, level and valid EV and IV spread.")
         }
-        let stage = modifiers.stage
+        var stage = modifiers.stage
         guard (-6...6).contains(stage) else { return incomplete("Select a stage from −6 to +6.", raw: stats.spe) }
-        let staged = stats.spe * (2 + max(0, stage)) / (2 - min(0, stage))
         var factors: [String] = [], limits: [String] = []
+        // The pinned Embody Aspect (Teal) onStart boosts Speed once. Modifiers
+        // represent the stage before transformation, capped at the usual +6.
+        if species.id == "ogerpon", tera == .ordinary(.grass) {
+            stage = min(6, stage + 1)
+            factors.append("Embody Aspect (Teal) · +1 Speed stage")
+        }
+        let staged = stats.spe * (2 + max(0, stage)) / (2 - min(0, stage))
         if stage != 0 { factors.append("Stage \(stage > 0 ? "+" : "")\(stage) → \(staged)") }
-        if ability == nil { limits.append("No confirmed Speed ability.") }
+        if ability == nil && !transformed { limits.append("No confirmed Speed ability.") }
         if let item, catalog.items[item] == nil { return incomplete("Unknown item.", raw: stats.spe) }
 
         // Showdown's ModifySpe event chains the fixed-point multipliers first. The
@@ -73,8 +88,15 @@ public enum SpeedAnalyzer {
             }
             chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") Speed trigger ×1.5")
         }
-        if item == "choicescarf" { chain(6144, "Choice Scarf ×1.5") }
-        if item == "ironball" { chain(2048, "Iron Ball ×0.5") }
+        if let item, powerItems.contains(item) {
+            // These six items have ignoreKlutz in the pinned rules.
+            chain(2048, "\(catalog.items[item]?.name ?? item) ×0.5")
+        } else if item == "choicescarf" || item == "ironball" {
+            let scarf = item == "choicescarf"
+            let name = scarf ? "Choice Scarf" : "Iron Ball"
+            if ability == "klutz" { factors.append("Klutz suppresses \(name)") }
+            else { chain(scarf ? 6144 : 2048, name + (scarf ? " ×1.5" : " ×0.5")) }
+        }
         if modifiers.tailwind { chain(8192, "Tailwind ×2") }
         if modifiers.paralyzed && ability == "quickfeet" { chain(6144, "Quick Feet ×1.5") }
         var effective = (staged * modifier + 2047) >> 12
