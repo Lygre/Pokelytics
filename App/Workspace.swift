@@ -9,7 +9,14 @@ enum Destination: Hashable {
 
 @MainActor @Observable
 final class Workspace {
-    private(set) var team: Team { didSet { if team != oldValue { activeEditID = nil } } }
+    private(set) var team: Team {
+        didSet {
+            if team != oldValue { activeEditID = nil }
+            if team.id != oldValue.id || Set(team.members.map(\.id)) != Set(oldValue.members.map(\.id)) {
+                fixIntent = nil
+            }
+        }
+    }
     let catalog: Catalog
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?

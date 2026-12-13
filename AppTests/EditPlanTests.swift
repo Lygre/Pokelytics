@@ -82,6 +82,22 @@ final class EditPlanTests: XCTestCase {
         XCTAssertThrowsError(try preview.apply(in: workspace))
     }
 
+    func testReplacedMemberCannotLeaveAnUnusableProtection() async throws {
+        let (workspace, _, _) = try await prepared()
+        let teammate = workspace.team.members[0].id
+        workspace.requestFix(.role(.recovery), context: .init(), protecting: [teammate])
+        let original = workspace.searchScope
+        XCTAssertEqual(SearchSettings(workspace: workspace).protected[teammate], EditField.all)
+        workspace.remove(teammate)
+        XCTAssertNotEqual(workspace.searchScope, original)
+        XCTAssertNil(workspace.fixIntent)
+        XCTAssertTrue(SearchSettings(workspace: workspace).protected.isEmpty)
+        let removed = workspace.searchScope
+        workspace.analysis.pin(.species("corviknight"), for: workspace.team.id)
+        XCTAssertNotEqual(removed, workspace.searchScope)
+        workspace.analysis.unpin(.species("corviknight"), for: workspace.team.id)
+    }
+
     func testWriteFailureRollsBackEntirePlan() async throws {
         final class Failure { var enabled = false }
         let failure = Failure()

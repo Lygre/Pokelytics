@@ -212,6 +212,7 @@ struct ThreatDetail: View {
                     if !threat.unknownIDs.isEmpty { Text("\(threat.unknownIDs.count) unresolved") }
                     Button {
                         workspace.activeEditID = nil
+                        workspace.fixIntent = nil
                         if pinned { model.unpin(target, for: team.id) }
                         else { model.pin(target, for: team.id) }
                     } label: {

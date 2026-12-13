@@ -137,7 +137,7 @@ struct InsightsView: View {
         Group {
             if action.wrappedValue == .keep {
                 KeepRosterView(workspace: workspace, action: action)
-                    .id(workspace.fixIntent?.id ?? workspace.team.id)
+                    .id(workspace.searchScope)
             } else {
                 List {
                     Section {
