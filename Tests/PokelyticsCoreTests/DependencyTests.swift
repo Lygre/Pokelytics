@@ -1,8 +1,8 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-final class DependencyTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
+final class DependencyTests: AnalysisTestCase {
 
     func testContextKeepsFirstDistinctPins() {
         let opponent = ThreatTarget.species("corviknight")
@@ -12,7 +12,7 @@ final class DependencyTests: XCTestCase {
     }
 
     func testSoleRemovalVersusDuplicateRocks() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let benched = team.members[1].id
         let result = DependencyAnalyzer.bench(benched, in: team, context: .init(benchmark: 300), catalog: catalog)
         let role = try XCTUnwrap(result.losses.first { $0.intent == .role(.hazardRemoval) })
@@ -26,7 +26,7 @@ final class DependencyTests: XCTestCase {
     }
 
     func testTrioLosesGroundImmunity() throws {
-        var team = try AnalysisFixture.faultLine()
+        var team = try faultLine()
         team.members = Array(team.members.prefix(3))
         let result = DependencyAnalyzer.bench(team.members[2].id, in: team, context: .init(), catalog: catalog)
         XCTAssertEqual(result.after.defense[.ground]?.weak, 2)
@@ -35,7 +35,7 @@ final class DependencyTests: XCTestCase {
     }
 
     func testBenchDoesNotMutate() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let original = team
         let id = team.members[4].id
         let context = AnalysisContext(scenario: .init(tera: .init(memberID: id, type: .ordinary(.ghost))),

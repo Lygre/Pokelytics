@@ -70,13 +70,13 @@ public enum TeraPreview {
     }
 
     public static func compare(team: Team, choice: TeraChoice, target: ThreatTarget? = nil,
-                               opposingTera: TeraKind? = nil, catalog: Catalog) throws -> ScenarioDelta {
+                               opposingTera: TeraKind? = nil, withAbilities: Bool = true, catalog: Catalog) throws -> ScenarioDelta {
         guard let member = team.members.first(where: { $0.id == choice.memberID }) else { throw TeraError.missing }
         guard let species = catalog.effectiveSpecies(for: member.set) else { throw TeraError.unresolved }
         if let required = species.requiredTeraType, required.lowercased() != choice.type.label.lowercased() {
             throw TeraError.required(required)
         }
-        let scenario = AnalysisScenario(tera: choice, opposingTera: opposingTera, opponent: target)
+        let scenario = AnalysisScenario(withAbilities: withAbilities, tera: choice, opposingTera: opposingTera, opponent: target)
         let before = BattleProfile(set: member.set, types: species.types, tera: nil, scenario: scenario, catalog: catalog)
         let after = BattleProfile(set: member.set, types: species.types, tera: choice.type, scenario: scenario, catalog: catalog)
         guard !after.types.isEmpty else { throw TeraError.unresolved }
@@ -85,15 +85,25 @@ public enum TeraPreview {
                 (type, MatchupResolver.resolve(attack: AttackInput(type: type), defender: profile.defender, catalog: catalog))
             })
         }
-        // The placeholder is used for the STAB column only. No opponent matchup is
-        // displayed without an explicit target.
-        let opponent = target ?? .types([.normal])
-        let old = ThreatAnalyzer.report(team: team, target: opponent,
-                                        scenario: .init(opposingTera: opposingTera, opponent: target), catalog: catalog)
-        let new = ThreatAnalyzer.report(team: team, target: opponent, scenario: scenario, catalog: catalog)
+        func offense(_ active: AnalysisScenario) -> [String: HitEvidence] {
+            if let target {
+                let report = ThreatAnalyzer.report(team: team, target: target, scenario: active, catalog: catalog)
+                return report.outgoing[member.id] ?? [:]
+            }
+            // STAB is independent of the opponent. Never imply a neutral matchup
+            // when no opponent has been chosen.
+            var moves: [String: HitEvidence] = [:]
+            for raw in member.set.moves {
+                let id = catalog.resolve(raw)
+                let profile = active.tera == nil ? before : after
+                moves[id] = MatchupResolver.offensiveBonus(attack: profile.attack(id), catalog: catalog)
+            }
+            return moves
+        }
+        let old = AnalysisScenario(withAbilities: withAbilities, opposingTera: opposingTera, opponent: target)
         return ScenarioDelta(before: defense(before), after: defense(after),
-                             offenseBefore: old.outgoing[member.id] ?? [:], offenseAfter: new.outgoing[member.id] ?? [:],
-                             limitations: after.limits + (target == nil ? [] : new.limitations),
+                             offenseBefore: offense(old), offenseAfter: offense(scenario),
+                             limitations: after.limits,
                              inferred: member.set.teraType == nil && member.set.stellarTera != true)
     }
 }

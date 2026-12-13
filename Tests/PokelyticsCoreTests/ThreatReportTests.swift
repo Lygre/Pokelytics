@@ -1,11 +1,11 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-final class ThreatReportTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
+final class ThreatReportTests: AnalysisTestCase {
 
     func testCorviknightDistinctAttackers() throws {
-        var team = try AnalysisFixture.faultLine()
+        var team = try faultLine()
         func report() -> ThreatReport {
             ThreatAnalyzer.report(team: team, target: .species("Corviknight"), catalog: catalog)
         }
@@ -24,7 +24,7 @@ final class ThreatReportTests: XCTestCase {
     }
 
     func testChangingTargetDropsSetOnlyFacts() throws {
-        var team = try AnalysisFixture.faultLine()
+        var team = try faultLine()
         let set = PokemonSet(species: "rotomwash", ability: "Levitate", nature: "Timid",
                              evs: Stats(spe: 252), moves: ["Hydro Pump"])
         let member = team.members[1].id
@@ -44,7 +44,7 @@ final class ThreatReportTests: XCTestCase {
     }
 
     func testIncompleteThreatDoesNotInventResistance() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let report = ThreatAnalyzer.report(team: team, target: .species("???"), catalog: catalog)
         XCTAssertEqual(report.unknownIDs.count, 6)
         XCTAssertFalse(report.available)

@@ -1,11 +1,11 @@
+import Foundation
 import XCTest
 @testable import PokelyticsCore
 
-final class TeraPreviewTests: XCTestCase {
-    let catalog = AnalysisFixture.catalog
+final class TeraPreviewTests: AnalysisTestCase {
 
     func testNormalDragonite() throws {
-        var team = try AnalysisFixture.faultLine()
+        var team = try faultLine()
         let id = team.members[2].id
         team.members[2].set.moves[2] = "dragonclaw"
         let export = ShowdownCodec.export(team, catalog: catalog)
@@ -26,7 +26,7 @@ final class TeraPreviewTests: XCTestCase {
     }
 
     func testSameTypeAndStellar() throws {
-        let team = try AnalysisFixture.faultLine()
+        let team = try faultLine()
         let id = team.members[4].id
         let same = try TeraPreview.compare(team: team, choice: .init(memberID: id, type: .ordinary(.ghost)), catalog: catalog)
         XCTAssertEqual(same.offenseAfter["shadowball"]?.stab, 2)
@@ -34,6 +34,22 @@ final class TeraPreviewTests: XCTestCase {
         XCTAssertEqual(stellar.before, stellar.after)
         XCTAssertNil(stellar.offenseAfter["shadowball"]?.stab)
         XCTAssertFalse(stellar.limitations.isEmpty)
+    }
+
+    func testBaseTypingToggleAcrossPreview() throws {
+        let set = PokemonSet(species: "rotomwash", ability: "levitate", moves: ["hydropump"])
+        let member = Member(set: set)
+        let team = Team(members: [member])
+        let delta = try TeraPreview.compare(team: team, choice: .init(memberID: member.id, type: .ordinary(.fire)),
+                                            withAbilities: false, catalog: catalog)
+        XCTAssertEqual(delta.before[.ground]?.effective, 2)
+        XCTAssertEqual(delta.after[.ground]?.effective, 2)
+        XCTAssertNil(delta.offenseBefore["hydropump"]?.effective, "No target was specified")
+        let target = ThreatTarget.species("rotomwash")
+        let context = AnalysisContext(scenario: .init(opposingTera: .ordinary(.fire), opponent: target), targets: [target])
+        let report = TeamReport.make(team: team, context: context, catalog: catalog)
+        XCTAssertEqual(report.threats[target]?.types, [.electric, .water])
+        XCTAssertFalse(report.canSearch)
     }
 
     func testRequiredFormAndTransformation() throws {

@@ -56,9 +56,14 @@ public enum MatchupResolver {
     private static let conversions: Set<String> = ["aerilate", "refrigerate", "galvanize", "pixilate", "normalize"]
 
     public static func resolve(attack: AttackInput, defender: DefenderInput, catalog: Catalog) -> HitEvidence {
-        guard (1...2).contains(defender.types.count), Set(defender.types).count == defender.types.count else {
-            return .unknown("Unresolved defensive typing.")
-        }
+        resolveHit(attack: attack, defender: defender, catalog: catalog)
+    }
+
+    static func offensiveBonus(attack: AttackInput, catalog: Catalog) -> HitEvidence {
+        resolveHit(attack: attack, defender: nil, catalog: catalog)
+    }
+
+    private static func resolveHit(attack: AttackInput, defender: DefenderInput?, catalog: Catalog) -> HitEvidence {
         let source = attack.ability.map(catalog.resolve)
         let moveID = attack.move.map(catalog.resolve)
         let type: PokeType
@@ -75,6 +80,19 @@ public enum MatchupResolver {
             type = attackType
         } else { return .unknown("Unknown attack.") }
 
+        let original = attack.types.contains(type)
+        let stab: Double?
+        if attack.types.isEmpty || attack.tera == .stellar {
+            stab = nil
+        } else if attack.tera == .ordinary(type) {
+            stab = original ? 2 : 1.5
+        } else { stab = original ? 1.5 : 1 }
+        guard let defender else {
+            return HitEvidence(base: nil, effective: nil, components: [:], ability: nil, bypass: nil, stab: stab, limitations: [])
+        }
+        guard (1...2).contains(defender.types.count), Set(defender.types).count == defender.types.count else {
+            return .unknown("Unresolved defensive typing.")
+        }
         var components: [PokeType: Double] = [:]
         var base = 1.0, adjusted = 1.0
         var bypass: String?
@@ -102,13 +120,6 @@ public enum MatchupResolver {
         } else if let defenderID, catalog.abilities[defenderID] == nil {
             limits.append("Unrecognized ability. Only typing is known.")
         }
-        let original = attack.types.contains(type)
-        let stab: Double?
-        if attack.types.isEmpty || attack.tera == .stellar {
-            stab = nil
-        } else if attack.tera == .ordinary(type) {
-            stab = original ? 2 : 1.5
-        } else { stab = original ? 1.5 : 1 }
         return HitEvidence(base: base, effective: adjusted, components: components, ability: ability,
                            bypass: bypass, stab: stab, limitations: limits)
     }
