@@ -22,15 +22,21 @@ final class Workspace {
     private var history: [ActiveDraft] = []
     private(set) var base: UUID?
     let store: TeamLibraryStore
+    let sync: LibrarySyncCoordinator
+    var baseAdvanced: Bool {
+        guard let base else { return false }
+        return store.state.graph.heads(for: team.id) != [base]
+    }
 
     convenience init(catalog: Catalog, context: ModelContext,
                      writer: @escaping TeamLibraryStore.Writer = { try $0.save() }) throws {
         try self.init(catalog: catalog, store: TeamLibraryStore(context: context, writer: writer))
     }
 
-    init(catalog: Catalog, store: TeamLibraryStore) throws {
+    init(catalog: Catalog, store: TeamLibraryStore, transport: (any LibraryTransport)? = nil) throws {
         self.catalog = catalog
         self.store = store
+        self.sync = LibrarySyncCoordinator(store: store, transport: transport)
         let draft = store.state.active
         team = draft?.team ?? Team(catalogRevision: catalog.revision)
         selection = draft?.selection
@@ -38,6 +44,10 @@ final class Workspace {
         base = draft?.base
         savedTeams = store.state.savedTeams
         repairSelection()
+        store.didCommit = { [weak self] changed, queued in
+            if changed { self?.refreshLibrary() }
+            if queued { self?.sync.schedule() }
+        }
     }
 
     private var active: ActiveDraft {

@@ -31,6 +31,22 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
+                if workspace.baseAdvanced {
+                    Section("Newer saved work") {
+                        Text("Your open draft is unchanged. Saving it adds a separate branch to the version you opened.")
+                        if let latest = workspace.store.state.graph.current(workspace.team.id), let value = latest.team {
+                            NavigationLink("Compare with saved team") {
+                                TeamComparisonView(workspace: workspace, rightID: latest.id.uuidString)
+                            }
+                            Button("Reload saved team") { switchTo(value) }
+                        } else {
+                            NavigationLink("Review history") {
+                                TeamHistoryView(workspace: workspace, done: { dismiss() })
+                            }
+                        }
+                        Button("Save separately") { name = "\(workspace.team.name) copy"; naming = .copy }
+                    }
+                }
                 Section(workspace.team.name) {
                     Button("Save team") { name = workspace.team.name; naming = .save }
                     Button("Save a copy") { name = "\(workspace.team.name) copy"; naming = .copy }
