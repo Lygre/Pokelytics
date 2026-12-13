@@ -15,7 +15,10 @@ const swapped = load('ground-trio');
 swapped[0] = load('rillaboom')[0];
 const six = load('ground-six');
 six[5].moves[3] = 'Protect';
-const expected = {swap: swapped, six};
+const paired = load('ground-six');
+paired[2].moves[3] = 'Fire Punch';
+paired[5].moves[2] = 'Thunderbolt';
+const expected = {swap: swapped, six, paired};
 const found = new Set();
 function check(dir) {
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
@@ -39,5 +42,5 @@ function check(dir) {
     }
 }
 check(directory);
-assert.deepEqual([...found].sort(), ['six', 'swap'], 'Both actual UI export attachments are required');
+assert.deepEqual([...found].sort(), ['paired', 'six', 'swap'], 'All three actual UI export attachments are required');
 console.log('iOS UI exports preserved sets and move order, and passed Gen 9 OU validation.');

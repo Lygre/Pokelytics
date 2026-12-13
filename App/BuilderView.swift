@@ -42,7 +42,7 @@ struct BuilderView: View {
                 }
             case .exchange: ExchangeView(workspace: workspace)
             case .library: LibraryView(workspace: workspace)
-            case .starters: starters
+            case .starters: SetLibraryView(workspace: workspace)
             case .name:
                 NavigationStack {
                     Form { TextField("Team name", text: $proposedName) }
@@ -90,6 +90,8 @@ struct BuilderView: View {
                 }
             }
 
+            OverviewSummary(workspace: workspace)
+
             Section("Roster") {
                 ForEach(workspace.team.members) { member in
                     Button {
@@ -123,9 +125,9 @@ struct BuilderView: View {
                 if workspace.team.members.count < 6 {
                     Button { route = .add } label: { Label("Add member", systemImage: "plus") }
                 }
-                if workspace.team.members.isEmpty {
-                    Button { route = .starters } label: { Label("Choose a starter set", systemImage: "list.star") }
-                }
+                Button { route = .starters } label: {
+                    Label(workspace.team.members.isEmpty ? "Choose a starter set" : "Browse sets", systemImage: "list.star")
+                }.accessibilityIdentifier("browse-sets")
             }
 
             if !workspace.team.members.isEmpty { BuilderPicks(workspace: workspace) }
@@ -163,32 +165,7 @@ struct BuilderView: View {
         workspace.catalog.effectiveSpecies(for: set)?.types.map { $0.rawValue.capitalized }.joined(separator: " / ") ?? "Unknown typing"
     }
 
-    private var starters: some View {
-        NavigationStack {
-            List(workspace.catalog.sets.sorted { $0.id < $1.id }, id: \.id) { build in
-                Button {
-                    workspace.add(build.set)
-                    compactEditor = true
-                    route = nil
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(workspace.catalog.species[build.set.species]?.name ?? build.set.species).font(.headline)
-                        Text(build.purpose)
-                        Text(build.set.moves.map { workspace.catalog.moves[$0]?.name ?? $0 }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .overlay {
-                if workspace.catalog.sets.isEmpty {
-                    ContentUnavailableView("No starter sets", systemImage: "tray",
-                                           description: Text("Use Add member to start from a species."))
-                }
-            }
-            .navigationTitle("Starter sets")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { route = nil } } }
-        }
-    }
+
 }
 
 struct SpeciesMark: View {
