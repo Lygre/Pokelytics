@@ -72,4 +72,26 @@ final class EditSearchTests: XCTestCase {
         XCTAssertEqual(quick.results.count, 5)
         XCTAssertTrue(quick.results.allSatisfy { $0.edits.count == 1 })
     }
+
+    func testNoChangeDoesNotGenerateUnusedCandidates() async throws {
+        let c = try Catalog.bundled()
+        let request = EditRequest(team: try faultLine(c), goal: EditGoal(metric: .role(.hazards), desired: 1))
+        let report = try await EditSearch.quick(request, catalog: c)
+        XCTAssertEqual(report.progress.generated, 0)
+        let deep = try await DeepEditSearch.run(request, catalog: c)
+        XCTAssertEqual(deep.progress.composed, 0)
+    }
+
+    func testInvalidBoostCandidateCannotInvalidateAllResults() throws {
+        let c = try Catalog.bundled()
+        let team = try faultLine(c)
+        let member = team.members[1]
+        let context = AnalysisContext(scenario: .init(speed: [member.id: .init(speedBoost: true)]))
+        let request = EditRequest(team: team, goal: EditGoal(metric: .speed(600), desired: 1),
+                                  context: context, allowed: [.nature, .item])
+        var evaluation = try EditEvaluation(request, catalog: c)
+        let options = try evaluation.options(for: member)
+        XCTAssertTrue(options.contains { $0.edit.proposed.item == "choicescarf" })
+        XCTAssertFalse(options.contains { $0.speed == nil })
+    }
 }

@@ -4,15 +4,20 @@ public enum DeepEditSearch {
     public static func run(_ request: EditRequest, catalog: Catalog, budget: SearchBudget = .init(),
                            progress: @Sendable (SearchProgress) -> Void = { _ in }) async throws -> EditReport {
         var search = try EditEvaluation(request, catalog: catalog)
+        if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
         let within = budget.states - min(10_000, budget.states / 5 * 2)
         var lists = [[EditOption]]()
         var atomic = Set<MemberEdit>()
+        var quickPairs = Set<MemberEdit>()
         for (index, member) in search.unlocked.enumerated() {
             try Task.checkCancellation()
             search.progress.phase = "Combining fields for \(search.before.base.names[member.id] ?? member.set.species)"
             progress(search.progress)
             let singles = try search.options(for: member)
             atomic.formUnion(singles.map(\.edit))
+            // Deep has a wider shortlist. Only exclude pairs actually examined by Quick.
+            var quick = search
+            quickPairs.formUnion(quick.shortlist(singles, limit: 12).map(\.edit))
             // Divide the remaining within-member allowance fairly. Unused capacity rolls forward.
             let allocation = (within - search.progress.composed) / (search.unlocked.count - index)
             let builds = try compose(member, from: singles, search: &search, budget: budget,
@@ -39,7 +44,10 @@ public enum DeepEditSearch {
                     search.progress.depth = max(search.progress.depth, options.count)
                     // An unchanged suffix is a complete roster too. Evaluate it immediately
                     // so exhausting the budget cannot discard an already found solution.
-                    if option != nil && (options.count > 2 || options.contains(where: { !atomic.contains($0.edit) })) {
+                    let newToDeep = options.count > 2 || options.contains { choice in
+                        !(options.count == 1 ? atomic : quickPairs).contains(choice.edit)
+                    }
+                    if option != nil && newToDeep {
                         try search.consider(options)
                     }
                     guard index + 1 < lists.count else { continue }

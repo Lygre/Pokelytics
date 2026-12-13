@@ -3,6 +3,7 @@ import Foundation
 public enum EditSearch {
     public static func quick(_ request: EditRequest, catalog: Catalog) async throws -> EditReport {
         var search = try EditEvaluation(request, catalog: catalog)
+        if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
         var lists: [[EditOption]] = []
         for member in search.unlocked {
             let pool = try search.options(for: member)
@@ -37,7 +38,8 @@ public enum EditSearch {
             result.members[i].set = edit.proposed
         }
         let fresh = try search.materialize(plan.edits)
-        guard fresh.afterCount == plan.afterCount, fresh.beforeCount == plan.beforeCount,
+        guard fresh.before == plan.before, fresh.after == plan.after,
+              fresh.afterCount == plan.afterCount, fresh.beforeCount == plan.beforeCount,
               fresh.score == plan.score, fresh.warnings == plan.warnings else { throw EditError.stale }
         return result
     }
@@ -110,7 +112,8 @@ struct EditEvaluation {
             return feature.map { (member.id, $0) }
         })
         let score = TeamScorer.compare(before: before.base, after: snapshot, profile: request.profile)
-        let extraLosses = TeamRole.allCases.dropFirst(5).filter { role in
+        let extraLosses = TeamRole.allCases.filter { role in
+            guard UtilityRole(rawValue: role.rawValue) == nil else { return false }
             guard let providers = before.roles[role], !providers.isEmpty else { return false }
             return providers.keys.allSatisfy { id in options.contains { $0.edit.memberID == id } }
                 && !options.contains { $0.roles.contains(role) }
@@ -139,7 +142,15 @@ struct EditEvaluation {
         let pool = try EditCandidates.generate(for: member, request: request, catalog: catalog)
         progress.generated += pool.count
         if pool.isEmpty { rejected["No permitted alternatives for \(before.base.names[member.id] ?? member.set.species).", default: 0] += 1 }
-        return try pool.map { edit in try Task.checkCancellation(); return option(edit) }
+        return try pool.compactMap { edit in
+            try Task.checkCancellation()
+            let candidate = option(edit)
+            guard candidate.speed != nil || request.context.scenario.speed[member.id] == nil else {
+                rejected["The selected Speed modifiers no longer apply.", default: 0] += 1
+                return nil
+            }
+            return candidate
+        }
     }
 
     /// Keep repairs that don't improve the primary goal on their own.
@@ -166,6 +177,10 @@ struct EditEvaluation {
         try Task.checkCancellation()
         progress.evaluated += 1
         progress.depth = max(progress.depth, options.count)
+        guard options.allSatisfy({ $0.speed != nil || request.context.scenario.speed[$0.edit.memberID] == nil }) else {
+            rejected["The selected Speed modifiers no longer apply.", default: 0] += 1
+            return
+        }
         let values = counts(options)
         let gap = request.goal.gap(values[0])
         guard gap < request.goal.gap(initial[0]) else {
