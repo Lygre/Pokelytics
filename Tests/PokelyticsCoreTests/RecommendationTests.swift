@@ -158,6 +158,101 @@ final class RecommendationTests: XCTestCase {
         XCTAssertEqual(reused.ranked.first?.incoming.set, saved.members[0].set)
     }
 
+    func testChangingCollectionExplainsUnavailablePinsAndCountsOnlyEligibleRestorations() async throws {
+        let catalog = try Catalog.bundled()
+        var roster = try team(Array(six.prefix(3)), catalog)
+        roster.members[1].locked = true
+        let saved = try team(["rillaboom-band"], catalog)
+        var options = SearchOptions(mode: .swap)
+        options.scope = .saved
+        options.pinnedSet = "rillaboom-band"
+        options.reduceWeaknesses = [.ground]
+
+        func search(_ options: SearchOptions) async throws -> SearchReport {
+            let request = RecommendationRequest(team: roster, options: options, savedTeams: [saved])
+            return try await RecommendationEngine.search(request, catalog: catalog)
+        }
+
+        // Removing the collection limit permits only Kingambit. Iron Treads stays
+        // locked and replacing Dragonite would not reduce Ground weaknesses.
+        let hidden = try await search(options)
+        XCTAssertTrue(hidden.ranked.isEmpty)
+        XCTAssertTrue(hidden.message?.contains("outside") == true)
+        XCTAssertEqual(hidden.restoredByRemoving[.pin("rillaboom-band")], 1)
+        XCTAssertEqual(hidden.relaxations["Saved teams only"], 1)
+
+        options.scope = .all
+        let expanded = try await search(options)
+        XCTAssertEqual(expanded.ranked.map(\.outgoingID), [roster.members[0].id])
+
+        options.scope = .catalog
+        options.pinnedSet = "saved/\(saved.id.uuidString)/\(saved.members[0].id.uuidString)"
+        let reverse = try await search(options)
+        XCTAssertEqual(reverse.relaxations["Catalog only"], 1)
+        options.resist = [.fire]
+        let conflict = try await search(options)
+        XCTAssertTrue(conflict.ranked.isEmpty)
+        XCTAssertNil(conflict.relaxations["Catalog only"])
+        XCTAssertNil(conflict.restoredByRemoving[.resistance(.fire)])
+
+        options.pinnedSet = "saved/deleted"
+        let deleted = try await search(options)
+        XCTAssertTrue(deleted.message?.contains("no longer available") == true)
+        XCTAssertNil(deleted.relaxations["Catalog only"])
+    }
+
+    func testSwapPinsExplainLockedAndRemovedMembersWithoutBlockingAdditions() async throws {
+        let catalog = try Catalog.bundled()
+        var roster = try team(Array(six.prefix(3)), catalog)
+        roster.members[0].locked = true
+        var options = SearchOptions(mode: .swap)
+        options.pinnedSet = "rillaboom-band"
+        options.pinnedOutgoing = roster.members[0].id
+        func search(_ options: SearchOptions) async throws -> SearchReport {
+            try await RecommendationEngine.search(RecommendationRequest(team: roster, options: options), catalog: catalog)
+        }
+        let locked = try await search(options)
+        XCTAssertTrue(locked.ranked.isEmpty)
+        XCTAssertTrue(locked.message?.contains("locked") == true)
+        XCTAssertEqual(locked.restoredByRemoving[.pinOutgoing], 2)
+        XCTAssertNil(locked.restoredByRemoving[.locked])
+
+        options.pinnedOutgoing = UUID()
+        let removed = try await search(options)
+        XCTAssertTrue(removed.ranked.isEmpty)
+        XCTAssertTrue(removed.message?.contains("no longer on the team") == true)
+        XCTAssertEqual(removed.restoredByRemoving[.pinOutgoing], 2)
+
+        options.mode = .add
+        let additions = try await search(options)
+        XCTAssertEqual(additions.ranked.map(\.change), [.add("rillaboom-band")])
+    }
+
+    func testSpeciesAliasesShareSearchGroupsAndExclusions() async throws {
+        let catalog = try Catalog.bundled()
+        let roster = try team(["kingambit-endgame"], catalog)
+        var saved = try team(["rotomwash-pivot"], catalog)
+        saved.members[0].set.species = "rotomw"
+        var options = SearchOptions()
+        options.scope = .all
+        func search(_ options: SearchOptions) async throws -> SearchReport {
+            let request = RecommendationRequest(team: roster, options: options, savedTeams: [saved])
+            return try await RecommendationEngine.search(request, catalog: catalog)
+        }
+        options.query = "Rotom Wash"
+        options.species = "Rotom-W"
+        let matches = try await search(options)
+        XCTAssertEqual(matches.groups.map(\.species), ["rotomwash"])
+        XCTAssertEqual(matches.groups.first?.choices.count, 2)
+
+        options.query = ""
+        options.species = nil
+        options.excludedSpecies = ["rotomwash"]
+        let filtered = try await search(options)
+        XCTAssertEqual(filtered.reasons[.excludedSpecies("rotomwash")], 2)
+        XCTAssertFalse(filtered.ranked.contains { catalog.resolve($0.incoming.set.species) == "rotomwash" })
+    }
+
     func testConcurrentRequestsAndCancellation() async throws {
         let catalog = try Catalog.bundled()
         let roster = try team(six, catalog)
