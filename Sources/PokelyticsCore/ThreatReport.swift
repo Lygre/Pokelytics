@@ -103,37 +103,39 @@ public enum ThreatAnalyzer {
     public static func report(team: Team, target: ThreatTarget, scenario: AnalysisScenario = .base,
                               catalog: Catalog) -> ThreatReport {
         let set = target.knownSet(catalog: catalog)
-        let types = target.typing(catalog: catalog)
-        let ability = scenario.withAbilities ? knownAbility(set, catalog: catalog) : nil
-        let opponent = DefenderInput(types: types, ability: ability)
+        let active = scenario.opponent == target || scenario.opponent == nil
+        let opponent = BattleProfile(set: set, types: target.typing(catalog: catalog),
+                                     tera: active ? scenario.opposingTera : nil, scenario: scenario, catalog: catalog)
+        let types = opponent.types
         var outgoing: [UUID: [String: HitEvidence]] = [:]
         var incoming: [String: [UUID: HitEvidence]] = [:]
         var providers = Set<UUID>(), unknown = Set<UUID>()
-        var limits: [String] = []
+        var limits = opponent.limits
         if types.isEmpty { limits.append("Opponent unavailable in this catalog.") }
         if set == nil { limits.append("Typing only. Opposing moves, ability and Speed are unknown.") }
-        else if scenario.withAbilities, ability == nil { limits.append("Opponent ability is unconfirmed.") }
+        else if scenario.withAbilities, opponent.ability == nil, opponent.tera == nil { limits.append("Opponent ability is unconfirmed.") }
         if !scenario.withAbilities { limits.append("Ability effects disabled.") }
         for member in team.members {
             let own = member.set
-            let ownTypes = catalog.effectiveSpecies(for: own)?.types ?? []
-            let ownAbility = scenario.withAbilities ? knownAbility(own, catalog: catalog) : nil
-            var unresolved = ownTypes.isEmpty || types.isEmpty || own.moves.isEmpty
+            let profile = BattleProfile(set: own, types: catalog.effectiveSpecies(for: own)?.types ?? [],
+                                        tera: scenario.tera?.memberID == member.id ? scenario.tera?.type : nil,
+                                        scenario: scenario, catalog: catalog)
+            limits += profile.limits
+            var unresolved = profile.types.isEmpty || types.isEmpty || own.moves.isEmpty
             for raw in own.moves {
                 let id = catalog.resolve(raw)
-                let attack = AttackInput(move: id, ability: ownAbility, types: ownTypes)
-                let hit = MatchupResolver.resolve(attack: attack, defender: opponent, catalog: catalog)
+                let hit = profile.types.isEmpty ? HitEvidence.unknown("Unknown attacker.") :
+                    MatchupResolver.resolve(attack: profile.attack(id), defender: opponent.defender, catalog: catalog)
                 outgoing[member.id, default: [:]][id] = hit
                 if hit.effective == nil, catalog.moves[id]?.category != .status { unresolved = true }
-                if let value = hit.effective, value > 1, !ownTypes.isEmpty { providers.insert(member.id) }
+                if let value = hit.effective, value > 1 { providers.insert(member.id) }
             }
             if unresolved, !providers.contains(member.id) { unknown.insert(member.id) }
-            let defender = DefenderInput(types: ownTypes, ability: ownAbility)
             for raw in set?.moves ?? [] {
                 let id = catalog.resolve(raw)
-                let attack = AttackInput(move: id, ability: ability, types: types)
+                let attack = opponent.attack(id)
                 let hit = types.isEmpty ? HitEvidence.unknown("Unknown opponent.") :
-                    MatchupResolver.resolve(attack: attack, defender: defender, catalog: catalog)
+                    MatchupResolver.resolve(attack: attack, defender: profile.defender, catalog: catalog)
                 incoming[id, default: [:]][member.id] = hit
             }
         }
