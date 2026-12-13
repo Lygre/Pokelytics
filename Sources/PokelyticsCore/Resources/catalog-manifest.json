@@ -1,5 +1,5 @@
 {
-  "contentSHA256": "48ce91829edb9076fe031f2df34b65abc14a6278a75665235a6e64eb6a1f456c",
+  "contentSHA256": "1690b2537a90e9e318ae753f3c47a1df761646cc0cbb72a41b326b7abdc818a8",
   "counts": {
     "ability": 311,
     "aliases": 2222,
@@ -7,7 +7,7 @@
     "learnsets": 46803,
     "move": 950,
     "nature": 25,
-    "set": 24,
+    "set": 36,
     "species": 1419
   },
   "eligible": {
@@ -229,6 +229,6 @@
       "Standard AG"
     ]
   ],
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": "https://github.com/smogon/pokemon-showdown"
 }

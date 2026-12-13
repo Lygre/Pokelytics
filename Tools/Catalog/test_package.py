@@ -18,6 +18,40 @@ class CatalogTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
 
+    def extract_sets(self, lines, *, bad_header=False):
+        checkout = package.ROOT / ".upstream/pokemon-showdown"
+        if not (checkout / "dist/sim/index.js").is_file():
+            self.skipTest("Build pinned Showdown with Tools/Catalog/prepare.sh to test extraction")
+        tsv = self.directory / "input.tsv"
+        output = self.directory / "sets.json"
+        tsv.write_text("\n".join(lines) + "\n")
+        result = subprocess.run(["node", Path(__file__).with_name("extract.cjs"), checkout, output,
+                                 "--sets-only", tsv], text=True, capture_output=True)
+        if bad_header:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("header", result.stderr)
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(output.read_text())
+
+    def test_tsv_requires_a_known_header(self):
+        self.extract_sets(["id\tspecies", "bad\tDragonite"], bad_header=True)
+
+    def test_rejected_rows_are_retained_and_never_counted(self):
+        header = "id\tpurpose\tspecies\titem\tability\tnature\tevs\ttera\tmoves\trole\tstrategyID\tpartners\tdrawback\tivs"
+        good = ("original\tClean up\tDragonite\tHeavy-Duty Boots\tMultiscale\tAdamant\t252 Atk / 252 Spe"
+                "\tNormal\tEarthquake / Extreme Speed / Dragon Dance / Ice Spinner\tSetup\tdance\tScreen setter\tBurn\t")
+        result = self.extract_sets([
+            header, good, good, "short\tbad", good.replace("original", "bad-iv") + "32 Spe",
+            good.replace("original", "reordered").replace("Earthquake / Extreme Speed", "Extreme Speed / Earthquake"),
+            good.replace("original", "illegal").replace("Earthquake", "Spore"),
+        ])
+        self.assertEqual([r["id"] for r in result["records"]["set"]], ["original"])
+        rejected = {r["id"]: " ".join(r["reasons"]).lower() for r in result["quarantine"]}
+        for key, reason in [("original", "duplicate id"), ("short", "column"), ("bad-iv", "iv"),
+                            ("reordered", "duplicate build"), ("illegal", "spore")]:
+            self.assertIn(reason, rejected[key])
+
     def test_staging_stays_outside_resources_and_identical_rebuild_keeps_the_file(self):
         path = self.directory / "catalog.sqlite"
         data = {"metadata": {"revision": "first"}, "records": {}, "aliases": [], "learnsets": []}

@@ -24,10 +24,11 @@ def main():
     check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "SQLite integrity")
     meta = dict(db.execute("SELECT key,value FROM metadata"))
     check(meta.get("complete") == "true" and meta.get("revision") == REVISION, "fixture or wrong revision")
-    check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "1", "format or schema")
+    check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "2", "format or schema")
     check(manifest.get("source") == "https://github.com/smogon/pokemon-showdown"
           and manifest["formatID"] == "gen9ou" and manifest["revision"] == REVISION
-          and manifest["schemaVersion"] == 1, "manifest provenance")
+          and manifest["schemaVersion"] == 2, "manifest provenance")
+    check(manifest.get("quarantined") == [], "unexpected quarantined builds")
     check(manifest.get("rules") == json.loads(meta["rules"]), "inherited rules")
     check(logical_hash(db) == meta.get("contentRevision") == manifest["contentSHA256"], "logical checksum")
     counts = dict(db.execute("SELECT kind,count(*) FROM records GROUP BY kind"))
@@ -59,7 +60,10 @@ def main():
                   "unknown form trigger")
             target = ids["species"].get(rule["target"])
             check(target and target["num"] == s["num"], "invalid form target")
+    check(all(type(m.get("priority")) is int for m in ids["move"].values()), "missing move priority")
     for record in ids["set"].values():
+        check(all(record.get(field, "").strip() for field in
+                  ("role", "strategyID", "purpose", "partners", "drawback", "source")), "missing set details")
         s = record["set"]
         check(record["validated"] and record["revision"] == REVISION and record["formatID"] == meta["formatID"],
               "unvalidated candidate")

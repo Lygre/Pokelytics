@@ -36,10 +36,14 @@ public struct MoveRecord: Codable, Sendable, Hashable, Identifiable {
     public let type: PokeType
     public let category: MoveCategory
     public let power, accuracy: Int?
+    /// Base priority from the pinned move. A missing value is different from priority zero.
+    public let priority: Int?
     public let effect: String
     public let ordinaryDamage, eligible: Bool
     public init(id: String, name: String, type: PokeType, category: MoveCategory, power: Int? = nil,
-                accuracy: Int? = nil, effect: String = "", ordinaryDamage: Bool = true, eligible: Bool = true) {
+                accuracy: Int? = nil, effect: String = "", ordinaryDamage: Bool = true, eligible: Bool = true,
+                priority: Int? = nil) {
+        self.priority = priority
         self.id = id; self.name = name; self.type = type; self.category = category; self.power = power
         self.accuracy = accuracy; self.effect = effect; self.ordinaryDamage = ordinaryDamage; self.eligible = eligible
     }
@@ -60,9 +64,13 @@ public struct NatureRecord: Codable, Sendable, Hashable, Identifiable {
 }
 public struct CatalogSet: Codable, Sendable, Hashable, Identifiable {
     public let id, purpose, source: String
+    /// Authored strategic guidance is distinct from mechanical evidence inferred from the build.
+    public let role, strategyID, partners, drawback: String
     public let set: PokemonSet
     public let validated: Bool
-    public init(id: String, purpose: String, set: PokemonSet, validated: Bool, source: String = "") {
+    public init(id: String, purpose: String, set: PokemonSet, validated: Bool, source: String = "",
+                role: String = "", strategyID: String = "", partners: String = "", drawback: String = "") {
+        self.role = role; self.strategyID = strategyID; self.partners = partners; self.drawback = drawback
         self.id = id; self.purpose = purpose; self.set = set; self.validated = validated; self.source = source
     }
 }
@@ -138,7 +146,7 @@ public struct Catalog: Sendable {
         let db = try ReadOnlyDatabase(url: url)
         var metadata: [String: String] = [:]
         try db.rows("SELECT key,value FROM metadata", columns: 2) { metadata[$0[0]] = $0[1] }
-        guard metadata["schemaVersion"] == "1", metadata["formatID"] == "gen9ou",
+        guard metadata["schemaVersion"] == "2", metadata["formatID"] == "gen9ou",
               let sourceRevision = metadata["revision"], !sourceRevision.isEmpty,
               let fingerprint = metadata["contentRevision"], !fingerprint.isEmpty else { throw CatalogError.incompatible }
         let complete = metadata["complete"] == "true"
@@ -173,8 +181,13 @@ public struct Catalog: Sendable {
             guard species[row[0]] != nil, moves[row[1]] != nil else { throw CatalogError.corrupt("orphan learnset entry") }
             learnsets[row[0], default: []].insert(row[1])
         }
-        if complete && (species.count < 500 || moves.count < 400 || learnsets.count < 300 || sets.isEmpty) {
-            throw CatalogError.incomplete
+        if complete {
+            guard species.count >= 500, moves.count >= 400, learnsets.count >= 300, !sets.isEmpty,
+                  moves.values.allSatisfy({ $0.priority != nil }),
+                  sets.allSatisfy({ $0.validated && !$0.role.isEmpty && !$0.strategyID.isEmpty &&
+                      !$0.partners.isEmpty && !$0.purpose.isEmpty && !$0.drawback.isEmpty }) else {
+                throw CatalogError.incomplete
+            }
         }
         return Catalog(revision: sourceRevision + "/" + fingerprint, species: species, moves: moves, items: items, abilities: abilities,
                        natures: natures, sets: sets, learnsets: learnsets, aliases: aliases, complete: complete, sourceRevision: sourceRevision)
