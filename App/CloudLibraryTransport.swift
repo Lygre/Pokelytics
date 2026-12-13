@@ -128,6 +128,16 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
         return SyncAccount(id: user.recordName, environment: "\(identifier)/\(environment)")
     }
 
+    private func verifyAccount(_ activation: Activation) async throws {
+        guard current == activation else { throw LibraryError.stale }
+        let latest = try await account()
+        guard current == activation else { throw LibraryError.stale }
+        guard latest == activation.account else {
+            try await receiver?(activation, .accountChanged)
+            throw LibraryError.stale
+        }
+    }
+
     func start(_ activation: Activation, metadata: SyncMetadata, receiver: @escaping LibraryReceiver) async throws {
         guard let database = container?.privateCloudDatabase, metadata.account == activation.account else {
             throw LibraryError.stale
@@ -136,6 +146,7 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
         current = activation
         blocked = false
         fields = metadata.fields
+        try await verifyAccount(activation)
         do {
             _ = try await database.recordZone(for: CloudRecord.zone)
         } catch let error as CKError where error.code == .zoneNotFound || error.code == .userDeletedZone {
@@ -145,10 +156,10 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
                 try await receiver(activation, .zoneLost)
                 return
             }
-            guard current == activation else { return }
+            try await verifyAccount(activation)
             _ = try await database.save(CKRecordZone(zoneID: CloudRecord.zone))
         }
-        guard current == activation else { return }
+        try await verifyAccount(activation)
         let state = try metadata.checkpoint.map { try JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
         let config = CKSyncEngine.Configuration(database: database, stateSerialization: state, delegate: self)
         engine = CKSyncEngine(config)
@@ -193,12 +204,8 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
                                    syncEngine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
         guard engine === syncEngine, let current, !blocked, !pending.isEmpty else { return nil }
         do {
-            let account = try await account()
-            guard engine === syncEngine, self.current == current else { return nil }
-            guard account == current.account else {
-                try await receiver?(current, .accountChanged)
-                return nil
-            }
+            try await verifyAccount(current)
+            guard engine === syncEngine else { return nil }
             let scoped = syncEngine.state.pendingRecordZoneChanges.filter { context.options.scope.contains($0) }
             var records: [CKRecord] = []
             for case .saveRecord(let id) in scoped {
@@ -265,6 +272,7 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
 
     private func apply(_ records: [CKRecord], sent: Bool, to activation: Activation) async throws {
         guard current == activation, let receiver else { throw LibraryError.stale }
+        if !records.isEmpty { try await verifyAccount(activation) }
         var values: [SyncRecord] = []
         var tags: [String: Data] = [:]
         for record in records where record.recordID.zoneID == CloudRecord.zone {
