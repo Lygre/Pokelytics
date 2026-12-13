@@ -34,6 +34,9 @@ final class Workspace {
     private(set) var dirty = false
     private(set) var savedTeams: [Team] = []
     private var history: [(team: Team, selected: UUID?)] = []
+    // SwiftData's main context can outlive its container. The loading task ends
+    // before the first edit, so the workspace must retain both for every fetch.
+    @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let writer: (ModelContext) throws -> Void
     private let draftKey = "active-draft-v1"
@@ -41,6 +44,7 @@ final class Workspace {
     init(catalog: Catalog, context: ModelContext,
          writer: @escaping (ModelContext) throws -> Void = { try $0.save() }) throws {
         self.catalog = catalog
+        self.container = context.container
         self.context = context
         self.writer = writer
         team = Team(catalogRevision: catalog.revision)
