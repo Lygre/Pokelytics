@@ -34,6 +34,8 @@ extension JourneyTests {
         scroll(until: overview, pane: .roster, upward: false)
         XCTAssertTrue(overview.label.contains("Corviknight"), overview.label)
         overview.tap()
+        XCTAssertTrue(app.buttons["overview-fix-pin-species-corviknight"].waitForExistence(timeout: 5))
+        capture("Pinned concern overview")
         tap("overview-fix-pin-species-corviknight")
         XCTAssertTrue(app.buttons["run-quick"].firstMatch.waitForExistence(timeout: 10))
     }
@@ -56,11 +58,13 @@ extension JourneyTests {
         tap("analysis-speed")
         let tie = app.descendants(matching: .any).matching(identifier: "speed-tie-156").firstMatch
         scroll(until: tie)
+        capture("Speed tiers")
         tab("Weakness")
         tap("analysis-tera")
         tap("tera-dragonite")
         let ground = app.descendants(matching: .any).matching(identifier: "tera-effect-ground").firstMatch
         scroll(until: ground)
+        capture("Tera preview")
         let reset = app.buttons["tera-reset"]
         scroll(until: reset, upward: false)
         reset.tap()
@@ -70,6 +74,7 @@ extension JourneyTests {
         tap("bench-irontreads")
         let loss = app.staticTexts["Last provider lost"].firstMatch
         scroll(until: loss)
+        capture("Bench preview")
         tab("Builder")
         XCTAssertEqual(exportText(), original)
     }
