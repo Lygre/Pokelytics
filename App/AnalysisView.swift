@@ -4,69 +4,102 @@ import PokelyticsCore
 struct AnalysisView: View {
     let workspace: Workspace
     let weakness: Bool
-    @Environment(\.colorScheme) private var scheme
     @State private var hideNeutral = false
 
-    // Keep the multiplier readable on white cells as well as dark grouped lists.
-    private var weaknessColor: Color {
-        scheme == .dark ? Color(red: 1, green: 0.71, blue: 0.34) : Color(red: 0.65, green: 0.23, blue: 0.03)
-    }
-
     var body: some View {
-        NavigationStack {
+        @Bindable var model = workspace.analysis
+        let input = AnalysisInput(workspace)
+        let tab: Destination = weakness ? .weakness : .coverage
+        let path = weakness ? $model.weaknessPath : $model.coveragePath
+        NavigationStack(path: path) {
             Group {
                 if workspace.team.members.isEmpty {
                     ContentUnavailableView("Your roster is empty", systemImage: "person.3",
                                            description: Text("Add a member in Builder to see its matchups."))
-                } else {
-                    results(TeamAnalyzer.analyze(workspace.team, catalog: workspace.catalog))
-                }
+                } else if let report = input.current(model) {
+                    results(report)
+                } else { ProgressView("Checking matchups") }
             }
             .navigationTitle(weakness ? "Weakness" : "Coverage")
+            .navigationDestination(for: AnalysisRoute.self) { route in
+                switch route {
+                case .threats: ThreatView(workspace: workspace)
+                case .threat(let target): ThreatDetail(workspace: workspace, target: target)
+                case .speed: SpeedView(workspace: workspace)
+                case .dependencies(let member): DependencyView(workspace: workspace, initial: member)
+                case .tera(let member): TeraPreviewView(workspace: workspace, initial: member)
+                case .defense(let type): DefenseDetail(workspace: workspace, type: type)
+                }
+            }
+        }
+        .refreshingAnalysis(workspace, input: input)
+        .onChange(of: path.wrappedValue) { old, new in
+            guard new.count < old.count else { return }
+            switch old.last {
+            case .threat, .tera, .speed:
+                if case .threat(let previous) = new.last { model.select(previous) }
+                else { model.select(nil) }
+                model.tera = nil
+                model.speed = [:]
+                model.trickRoom = false
+                model.opponentSpeed = .init()
+                model.benchmark = nil
+            default: break
+            }
+        }
+        .onChange(of: workspace.destination) { old, next in
+            if old == tab && next != tab {
+                model.reset()
+                path.wrappedValue = []
+            }
+        }
+        .onDisappear {
+            guard workspace.destination != tab else { return }
+            model.reset()
+            path.wrappedValue = []
+        }
+        .onChange(of: workspace.team.id) {
+            model.reset()
+            path.wrappedValue = []
         }
     }
 
-    private func results(_ snapshot: TeamSnapshot) -> some View {
-        List {
-            if !snapshot.missing.isEmpty {
+    private func results(_ report: TeamReport) -> some View {
+        @Bindable var model = workspace.analysis
+        let snapshot = report.base
+        return List {
+            Section {
+                if weakness {
+                    NavigationLink(value: AnalysisRoute.tera(nil)) { Label("Preview Tera", systemImage: "sparkles") }
+                        .accessibilityIdentifier("analysis-tera")
+                    Toggle("With abilities", isOn: $model.withAbilities)
+                        .accessibilityIdentifier("analysis-abilities")
+                    Text(model.withAbilities ? "Base → effective. Tap an incoming type for sources." : "Base typing only.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    NavigationLink(value: AnalysisRoute.threats) { Label("Threats", systemImage: "scope") }
+                        .accessibilityIdentifier("analysis-threats")
+                    NavigationLink(value: AnalysisRoute.speed) { Label("Speed", systemImage: "speedometer") }
+                        .accessibilityIdentifier("analysis-speed")
+                    NavigationLink(value: AnalysisRoute.dependencies(nil)) { Label("Dependencies", systemImage: "person.2") }
+                        .accessibilityIdentifier("analysis-dependencies")
+                }
+            }
+            if !report.limitations.isEmpty {
                 Section("Partial analysis") {
-                    ForEach(snapshot.missing.indices, id: \.self) { Text(snapshot.missing[$0]) }
+                    ForEach(report.limitations.indices, id: \.self) { Text(report.limitations[$0]) }
                 }
             }
             if weakness {
                 Section {
                     Toggle("Hide neutral matchups", isOn: $hideNeutral)
-                    ScrollView(.horizontal) {
-                        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
-                            GridRow {
-                                Text("Incoming")
-                                ForEach(workspace.team.members, id: \.id) { member in
-                                    Text(snapshot.names[member.id] ?? member.set.species)
-                                }
-                            }.font(.subheadline.bold())
-                            ForEach(PokeType.allCases, id: \.self) { type in
-                                GridRow {
-                                    Text(type.rawValue.capitalized)
-                                    ForEach(workspace.team.members, id: \.id) { member in
-                                        let value = snapshot.defense[type]?.multipliers[member.id]
-                                        let label = multiplierText(value)
-                                        let weak = (value ?? 1) >= 2
-                                        let hidden = hideNeutral && value == 1
-                                        Text(hidden ? "" : label)
-                                            .fontWeight(weak ? .bold : .regular)
-                                            .foregroundStyle(weak ? weaknessColor : Color.primary)
-                                            .accessibilityLabel("\(type.rawValue) against \(snapshot.names[member.id] ?? member.set.species), \(label)")
-                                            .accessibilityHidden(hidden)
-                                    }
-                                }
-                            }
-                        }.padding(.vertical, 8)
-                    }
+                    MatchupGrid(report: report, hideNeutral: hideNeutral)
                 }
                 Section("Incoming matchups") {
                     ForEach(PokeType.allCases, id: \.self) { type in
-                        if let row = snapshot.defense[type] {
+                        if let row = report.defense[type] {
                             DisclosureGroup {
+                                NavigationLink("See sources and find a fix", value: AnalysisRoute.defense(type))
                                 ForEach([0.0, 0.25, 0.5, 1, 2, 4], id: \.self) { multiplier in
                                     let ids = row.providers(taking: multiplier)
                                     if !ids.isEmpty {
@@ -82,7 +115,7 @@ struct AnalysisView: View {
                     }
                 }
             } else {
-                Section("Super-effective coverage") {
+                Section("Super-effective coverage · Base typing") {
                     ForEach(PokeType.allCases, id: \.self) { type in
                         if let row = snapshot.offense[type] {
                             DisclosureGroup {
@@ -103,7 +136,9 @@ struct AnalysisView: View {
                 }
             }
             Section("Model assumptions") {
-                Text(TeamAnalyzer.assumptions)
+                if weakness { Text(MatchupResolver.assumptions) }
+                else { Text(TeamAnalyzer.assumptions) }
+                Text("Analysis \(report.analysisVersion) · Catalog \(report.catalogRevision.suffix(10))")
                 ForEach(snapshot.excludedMoves.indices, id: \.self) {
                     Text("Excluded move · " + snapshot.excludedMoves[$0])
                 }
@@ -132,7 +167,7 @@ func defenseSummary(_ row: DefenseEvidence) -> String {
         .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
 }
 
-private func multiplierText(_ value: Double?) -> String {
+func multiplierText(_ value: Double?) -> String {
     switch value {
     case 0: "0×"
     case 0.25: "¼×"
@@ -141,5 +176,37 @@ private func multiplierText(_ value: Double?) -> String {
     case 2: "2×"
     case 4: "4×"
     default: "Unknown"
+    }
+}
+
+private struct DefenseDetail: View {
+    let workspace: Workspace
+    let type: PokeType
+
+    var body: some View {
+        List {
+            if let report = AnalysisInput(workspace).current(workspace.analysis) {
+                Section("Ordinary attack · No bypass") {
+                    ForEach(workspace.team.members) { member in
+                        let name = report.base.names[member.id] ?? member.set.species
+                        let hit = report.hits[type]?[member.id]
+                        VStack(alignment: .leading) {
+                            LabeledContent(name, value: multiplierText(hit?.base) + " → " + multiplierText(hit?.effective))
+                            if let ability = hit?.ability {
+                                Text(workspace.catalog.abilities[ability]?.name ?? ability).font(.footnote)
+                                Text("Mold Breaker can bypass this ability. Type immunities remain.").font(.caption)
+                            }
+                        }
+                    }
+                }
+                Button("Find another resistance or immunity") {
+                    workspace.requestFix(.resistance(type), context: report.context)
+                }.disabled(!report.canSearch)
+                Button("Reduce this weakness") {
+                    workspace.requestFix(.weakness(type), context: report.context)
+                }.disabled(!report.canSearch)
+                Text(MatchupResolver.assumptions).font(.footnote)
+            }
+        }.navigationTitle(type.rawValue.capitalized)
     }
 }

@@ -1,0 +1,76 @@
+import PokelyticsCore
+import SwiftUI
+
+/// The type column remains stationary while the six member columns scroll.
+/// Large text and VoiceOver use an equivalent list with one labelled value per row.
+struct MatchupGrid: View {
+    let report: TeamReport
+    let hideNeutral: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @ScaledMetric private var rowHeight: CGFloat = 34
+    @State private var list = false
+
+    private var warningColor: Color {
+        scheme == .dark ? Color(red: 1, green: 0.71, blue: 0.34) : Color(red: 0.65, green: 0.23, blue: 0.03)
+    }
+
+    var body: some View {
+        if !size.isAccessibilitySize && !voiceOver {
+            Toggle("List by type", isOn: $list)
+        }
+        if list || size.isAccessibilitySize || voiceOver {
+            ForEach(PokeType.allCases.sorted { (report.defense[$0]?.risk ?? 0) > (report.defense[$1]?.risk ?? 0) }, id: \.self) { type in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(type.rawValue.capitalized).font(.headline)
+                    ForEach(report.team.members) { member in
+                        if !hideNeutral || report.defense[type]?.multipliers[member.id] != 1 {
+                            cell(type, member: member, named: true)
+                        }
+                    }
+                }
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Incoming").bold().frame(height: rowHeight)
+                    ForEach(PokeType.allCases, id: \.self) { type in
+                        Text(type.rawValue.capitalized).frame(height: rowHeight)
+                    }
+                }.fixedSize()
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 18) {
+                        ForEach(report.team.members) { member in
+                            VStack(spacing: 0) {
+                                Text(report.base.names[member.id] ?? member.set.species).bold().frame(height: rowHeight)
+                                ForEach(PokeType.allCases, id: \.self) { type in
+                                    cell(type, member: member, named: false).frame(height: rowHeight)
+                                }
+                            }.fixedSize()
+                        }
+                    }
+                }
+            }.font(.subheadline)
+        }
+    }
+
+    private func cell(_ type: PokeType, member: Member, named: Bool) -> some View {
+        let value = report.defense[type]?.multipliers[member.id]
+        let base = report.base.defense[type]?.multipliers[member.id]
+        let name = report.base.names[member.id] ?? member.set.species
+        let hidden = hideNeutral && value == 1
+        let label = (base != value ? multiplierText(base) + " → " : "") + multiplierText(value)
+        let weak = (value ?? 1) >= 2
+        return HStack {
+            if named { Text(name); Spacer() }
+            Text(hidden ? "" : label)
+                .monospacedDigit()
+                .fontWeight(weak ? .bold : .regular)
+                .foregroundStyle(weak ? warningColor : Color.primary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(type.rawValue) against \(name), \(label)")
+        .accessibilityHidden(hidden)
+    }
+}
