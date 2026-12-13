@@ -19,14 +19,18 @@ final class LibrarySyncCoordinator {
         self.now = now
     }
 
-    var pending: Int { store.state.outbox.count }
+    var pending: Int {
+        if enabled, store.state.sync.account == nil { return store.state.outgoing.count }
+        return store.state.outbox.count
+    }
     var available: Bool { transport != nil }
     var enabled: Bool { store.state.sync.enabled }
     var exchanging: Bool { request != nil }
     var lastExchange: Date? { store.state.sync.lastExchange }
     var zoneLost: Bool { store.state.sync.zoneLost }
     var status: String {
-        if issue != nil || requiresChoice || zoneLost || !store.state.sync.quarantine.isEmpty { return "Needs attention" }
+        if issue != nil || requiresChoice || zoneLost || !store.state.sync.quarantine.isEmpty
+            || (enabled && !available) { return "Needs attention" }
         guard enabled else { return store.state.sync.account == nil ? "On this device" : "Paused" }
         return pending > 0 || lastExchange == nil || exchanging ? "Waiting to sync" : "Synced"
     }
@@ -118,13 +122,29 @@ final class LibrarySyncCoordinator {
         } catch {
             guard request == id else { return }
             activation = nil
-            issue = issue ?? "Sync paused during exchange. Check iCloud, storage and connectivity, then retry."
+            issue = issue ?? CloudLibraryTransport.guidance(error)
             await transport.stop()
         }
     }
 
     private func receive(_ event: LibraryEvent, from sender: Activation) async throws {
         guard activation == sender, enabled, store.state.sync.account == sender.account else { return }
+        do {
+            try await consume(event)
+        } catch {
+            // Invalidate the session at the single-writer boundary as well as
+            // in CloudKit. A delayed stateUpdate must never commit past a
+            // failed local write, even when a different transport is injected.
+            if activation == sender {
+                activation = nil
+                issue = issue ?? "Couldn’t store incoming changes. Check device storage, then sync again."
+                await transport?.stop()
+            }
+            throw error
+        }
+    }
+
+    private func consume(_ event: LibraryEvent) async throws {
         switch event {
         case .accountChanged:
             await pause()

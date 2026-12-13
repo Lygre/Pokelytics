@@ -109,3 +109,74 @@ final class LibrarySyncTests: XCTestCase {
         XCTAssertTrue(right.savedTeams.isEmpty)
     }
 }
+
+extension LibrarySyncTests {
+    @MainActor
+    func testFailedFetchCannotAdvanceCheckpoint() async throws {
+        let transport = FakeLibraryTransport()
+        let editor = try workspace(transport)
+        let container = editor.store.container
+        var writable = true
+        let writer = try TeamLibraryStore(context: ModelContext(container)) {
+            guard writable else { throw CocoaError(.fileWriteOutOfSpace) }
+            try $0.save()
+        }
+        let client = try Workspace(catalog: editor.catalog, store: writer, transport: transport)
+        await client.sync.enable()
+        let session = await transport.activation
+        let receiver = await transport.receiver
+        let current = try XCTUnwrap(session)
+        let send = try XCTUnwrap(receiver)
+        writable = false
+        do {
+            try await send(current, .received([.version(.init(team: Team()))], fields: [:]))
+            XCTFail("A failed local write must interrupt the fetch.")
+        } catch {}
+        writable = true
+        try await send(current, .checkpoint(Data([9])))
+        XCTAssertNil(writer.state.sync.checkpoint)
+        XCTAssertTrue(client.savedTeams.isEmpty)
+        XCTAssertEqual(client.sync.status, "Needs attention")
+    }
+
+    @MainActor
+    func testLostZoneNeedsDecisionBeforeRepopulation() async throws {
+        let transport = FakeLibraryTransport()
+        let editor = try workspace(transport)
+        XCTAssertTrue(editor.save())
+        await editor.sync.enable()
+        let first = await transport.take()
+        let session = await transport.activation
+        let receiver = await transport.receiver
+        try await receiver?(XCTUnwrap(session), .zoneLost)
+        XCTAssertTrue(editor.sync.zoneLost)
+        await editor.sync.resumeIfEnabled()
+        await editor.sync.syncNow()
+        let held = await transport.take()
+        XCTAssertTrue(held.isEmpty)
+        XCTAssertEqual(editor.savedTeams.count, 1)
+        await editor.sync.enable(recreateZone: true)
+        let rebuilt = await transport.take()
+        XCTAssertEqual(rebuilt, first)
+        XCTAssertFalse(editor.sync.zoneLost)
+    }
+
+    @MainActor
+    func testPauseCoalescesOfflineTypingAndIgnoresOldAcknowledgement() async throws {
+        let transport = FakeLibraryTransport()
+        let editor = try workspace(transport)
+        await editor.sync.enable()
+        await editor.sync.pause()
+        editor.renameDraft("One")
+        editor.renameDraft("Two")
+        editor.renameDraft("Three")
+        XCTAssertEqual(editor.sync.pending, 1)
+        await editor.sync.syncNow()
+        let paused = await transport.take()
+        XCTAssertTrue(paused.isEmpty)
+        await editor.sync.enable()
+        let changes = await transport.take()
+        XCTAssertEqual(changes.map(\.sequence), [3])
+        XCTAssertEqual(editor.sync.pending, 0)
+    }
+}

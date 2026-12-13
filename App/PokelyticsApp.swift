@@ -48,11 +48,17 @@ private struct AppRoot: View {
                     try Catalog.bundled()
                 }.value
                 let store = try LibraryBootstrap(legacyName: storeName).open()
-                workspace = try Workspace(catalog: catalog, store: store)
+                let editor = try Workspace(catalog: catalog, store: store, transport: CloudLibraryTransport.live())
+                workspace = editor
+                await editor.sync.resumeIfEnabled()
             } catch { failure = error.localizedDescription }
         }
         .onChange(of: phase) { _, value in
-            if value != .active { workspace?.persistDraft() }
+            guard let workspace else { return }
+            if value != .active { workspace.persistDraft() }
+            if value == .background || value == .active {
+                Task { await workspace.sync.resumeIfEnabled() }
+            }
         }
     }
 }
