@@ -4,7 +4,7 @@ public enum ActionMode: String, CaseIterable, Sendable { case add, swap }
 
 public enum CandidateScope: String, CaseIterable, Sendable { case catalog, saved, all }
 
-public struct SearchOptions: Sendable {
+public struct SearchOptions: Equatable, Sendable {
     public var scope: CandidateScope = .catalog
     public var mode: ActionMode?
     public var query = ""
