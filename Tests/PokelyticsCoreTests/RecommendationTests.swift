@@ -253,6 +253,86 @@ final class RecommendationTests: XCTestCase {
         XCTAssertFalse(filtered.ranked.contains { catalog.resolve($0.incoming.set.species) == "rotomwash" })
     }
 
+    func testIncompleteRosterNamesMissingBuildFieldsAlongsideUnknownMoves() async throws {
+        let catalog = try Catalog.bundled()
+        var draft = try team(Array(six.prefix(2)), catalog)
+        draft.members[0].set.ability = nil
+        draft.members[1].set.nature = nil
+        draft.members[1].set.moves = ["missing-move"]
+        let report = try await RecommendationEngine.search(RecommendationRequest(team: draft), catalog: catalog)
+        XCTAssertTrue(report.isPartial)
+        XCTAssertTrue(report.ranked.isEmpty)
+        let message = try XCTUnwrap(report.message)
+        XCTAssertTrue(message.contains("Kingambit · Choose an ability."))
+        XCTAssertTrue(message.contains("Iron Treads · Choose a nature"))
+        XCTAssertTrue(message.contains("Iron Treads has an unresolved move"))
+        XCTAssertEqual(report.baseline.defense[.ground]?.weak, 2)
+    }
+
+    func testCompiledFiltersMatchFullRosterAnalysis() async throws {
+        let catalog = try Catalog.bundled()
+        let index = RecommendationIndex(catalog: catalog)
+        for record in catalog.sets {
+            let features = TeamAnalyzer.compile(record.set, catalog: catalog)
+            for type in PokeType.allCases {
+                XCTAssertEqual(features.coverageMask.contains(type), features.coverage[type] != nil)
+                XCTAssertEqual(features.stabMask.contains(type), features.stab[type] != nil)
+            }
+            for role in UtilityRole.allCases {
+                XCTAssertEqual(features.roleMask.contains(role), features.utility[role] != nil)
+            }
+        }
+
+        // Independently rebuild the applied roster for every legal, unlocked
+        // action. Filtering that evidence must give exactly the indexed results.
+        for (count, mode) in [(3, ActionMode.add), (3, .swap), (6, .swap)] {
+            var roster = try team(Array(six.prefix(count)), catalog)
+            roster.members[2].locked = true
+            let request = RecommendationRequest(team: roster, options: SearchOptions(mode: mode))
+            let all = try await RecommendationEngine.search(request, catalog: catalog, index: index)
+            XCTAssertFalse(all.ranked.isEmpty)
+            for choice in all.ranked {
+                var copy = roster
+                _ = try RecommendationEngine.apply(choice, currentRequest: request, team: &copy, catalog: catalog)
+                let recomputed = TeamAnalyzer.analyze(copy, catalog: catalog)
+                XCTAssertEqual(choice.after, recomputed)
+                XCTAssertEqual(choice.score, TeamScorer.compare(before: all.baseline, after: recomputed))
+                for row in recomputed.defense.values {
+                    XCTAssertEqual(row.weak, row.providers(taking: 2).count + row.providers(taking: 4).count)
+                    XCTAssertEqual(row.fourfold, row.providers(taking: 4).count)
+                    XCTAssertEqual(row.resistant, row.providers(taking: 0.25).count + row.providers(taking: 0.5).count)
+                    XCTAssertEqual(row.immune, row.providers(taking: 0).count)
+                    XCTAssertEqual(row.neutral, row.providers(taking: 1).count)
+                }
+            }
+            var filters: [SearchOptions] = []
+            for role in UtilityRole.allCases {
+                var options = request.options
+                options.requiredRoles = [role]
+                filters.append(options)
+            }
+            var mixed = request.options
+            mixed.keepCoverage = [.water, .fairy]
+            mixed.requiredRoles = [.hazardRemoval, .hazards]
+            filters.append(mixed)
+            mixed.reduceWeaknesses = [.ground]
+            filters.append(mixed)
+            for options in filters {
+                let narrowed = RecommendationRequest(team: roster, options: options)
+                let actual = try await RecommendationEngine.search(narrowed, catalog: catalog, index: index)
+                let expected = all.ranked.filter { choice in
+                    options.requiredRoles.allSatisfy { choice.after.roles[$0]?.isEmpty == false }
+                        && options.keepCoverage.allSatisfy { (choice.after.offense[$0]?.count ?? 0) > 0 }
+                        && options.reduceWeaknesses.allSatisfy {
+                            (choice.after.defense[$0]?.weak ?? 0) < (all.baseline.defense[$0]?.weak ?? 0)
+                        }
+                }
+                XCTAssertEqual(actual.ranked.map(\.id), expected.map(\.id))
+                XCTAssertEqual(actual.ranked.map(\.quarterPoints), expected.map(\.quarterPoints))
+            }
+        }
+    }
+
     func testConcurrentRequestsAndCancellation() async throws {
         let catalog = try Catalog.bundled()
         let roster = try team(six, catalog)

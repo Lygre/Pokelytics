@@ -27,11 +27,11 @@ public enum UtilityRole: String, CaseIterable, Codable, Hashable, Sendable {
 
 public struct DefenseEvidence: Equatable, Sendable {
     public let multipliers: [UUID: Double]
-    public var weak: Int { multipliers.values.filter { $0 >= 2 }.count }
-    public var fourfold: Int { multipliers.values.filter { $0 == 4 }.count }
-    public var resistant: Int { multipliers.values.filter { $0 > 0 && $0 < 1 }.count }
-    public var immune: Int { multipliers.values.filter { $0 == 0 }.count }
-    public var neutral: Int { multipliers.values.filter { $0 == 1 }.count }
+    public var weak: Int { multipliers.values.lazy.filter { $0 >= 2 }.count }
+    public var fourfold: Int { multipliers.values.lazy.filter { $0 == 4 }.count }
+    public var resistant: Int { multipliers.values.lazy.filter { $0 > 0 && $0 < 1 }.count }
+    public var immune: Int { multipliers.values.lazy.filter { $0 == 0 }.count }
+    public var neutral: Int { multipliers.values.lazy.filter { $0 == 1 }.count }
     public var risk: Int {
         let w = weak, answers = resistant + immune
         return 2 * max(0, w - 1) + fourfold + max(0, min(w, 2) - answers)
@@ -50,6 +50,26 @@ public struct OffenseEvidence: Equatable, Sendable {
     }
 }
 
+/// A small in-memory index for the 18 types or five roles. Bit positions depend
+/// only on enum declaration order and are never persisted across revisions.
+struct FeatureMask<Feature: CaseIterable & Equatable & Sendable>: Equatable, Sendable where Feature.AllCases == [Feature] {
+    private var bits: UInt32 = 0
+
+    init(_ features: some Sequence<Feature>) {
+        for feature in features { bits |= Self.bit(for: feature) }
+    }
+
+    private static func bit(for feature: Feature) -> UInt32 {
+        guard let index = Feature.allCases.firstIndex(of: feature), index < UInt32.bitWidth else {
+            preconditionFailure("Feature does not fit the catalog mask")
+        }
+        return 1 << index
+    }
+
+    func contains(_ feature: Feature) -> Bool { bits & Self.bit(for: feature) != 0 }
+    mutating func formUnion(_ other: Self) { bits |= other.bits }
+}
+
 public struct MemberFeatures: Equatable, Sendable {
     public let name: String
     public let incoming: [PokeType: Double]
@@ -58,6 +78,8 @@ public struct MemberFeatures: Equatable, Sendable {
     public let utility: [UtilityRole: [String]]
     public let missing: [String]
     public let excludedMoves: [String]
+    let coverageMask, stabMask: FeatureMask<PokeType>
+    let roleMask: FeatureMask<UtilityRole>
 }
 
 public struct TeamSnapshot: Equatable, Sendable {
@@ -113,7 +135,9 @@ public enum TeamAnalyzer {
             }
         }
         return MemberFeatures(name: name, incoming: incoming, coverage: coverage, stab: stab,
-                              utility: roles, missing: missing, excludedMoves: excluded)
+                              utility: roles, missing: missing, excludedMoves: excluded,
+                              coverageMask: FeatureMask(coverage.keys), stabMask: FeatureMask(stab.keys),
+                              roleMask: FeatureMask(roles.keys))
     }
 
     public static func analyze(_ team: Team, catalog: Catalog) -> TeamSnapshot {
