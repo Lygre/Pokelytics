@@ -101,6 +101,74 @@ final class ExchangeTests: XCTestCase {
         XCTAssertEqual(adopted.name, active.name)
     }
 
+    func testAmbiguousMarkersAndMalformedStatsCannotEraseInput() throws {
+        let active = Team()
+        for (text, field, line) in [
+            ("Rotom-Wash (F) (M)", "Gender", 1),
+            ("Rotom-Wash (M) (F)", "Gender", 1),
+            ("Rinse (Cycle) (Rotom-Wash)", "Nickname", 1),
+            ("Rinse @ Cycle (Rotom-Wash)", "Nickname", 1),
+            ("Rotom-Wash @@ No Item", "Item", 1),
+            ("Rotom-Wash\nEVs: 149 SpD 53", "EVs", 2),
+            ("Rotom-Wash\nIVs: 0 Atk / 29 SpD / 17 Spe + 31", "IVs", 2)
+        ] {
+            let preview = ImportPreview(text: text, mode: .replace, active: active, catalog: catalog)
+            XCTAssertThrowsError(try preview.confirmed(against: active), text)
+            XCTAssertTrue(preview.diagnostics.contains {
+                $0.severity == .blocking && $0.field == field && $0.line == line
+            }, text)
+        }
+        let valid = ImportPreview(text: "Rotom-Wash\nEVs: 149 Sp. Def / 53 Speed", mode: .newTeam,
+                                  active: active, catalog: catalog)
+        XCTAssertEqual(try valid.confirmed(against: active).members.first?.set.evs, Stats(spd: 149, spe: 53))
+    }
+
+    func testAtSignInNicknameIsNotAnItemSeparator() throws {
+        let catalog = try Catalog.bundled()
+        let active = Team()
+        for header in ["W@sh (Rotom-Wash)", "W@sh (Rotom-Wash) @ Leftovers"] {
+            let preview = ImportPreview(text: header, mode: .newTeam, active: active, catalog: catalog)
+            let draft = try preview.confirmed(against: active)
+            XCTAssertEqual(draft.members.first?.set.nickname, "W@sh")
+            XCTAssertEqual(ShowdownCodec.export(draft, catalog: catalog), header)
+        }
+    }
+
+    func testLegalityDiagnosticsLocateTheActualFieldInEachSet() throws {
+        let catalog = try Catalog.bundled()
+        let text = """
+        === [gen9ou] Review ===
+
+        Rotom-Wash
+        Ability: Torrent
+        - Hydro Pump
+        - Earthquake
+
+        Dragonite
+        - Spore
+        """
+        let preview = ImportPreview(text: text, mode: .newTeam, active: Team(), catalog: catalog)
+        for (field, line) in [("Ability", 4), ("Moves", 6), ("Moves", 9)] {
+            XCTAssertTrue(preview.diagnostics.contains {
+                $0.severity == .blocking && $0.field == field && $0.line == line
+            }, "\(preview.diagnostics)")
+        }
+    }
+
+    func testShowdownEVSafeguardsPreserveTheOriginalDraft() throws {
+        let current = Team()
+        for (level, hp, incomplete) in [(1, 0, false), (100, 0, true), (50, 4, true), (50, 5, false), (100, 4, false)] {
+            let text = "Rotom-Wash\nLevel: \(level)\nEVs: \(hp) HP\nAbility: Levitate\nCalm Nature\n- Hydro Pump"
+            let preview = ImportPreview(text: text, mode: .newTeam, active: current, catalog: catalog)
+            let draft = try preview.confirmed(against: current)
+            let problems = TeamValidator.issues(draft, catalog: catalog)
+            XCTAssertEqual(problems.contains { $0.field == "EVs" && $0.severity == .incomplete }, incomplete)
+            XCTAssertEqual(preview.diagnostics.contains { $0.line == 3 && $0.field == "EVs" }, incomplete)
+            XCTAssertEqual(draft.members.first?.set.level, level)
+            XCTAssertTrue(ShowdownCodec.export(draft, catalog: catalog).contains("EVs: \(hp) HP"))
+        }
+    }
+
     func testAppendOverflowAndDuplicateForms() throws {
         let catalog = try Catalog.bundled()
         let empty = Team()

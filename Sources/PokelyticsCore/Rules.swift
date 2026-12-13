@@ -27,13 +27,16 @@ public struct ValidationIssue: Sendable, Hashable {
     public let severity: ValidationSeverity
     public let memberID: UUID?
     public let field, message: String
+    /// Location within the ordered set, independent of import text or UI position.
+    let moveIndex: Int?
 }
 
 public enum TeamValidator {
     public static func issues(_ team: Team, catalog: Catalog) -> [ValidationIssue] {
         var result: [ValidationIssue] = []
-        func add(_ field: String, _ message: String, _ severity: ValidationSeverity = .error, member: UUID? = nil) {
-            result.append(ValidationIssue(severity: severity, memberID: member, field: field, message: message))
+        func add(_ field: String, _ message: String, _ severity: ValidationSeverity = .error,
+                 member: UUID? = nil, moveIndex: Int? = nil) {
+            result.append(ValidationIssue(severity: severity, memberID: member, field: field, message: message, moveIndex: moveIndex))
         }
         if team.formatID != "gen9ou" { add("Format", "Choose Gen 9 OU singles.") }
         if team.members.isEmpty { add("Team", "Add a member to start this team.", .incomplete) }
@@ -46,8 +49,8 @@ public enum TeamValidator {
         var nicknames: Set<String> = []
         for member in team.members {
             let set = member.set
-            func issue(_ field: String, _ message: String, _ severity: ValidationSeverity = .error) {
-                add(field, message, severity, member: member.id)
+            func issue(_ field: String, _ message: String, _ severity: ValidationSeverity = .error, moveIndex: Int? = nil) {
+                add(field, message, severity, member: member.id, moveIndex: moveIndex)
             }
             let species = catalog.effectiveSpecies(for: set)
             if let species {
@@ -81,14 +84,27 @@ public enum TeamValidator {
                 }
             }
             if let nickname = set.nickname, !nickname.isEmpty {
-                if nickname.utf16.count > 18 { issue("Nickname", "Use a nickname of at most 18 UTF-16 code units.") }
+                if nickname.utf16.count > 18 {
+                    issue("Nickname", "Use a nickname of at most 18 UTF-16 code units.")
+                } else if !ShowdownCodec.isExportableNickname(nickname) {
+                    issue("Nickname", "Use a single-line nickname without Showdown separators such as (, |, a spaced @ or a leading ===.")
+                }
                 if let other = catalog.species[catalog.resolve(nickname)], other.name.lowercased() == nickname.lowercased() {
                     if other.num != species?.num { issue("Nickname", "A nickname cannot impersonate another species.") }
                 } else if !nicknames.insert(nickname).inserted { issue("Nickname", "Each nickname must be unique.") }
             }
             if !(1...100).contains(set.level) { issue("Level", "Enter a level from 1 to 100.") }
             if Stat.allCases.allSatisfy({ (0...252).contains(set.evs[$0]) }) {
-                if set.evs.total > 510 { issue("EVs", "Use at most 510 total EVs.") }
+                let total = set.evs.total
+                if total > 510 {
+                    issue("EVs", "Use at most 510 total EVs.")
+                } else if set.level > 1 && total == 0 {
+                    // Showdown's Gen 9 OU import safeguards reject these otherwise
+                    // valid stat spreads. Preserve the exact values as editable drafts.
+                    issue("EVs", "Showdown requires at least 1 EV above level 1 in Gen 9 OU.", .incomplete)
+                } else if set.level == 50 && total.isMultiple(of: 4) {
+                    issue("EVs", "Showdown flags level 50 with an EV total divisible by 4. Review the level and EVs for Gen 9 OU.", .incomplete)
+                }
             } else { issue("EVs", "Each EV must be between 0 and 252.") }
             if !Stat.allCases.allSatisfy({ (0...31).contains(set.ivs[$0]) }) {
                 issue("IVs", "Each IV must be between 0 and 31.")
@@ -110,13 +126,13 @@ public enum TeamValidator {
             let moveIDs = set.moves.map(catalog.resolve)
             if moveIDs.isEmpty { issue("Moves", "Choose at least one move.", .incomplete) }
             if moveIDs.count > 4 || Set(moveIDs).count != moveIDs.count { issue("Moves", "Use at most four distinct moves.") }
-            for id in moveIDs {
+            for (index, id) in moveIDs.enumerated() {
                 if let move = catalog.moves[id] {
-                    if !move.eligible { issue("Moves", "\(move.name) is ineligible in Gen 9 OU.") }
+                    if !move.eligible { issue("Moves", "\(move.name) is ineligible in Gen 9 OU.", moveIndex: index) }
                     if let species, catalog.learnsets[species.id]?.contains(id) != true {
-                        issue("Moves", "\(move.name) is absent from this form’s learnset.")
+                        issue("Moves", "\(move.name) is absent from this form’s learnset.", moveIndex: index)
                     }
-                } else { issue("Moves", "Unknown move “\(id)”.") }
+                } else { issue("Moves", "Unknown move “\(id)”.", moveIndex: index) }
             }
             if !set.extraLines.isEmpty { issue("Details", "Additional Showdown fields are preserved but unchecked.", .warning) }
         }

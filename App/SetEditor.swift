@@ -422,8 +422,8 @@ private struct ShowdownNameField: View {
         }
         if isNickname {
             if text.utf16.count > 18 { return "Showdown accepts up to 18 UTF-16 code units for a nickname." }
-            if text.hasPrefix("===") || text.contains("(") || text.contains("@") || text.contains("|") {
-                return "Choose a nickname without the Showdown separators (, @, | or a leading ===."
+            if !ShowdownCodec.isExportableNickname(text) {
+                return "Avoid an opening parenthesis, a vertical bar, a spaced @ separator or a leading ===."
             }
         }
         return nil
