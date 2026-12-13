@@ -69,6 +69,18 @@ struct LibraryView: View {
                         Label("Unfinished teams (\(workspace.drafts.count))", systemImage: "doc.badge.clock")
                     }
                 }
+                Section {
+                    NavigationLink {
+                        SyncSettingsView(sync: workspace.sync)
+                    } label: {
+                        LabeledContent("iCloud sync", value: workspace.sync.status)
+                    }
+                    if workspace.store.state.graph.teamIDs.contains(where: { workspace.store.state.graph.heads(for: $0).count > 1 }) {
+                        NavigationLink("Compare conflicting saves") {
+                            TeamHistoryView(workspace: workspace, done: { dismiss() })
+                        }
+                    }
+                }
                 if workspace.store.recoveryCount > 0 {
                     Section("Needs attention") {
                         Text("\(workspace.store.recoveryCount) unrecognized records retained for recovery. Keep this local library and check for an app update.")

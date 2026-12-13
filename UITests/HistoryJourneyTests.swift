@@ -21,7 +21,7 @@ extension JourneyTests {
         XCTAssertTrue(protect.waitForExistence(timeout: 5))
         protect.tap()
         XCTAssertTrue(protect.waitForNonExistence(timeout: 5))
-        if app.frame.width <= 700 { app.navigationBars.buttons.firstMatch.tap() }
+        if app.frame.width <= 700 { returnToPreviousScreen() }
         tap("Save changes", pane: .roster)
         let edited = exportText()
         XCTAssertNotEqual(edited, original)
@@ -34,7 +34,7 @@ extension JourneyTests {
                                                         "protect", "thunderwave")).firstMatch
         scroll(until: change)
         XCTAssertTrue(change.exists)
-        app.navigationBars.buttons.firstMatch.tap()
+        returnToPreviousScreen()
         tap("Restore as new version")
         tap("Restore")
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
