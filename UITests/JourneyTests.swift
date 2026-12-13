@@ -225,8 +225,10 @@ final class JourneyTests: XCTestCase {
         let matchup = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "ground against Kingambit, 2×")).firstMatch
         scroll(until: matchup)
         XCTAssertTrue(matchup.isHittable)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Dark appearance, accessible text, landscape matrix"
+        // On rotated simulators the application crop can still use the portrait
+        // bounds. Capture the complete display so every visible column survives.
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Accessible text, landscape matrix"
         shot.lifetime = .keepAlways
         add(shot)
         XCUIDevice.shared.orientation = .portrait
