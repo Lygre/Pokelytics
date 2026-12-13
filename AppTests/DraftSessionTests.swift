@@ -108,3 +108,63 @@ final class DraftSessionTests: XCTestCase {
         XCTAssertEqual(failing.drafts, [source])
     }
 }
+
+extension DraftSessionTests {
+    @MainActor
+    func testSaveAndResumeCurrentSourceAsIndependentCopy() throws {
+        let editor = try workspace()
+        editor.renameDraft("Current")
+        let source = try XCTUnwrap(editor.drafts.first)
+        try editor.resumeAsCopy(source, saveCurrentAsCopy: true)
+        XCTAssertEqual(editor.savedTeams.first?.name, "Current copy")
+        XCTAssertEqual(editor.team.name, "Current")
+        XCTAssertNotEqual(editor.team.id, source.team?.id)
+        XCTAssertNotEqual(editor.team.id, editor.savedTeams.first?.id)
+        XCTAssertTrue(editor.dirty)
+        XCTAssertTrue(editor.drafts.isEmpty)
+        editor.persistDraft()
+        XCTAssertTrue(editor.drafts.isEmpty)
+    }
+
+    @MainActor
+    func testDiscardKeptSourceChecksSequenceAndPreservesOtherEditor() throws {
+        let editor = try workspace()
+        editor.renameDraft("Old")
+        let old = try XCTUnwrap(editor.drafts.first)
+        editor.renameDraft("Current")
+        let latest = try XCTUnwrap(editor.drafts.first)
+        XCTAssertThrowsError(try editor.discard(old))
+        XCTAssertTrue(editor.open(Team(), keepAsDraft: true))
+        editor.renameDraft("Keep this")
+        let current = editor.team
+        try editor.discard(latest)
+        XCTAssertEqual(editor.team, current)
+        XCTAssertTrue(editor.dirty)
+        XCTAssertEqual(editor.drafts.map(\.team), [current])
+        XCTAssertNil(editor.store.state.drafts.records[latest.id]?.team)
+        let foreign = DraftSnapshot(id: .init(source: UUID()), sequence: 1, device: "iPad", base: nil, team: Team())
+        try editor.store.transaction { try $0.drafts.receive(foreign) }
+        XCTAssertThrowsError(try editor.discard(foreign))
+        XCTAssertTrue(editor.drafts.contains(foreign))
+        try editor.discard(XCTUnwrap(editor.drafts.first { $0.team == current }))
+        XCTAssertFalse(editor.dirty)
+        XCTAssertEqual(editor.drafts, [foreign])
+    }
+
+    @MainActor
+    func testRetiredActiveSessionStartsFreshOnNextEdit() throws {
+        let editor = try workspace()
+        editor.renameDraft("Old")
+        let old = try XCTUnwrap(editor.drafts.first)
+        try editor.store.transaction { state in
+            try state.drafts.receive(old.retired(by: state.installation))
+        }
+        editor.persistDraft()
+        XCTAssertTrue(editor.drafts.isEmpty)
+        editor.renameDraft("New")
+        XCTAssertNil(editor.message)
+        let latest = try XCTUnwrap(editor.drafts.first)
+        XCTAssertNotEqual(latest.id, old.id)
+        XCTAssertEqual(latest.sequence, 1)
+    }
+}

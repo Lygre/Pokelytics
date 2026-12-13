@@ -36,6 +36,7 @@ private struct DraftPreview: View {
     let source: DraftSnapshot
     let done: () -> Void
     @State private var confirm = false
+    @State private var discard = false
     @State private var error: String?
 
     var body: some View {
@@ -55,6 +56,9 @@ private struct DraftPreview: View {
                     Button("Resume as copy") {
                         if workspace.dirty { confirm = true } else { resume() }
                     }
+                    if source.id.source == workspace.store.state.installation {
+                        Button("Discard this draft", role: .destructive) { discard = true }
+                    }
                     if let error { Label(error, systemImage: "exclamationmark.triangle") }
                 } footer: {
                     Text("The copy stays on this device until you edit or save it.")
@@ -63,17 +67,30 @@ private struct DraftPreview: View {
         }
         .navigationTitle("Draft preview")
         .confirmationDialog("Protect your current edits", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Save a copy and resume") {
-                if workspace.save(asCopy: true) { resume() } else { error = workspace.message }
-            }
+            Button("Save a copy and resume") { resume(saveCopy: true) }
             if workspace.canKeepDraft { Button("Keep as draft and resume") { resume() } }
             Button("Cancel", role: .cancel) {}
         }
+        .confirmationDialog("Discard this unfinished team?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Discard draft", role: .destructive) {
+                do {
+                    try workspace.discard(source)
+                    done()
+                } catch { self.error = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if source.id.session == workspace.store.state.active?.session {
+                Text("This is your open draft. Its unsaved edits will be removed. Saved versions and independent copies stay available.")
+            } else {
+                Text("Your current editor and independent copies stay unchanged.")
+            }
+        }
     }
 
-    private func resume() {
+    private func resume(saveCopy: Bool = false) {
         do {
-            try workspace.resumeAsCopy(source)
+            try workspace.resumeAsCopy(source, saveCurrentAsCopy: saveCopy)
             done()
         } catch { self.error = error.localizedDescription }
     }
