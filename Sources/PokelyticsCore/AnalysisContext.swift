@@ -105,7 +105,7 @@ public struct AnalysisContext: Hashable, Codable, Sendable {
     public init(scenario: AnalysisScenario = .base, targets: [ThreatTarget] = [], benchmark: Int? = nil) {
         self.scenario = scenario
         var seen = Set<ThreatTarget>()
-        self.targets = Array(targets.lazy.filter { seen.insert($0).inserted }.prefix(6))
+        self.targets = Array(targets.filter { seen.insert($0).inserted }.prefix(6))
         self.benchmark = benchmark
     }
 }
