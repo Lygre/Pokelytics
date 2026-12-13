@@ -8,6 +8,7 @@ Use the `feature/pokelytics-rebuild` branch. Open `Pokelytics.xcodeproj`, select
 
 ```sh
 python3 Tools/Catalog/check.py
+python3 -m unittest discover -s Tools/Catalog
 swift test
 xcodebuild -project Pokelytics.xcodeproj -scheme Pokelytics -configuration Release \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
@@ -17,7 +18,7 @@ On Linux, use Swift 6.1.2 and the SQLite development headers (`libsqlite3-dev` o
 
 ## Reproduce the reference and exercise the app
 
-The only external game-data input is the official Showdown checkout at `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7`. Use Git, Node 24.22.3, npm 11.19.1 and Python 3.12. The generator builds the lockfile-pinned upstream tools under ignored `.upstream/`, resolves inherited format rules, validates each candidate on a copy, and writes a manifest with deterministic logical checksums. The release build checks the catalog before packaging. [Pinned upstream](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
+The only external game-data input is the official Showdown checkout at `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7`. Use Git, Node 24.22.3, npm 11.19.1 and Python 3.12. The generator builds the lockfile-pinned upstream tools under ignored `.upstream/`, resolves inherited format rules, validates each candidate on a copy, and writes a manifest with deterministic logical checksums. The generator checks the bundled license and stages SQLite files outside SwiftPM resources. The release build checks provenance, eligibility counts, inherited rules and catalog integrity before packaging. [Pinned upstream](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
 
 ```sh
 Tools/Catalog/prepare.sh
@@ -58,6 +59,10 @@ The app checks roster size, species numbers across forms, field ranges, distinct
 4. Import `Fixtures/ground-six.txt`. Only swaps are available. Select Clefable in the sixth slot, change its fourth move to Protect and immediately copy the export. Save a copy, then edit it and reopen the original.
 5. For the numerical regression, run `swift test --filter ScoringTests`. With double Ground weight, the six scores in descending order are +3.00, +2.50, +2.00, −0.75, −1.00 and −2.00. The tests score the separately defined partial fixture and cover all 720 roster permutations. Hard requirements filter actions. Priorities change weights. Score is the change from the original roster in integer quarter-points.
 
+### When no change qualifies
+
+From the original trio, lock Kingambit and pin Choice Band Rillaboom in Swap mode. Require fewer Ground weaknesses and hazard removal. Replacing Iron Treads would remove Rapid Spin. Replacing Dragonite would leave two Ground weaknesses. **Change one filter** shows how many choices each adjustment restores. Tap one to rerun the search. Locks, format checks and scoring preferences stay in effect. Releasing the incoming pin lets other builds compete. A priority changes the score only.
+
 ## Verification checkpoints
 
 | Milestone | Evidence |
@@ -65,16 +70,18 @@ The app checks roster size, species numbers across forms, field ranges, distinct
 | 1 · Catalog and rules | SQLite integrity, manifest, fixture rejection, generated stat cases and all 324 standard type pairs |
 | 2 · Exchange | Line diagnostics, transactional preview, ordered semantic round trips, pinned upstream positive and negative legality cases |
 | 3 · Builder | Stable member selection, edit and undo, explicitly ordered SwiftData payloads, draft recovery, copy independence and injected storage failure tests |
-| 4 · Analysis | Live defensive, offensive and role evidence. Portable beta checks passed. Apple runtime acceptance is pending. |
+| 4 · Analysis | Live defensive, offensive and role evidence. The portable beta checks and large-text landscape matrix test passed. |
 | 5 · Recommendations | General scorer, request cancellation, pinned and grouped alternatives, filter restoration counts, stale Apply checks, benchmark and scripted device journeys |
 
-The Linux checks exercise the actual SQLite resources, Swift package and pinned simulator code. Simulator build, UI, persistence, accessibility and personal-device performance require an Apple runner. The CI workflow encodes the Apple checks. [CI configuration](.github/workflows/verify.yml) · [Device journeys](UITests/JourneyTests.swift)
+Linux CI exercises the SQLite resources, Swift package and pinned simulator code. The macOS jobs build the app and test each device family in a separate simulator. [CI configuration](.github/workflows/verify.yml) · [Device journeys](UITests/JourneyTests.swift)
 
 ### Clean-checkout results
 
-On December 12, 2026, Swift 6.1.2 on Debian 13 x86_64 passed all 24 package tests. The generator reproduced both SQLite resources byte-for-byte. The release gate rejected the fixture database. The release-built codec passed both exchange directions for five fixtures, including starting forms and nicknames. The pinned validator accepted all 24 exported builds and the restored three-member roster and rejected two invalid teams. The Xcode project file passed property-list validation, and all Swift app and test sources passed syntax parsing. The Apple SDK build and simulator tests are outstanding.
+On December 13, 2026, the clean checkout passed the unsigned simulator Release build, 35 Swift package tests and two Python catalog tests on Apple silicon with Xcode 27.3 and Swift 6.4.4. The generator reproduced the logical data and left the committed databases and reference JSON unchanged. The release gate rejected the test database. The release codec passed five fixtures in both directions. The pinned validator accepted all 24 exported sets and the restored swap and rejected both negative cases.
 
-One release benchmark on the shared Linux host (5 reported CPUs) measured 73.3 ms to cold-load the catalog and compile candidate features. The 24-build pool across six outgoing slots took 20.2 ms for the first search and 33.5 ms warm, with 108 eligible actions. Expanding the workload to 500 repeated builds across six slots took 534 ms, with 2,244 eligible actions. Cancellation returned in 5.1 ms. Peak process RSS was 61,468 KiB. These measurements include host scheduling and are specific to this Linux run.
+[Hosted verification at a5da511](https://github.com/Lygre/Pokelytics-Rebuild/actions/runs/49131020360) passed on Linux and both iOS 18.5 simulators. The iPhone SE (3rd generation) and iPad mini (A17 Pro) each passed five SwiftData tests and three UI journeys. The pinned validator accepted the actual three- and six-member exports from each device with the expected fields and move order. The matrix test checks accessibility labels through XCTest. Manual checks remain for spoken VoiceOver output, external keyboard focus, iPad Split View and a cold launch with the host network disconnected.
+
+On an M1 Mac mini running macOS 27.3, the median of three Release runs measured 47.8 ms for cold catalog loading and feature compilation, 10.5 ms for the first search and 10.1 ms warm. The actual 24 builds across six outgoing slots yielded 108 actions. The repeated 500-build workload yielded 2,244 actions in 205.7 ms. Requiring Ground and Water resistance plus hazard removal yielded 315 actions in 82.9 ms. Median cancellation latency was 0.78 ms and maximum observed process RSS was 50,528 KiB. These are Mac process measurements. Check performance separately on physical iPhones and iPads.
 
 To prepare a new custom build for the same eligibility policy as the bundled pool, add its complete set to `Tools/Catalog/sets.tsv`, regenerate, and inspect the manifest for quarantine reasons. The app can keep, edit and export a custom draft independently of whether the recommender has validation evidence for it.
 
