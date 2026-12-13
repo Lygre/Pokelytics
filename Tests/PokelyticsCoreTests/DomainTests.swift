@@ -3,6 +3,20 @@ import XCTest
 @testable import PokelyticsCore
 
 final class DomainTests: XCTestCase {
+    func testSetDetailsAndPriority() throws {
+        let catalog = try Catalog.bundled()
+        let scarf = try XCTUnwrap(catalog.sets.first { $0.id == "rotomwash-scarf" })
+        XCTAssertEqual(scarf.set.ivs.atk, 0)
+        XCTAssertEqual(scarf.set.ivs.spe, 31)
+        XCTAssertEqual(scarf.set.moves, ["hydropump", "voltswitch", "thunderbolt", "trick"])
+        XCTAssertTrue(scarf.validated)
+        XCTAssertFalse(scarf.partners.isEmpty || scarf.drawback.isEmpty || scarf.role.isEmpty)
+        XCTAssertNotEqual(scarf.strategyID, catalog.sets.first { $0.id == "rotomwash-pivot" }?.strategyID)
+        XCTAssertEqual(catalog.moves["extremespeed"]?.priority, 2)
+        XCTAssertEqual(catalog.moves["suckerpunch"]?.priority, 1)
+        XCTAssertEqual(catalog.moves["rapidspin"]?.priority, 0)
+    }
+
     private struct StatCase: Decodable {
         let species: SpeciesRecord
         let nature: NatureRecord
