@@ -4,7 +4,13 @@ import PokelyticsCore
 struct AnalysisView: View {
     let workspace: Workspace
     let weakness: Bool
+    @Environment(\.colorScheme) private var scheme
     @State private var hideNeutral = false
+
+    // Keep the multiplier readable on white cells as well as dark grouped lists.
+    private var weaknessColor: Color {
+        scheme == .dark ? Color(red: 1, green: 0.71, blue: 0.34) : Color(red: 0.65, green: 0.23, blue: 0.03)
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,9 +50,13 @@ struct AnalysisView: View {
                                     ForEach(workspace.team.members, id: \.id) { member in
                                         let value = snapshot.defense[type]?.multipliers[member.id]
                                         let label = multiplierText(value)
-                                        Text(hideNeutral && value == 1 ? "" : label)
-                                            .foregroundStyle((value ?? 1) >= 2 ? Color.orange : Color.primary)
+                                        let weak = (value ?? 1) >= 2
+                                        let hidden = hideNeutral && value == 1
+                                        Text(hidden ? "" : label)
+                                            .fontWeight(weak ? .bold : .regular)
+                                            .foregroundStyle(weak ? weaknessColor : Color.primary)
                                             .accessibilityLabel("\(type.rawValue) against \(snapshot.names[member.id] ?? member.set.species), \(label)")
+                                            .accessibilityHidden(hidden)
                                     }
                                 }
                             }
