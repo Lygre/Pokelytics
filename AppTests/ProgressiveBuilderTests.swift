@@ -132,6 +132,17 @@ final class ProgressiveBuilderTests: XCTestCase {
         XCTAssertEqual(reopened.selection, workspace.selection)
         await reopened.refreshBuilder()
         XCTAssertEqual(try suggestion(reopened).incoming, try suggestion(workspace).incoming)
+        let applied = workspace.store.state.active
+        let activeRequest = workspace.builderSearch.request?.id
+        writer.fails = true
+        workspace.undo()
+        XCTAssertNotNil(workspace.message)
+        XCTAssertEqual(workspace.store.state.active, applied)
+        XCTAssertEqual(workspace.team, applied?.team)
+        XCTAssertEqual(workspace.selection, applied?.selection)
+        XCTAssertEqual(workspace.builderSearch.request?.id, activeRequest)
+        XCTAssertTrue(workspace.canUndo)
+        writer.fails = false
         workspace.undo()
         XCTAssertEqual(workspace.team.members, before.members)
         XCTAssertEqual(workspace.selection, focus)

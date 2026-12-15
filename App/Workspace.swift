@@ -145,12 +145,17 @@ final class Workspace {
     }
 
     func undo() {
-        guard var previous = history.popLast() else { return }
+        guard var previous = history.last else { return }
         previous.team.editRevision = team.editRevision + 1
         if previous.team.id == team.id { previous.base = base }
         previous.dirty = true
-        publish(previous)
-        persistDraft()
+        // Consume the entry only after persistence succeeds. A failed Undo
+        // leaves the same comparison and selection available for a retry.
+        do {
+            try store.transaction { $0.active = previous }
+            history.removeLast()
+            publish(previous)
+        } catch { fail(error) }
     }
 
     func update(_ id: UUID, _ change: (inout Member) -> Void) {
