@@ -108,7 +108,7 @@ struct AnalysisView: View {
                                     }
                                 }
                             } label: {
-                                LabeledContent(type.rawValue.capitalized, value: defenseSummary(row))
+                                LabeledContent { Text(defenseSummary(row)) } label: { TypeBadge(type) }
                             }
                             .accessibilityIdentifier("defense-" + type.rawValue)
                         }
@@ -121,7 +121,7 @@ struct AnalysisView: View {
                             DisclosureGroup {
                                 evidence(row.moves, stab: row.stabMoves, snapshot: snapshot)
                             } label: {
-                                LabeledContent(type.rawValue.capitalized, value: "\(row.count) attackers")
+                                LabeledContent { Text("\(row.count) attackers") } label: { TypeBadge(type) }
                             }
                         }
                     }
@@ -150,15 +150,54 @@ struct AnalysisView: View {
         if moves.isEmpty { Text(snapshot.missing.isEmpty ? "No providers" : "No confirmed providers").foregroundStyle(.secondary) }
         ForEach(workspace.team.members, id: \.id) { member in
             if let list = moves[member.id] {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(snapshot.names[member.id] ?? member.set.species).font(.headline)
-                    Text(list.map { id in
-                        let name = workspace.catalog.moves[id]?.name ?? id
-                        return stab[member.id]?.contains(id) == true ? "\(name) (STAB)" : name
-                    }.joined(separator: ", ")).font(.subheadline)
+                HStack(spacing: 10) {
+                    PokemonSprite(workspace.catalog.effectiveSpecies(for: member.set), set: member.set, size: 40)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(snapshot.names[member.id] ?? member.set.species).font(.headline)
+                        ForEach(list, id: \.self) { id in
+                            AnalysisMoveLabel(id: id, catalog: workspace.catalog,
+                                              suffix: stab[member.id]?.contains(id) == true ? " (STAB)" : "")
+                                .font(.subheadline)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/// Keep the report's display name (including nicknames) next to the effective form.
+struct AnalysisPokemonLabel: View {
+    let species: SpeciesRecord?
+    let set: PokemonSet
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            PokemonSprite(species, set: set, size: 36)
+            Text(name)
+        }
+    }
+}
+
+extension AnalysisPokemonLabel {
+    init(_ member: Member, report: TeamReport, catalog: Catalog) {
+        self.init(species: catalog.effectiveSpecies(for: member.set), set: member.set,
+                  name: report.base.names[member.id] ?? member.set.species)
+    }
+}
+
+struct AnalysisMoveLabel: View {
+    let id: String
+    let catalog: Catalog
+    var suffix = ""
+
+    var body: some View {
+        let move = catalog.moves[id]
+        HStack(spacing: 6) {
+            if let move { TypeIcon(move.type) }
+            Text((move?.name ?? id) + suffix)
+        }.accessibilityElement(children: .combine)
     }
 }
 
@@ -188,10 +227,13 @@ private struct DefenseDetail: View {
             if let report = AnalysisInput(workspace).current(workspace.analysis) {
                 Section("Ordinary attack · No bypass") {
                     ForEach(workspace.team.members) { member in
-                        let name = report.base.names[member.id] ?? member.set.species
                         let hit = report.hits[type]?[member.id]
                         VStack(alignment: .leading) {
-                            LabeledContent(name, value: multiplierText(hit?.base) + " → " + multiplierText(hit?.effective))
+                            LabeledContent {
+                                Text(multiplierText(hit?.base) + " → " + multiplierText(hit?.effective))
+                            } label: {
+                                AnalysisPokemonLabel(member, report: report, catalog: workspace.catalog)
+                            }
                             if let ability = hit?.ability {
                                 Text(workspace.catalog.abilities[ability]?.name ?? ability).font(.footnote)
                                 Text("Mold Breaker can bypass this ability. Type immunities remain.").font(.caption)

@@ -1,6 +1,31 @@
 import PokelyticsCore
 import SwiftUI
 
+/// Drafts can contain duplicates. Keep one sprite per slot in roster order
+/// and expose the same lineup to VoiceOver when the row has no member names.
+struct TeamSpriteStrip: View {
+    let sets: [PokemonSet]
+    let catalog: Catalog
+
+    var body: some View {
+        if !sets.isEmpty {
+            let forms = sets.map { catalog.effectiveSpecies(for: $0) }
+            GeometryReader { bounds in
+                let side = max(1, min(36, (bounds.size.width + 4) / CGFloat(sets.count) - 4))
+                HStack(spacing: 4) {
+                    ForEach(sets.indices, id: \.self) { index in
+                        PokemonSprite(forms[index], set: sets[index], size: side)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 36)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(sets.indices.map { forms[$0]?.name ?? sets[$0].species }.joined(separator: ", "))
+        }
+    }
+}
+
 private enum NameAction: Identifiable {
     case save, copy, rename(UUID, UUID)
     var id: String {
@@ -95,6 +120,7 @@ struct LibraryView: View {
                                     Text(team.name).font(.headline)
                                     Text("\(team.members.count) members · \(team.formatID)")
                                         .font(.subheadline).foregroundStyle(.secondary)
+                                    TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
                                     if team.catalogRevision != workspace.catalog.revision {
                                         Label("Review after catalog update", systemImage: "exclamationmark.circle")
                                     }
