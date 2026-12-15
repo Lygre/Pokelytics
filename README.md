@@ -1,9 +1,11 @@
 # Pokélytics
 
-**Version 1.2 (3)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
+**Version 1.2 (4)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
 ## New in 1.2
 
+- Build 4 adds offline icons for all 540 held items. Look for the small item on a teammate’s portrait, or tap **Held item** in the editor to see the 246 eligible choices with their names and effects.
+- Add and swap suggestions show signed changes for defense and coverage. Teal means defense improved and rose means it declined. Blue means coverage improved and amber means it declined. A zero stays neutral. The same colors follow each change into the preview and its supporting evidence.
 - Browse all 1,419 species and forms with offline sprites. In **Builder → Add member**, turn off **Gen 9 OU eligible** to include restricted and cosmetic forms. Tap an entry to see its stats, abilities and shiny preview. The preview leaves the set and its export unchanged.
 - Team artwork follows the effective starting form, including form changes caused by items. Known sets use their shiny preference and separate female art where available. Check the lineup at a glance in saved teams, comparisons and version history.
 - The 18 battle types and Stellar have individual vector icons. Colored badges keep type names visible, and compact move icons also announce their type to VoiceOver. The matchup grid keeps the incoming type column in view as the team scrolls.

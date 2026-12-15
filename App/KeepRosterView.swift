@@ -285,7 +285,11 @@ struct KeepRosterView: View {
                             .accessibilityHidden(true)
                         Text(plan.edits.compactMap { plan.before.base.names[$0.memberID] }.joined(separator: " + ")).bold()
                         Text("\(plan.beforeCount) → \(plan.afterCount) · \(plan.fieldCount) field changes")
-                        if let cost = plan.warnings.first ?? plan.score.warnings.first { Text(cost).font(.footnote) }
+                        if let cost = plan.warnings.first {
+                            Text(cost).font(.footnote)
+                        } else if let note = plan.score.warningNotes.first {
+                            ScoreNoteLabel(note: note).font(.footnote)
+                        }
                     }
                 }.accessibilityIdentifier("\(prefix)-plan-\(index)")
             }
@@ -356,6 +360,9 @@ struct KeepRosterView: View {
         return Toggle(isOn: protected) {
             HStack(spacing: 6) {
                 if let type = field.moveType(in: member.set, catalog: workspace.catalog) { TypeIcon(type) }
+                if field == .item, let item = workspace.catalog.heldItem(member.set.item) {
+                    HeldItemIcon(id: item.id)
+                }
                 Text(field.title + " · " + field.value(in: member.set, catalog: workspace.catalog))
             }
         }

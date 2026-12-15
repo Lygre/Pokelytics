@@ -100,7 +100,8 @@ struct BuilderView: View {
                     } label: {
                         HStack(spacing: 12) {
                             BuildHeading(species: workspace.catalog.effectiveSpecies(for: member.set),
-                                         name: label(member), set: member.set)
+                                         name: label(member), set: member.set,
+                                         heldItem: workspace.catalog.heldItem(member.set.item))
                                 .foregroundStyle(.primary)
                             Spacer()
                             if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }

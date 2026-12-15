@@ -114,7 +114,14 @@ struct TeamComparisonView: View {
     @ViewBuilder private func fields(_ values: [TeamDiff.Field]) -> some View {
         ForEach(values.indices, id: \.self) { index in
             let value = values[index]
-            LabeledContent(value.name) { Text("\(value.left) → \(value.right)").textSelection(.enabled) }
+            if value.name == "Item" {
+                LabeledContent("Held item") {
+                    HeldItemComparison(before: value.left == "—" ? nil : value.left,
+                                       after: value.right == "—" ? nil : value.right, catalog: workspace.catalog)
+                }
+            } else {
+                LabeledContent(value.name) { Text("\(value.left) → \(value.right)").textSelection(.enabled) }
+            }
         }
     }
 

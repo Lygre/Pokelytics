@@ -149,6 +149,23 @@ final class ScoringTests: XCTestCase {
         XCTAssertEqual(permutations, 720)
     }
 
+    func testSuggestionNotesRetainIndividualMetricsAndDirections() {
+        let (_, score) = comparison(replacing: "kingambit", profile: priority)
+        // One proposal can gain and lose against different types in both metrics.
+        let expected: [(ScoreMetric, ScoreNote.Direction, String)] = [
+            (.defense, .gain, "Ground weaknesses fall from 2 to 1."),
+            (.coverage, .gain, "Gains super-effective coverage against Water."),
+            (.defense, .loss, "Ice weaknesses increase from 2 to 3."),
+            (.coverage, .loss, "Loses super-effective STAB against Ice.")
+        ]
+        let notes = score.gainNotes + score.warningNotes
+        for (metric, direction, text) in expected {
+            XCTAssertTrue(notes.contains(ScoreNote(metric: metric, direction: direction, text: text)), text)
+        }
+        let (_, removal) = comparison(replacing: "irontreads", profile: priority)
+        XCTAssertTrue(removal.warningNotes.contains { $0.metric == .role && $0.direction == .loss })
+    }
+
     func testEquippedMoveEditsPreserveMultipleMoveProviderCredit() {
         let before = TeamAnalyzer.analyze(fixture.team, catalog: fixture.catalog)
         XCTAssertEqual(TeamScorer.compare(before: before, after: before).quarterPoints, 0)
