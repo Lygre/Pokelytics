@@ -289,70 +289,138 @@ private struct LibraryBuildDetail: View {
     }
 }
 
-/// Only the recommendation engine can approve a replacement. Keep the exact
-/// request alongside the preview so a roster or saved-set change invalidates it.
+/// Bind the pinned comparison to the saved build's original version, even if
+/// its slot ID is reused later. Searching and cancelling never edit the draft.
+@MainActor
+struct LibrarySwapComparison {
+    private let selection: LibraryBuildSelection
+    private let request: RecommendationRequest
+    let report: SearchReport
+    let outgoing: Member
+
+    init(_ selection: LibraryBuildSelection, replacing id: UUID, in workspace: Workspace) async throws {
+        try selection.validate(in: workspace)
+        guard let member = workspace.team.members.first(where: { $0.id == id }) else {
+            throw RecommendationFailure.stale
+        }
+        self.selection = selection
+        outgoing = member
+        var options = SearchOptions(mode: .swap)
+        options.pinnedSet = selection.record.id
+        options.pinnedOutgoing = id
+        options.scope = selection.record.validated ? .catalog : .saved
+        request = RecommendationRequest(team: workspace.team, options: options, savedTeams: workspace.savedTeams)
+        let index = try await workspace.recommendationIndex.value()
+        report = try await RecommendationEngine.search(request, catalog: workspace.catalog, index: index)
+        try Task.checkCancellation()
+        try validate(in: workspace)
+    }
+
+    var choice: Recommendation? {
+        guard let choice = report.ranked.first, choice.incoming.id == selection.record.id,
+              choice.incoming.set == selection.record.set, choice.outgoingID == outgoing.id else { return nil }
+        return choice
+    }
+
+    func validate(in workspace: Workspace) throws {
+        try selection.validate(in: workspace)
+        guard request.team == workspace.team, request.savedTeams == workspace.savedTeams else {
+            throw RecommendationFailure.stale
+        }
+    }
+
+    func apply(in workspace: Workspace) throws {
+        try validate(in: workspace)
+        guard let choice else { throw RecommendationFailure.noLongerEligible }
+        try workspace.apply(choice, currentRequest: request)
+    }
+}
+
 private struct LibrarySwapPreview: View {
     let workspace: Workspace
     let selection: LibraryBuildSelection
     let outgoing: Member
     let applied: () -> Void
-    @State private var preview: (RecommendationRequest, Recommendation)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var comparison: LibrarySwapComparison?
     @State private var problem: String?
-    private var record: CatalogSet { selection.record }
+    @State private var attempt = UUID()
 
     var body: some View {
         List {
-            if let problem { Text(problem) }
-            else if let (request, choice) = preview {
-                Section("Remove") {
-                    BuildHeading(species: workspace.catalog.effectiveSpecies(for: outgoing.set),
-                                 name: choice.before.names[outgoing.id] ?? outgoing.set.species, set: outgoing.set,
-                                 heldItem: workspace.catalog.heldItem(outgoing.set.item))
+            if let problem {
+                Text(problem)
+                retry
+            } else if let comparison {
+                if (try? comparison.validate(in: workspace)) == nil {
+                    Text("This team or library build changed. Review the swap again before applying it.")
+                    retry
+                } else if let choice = comparison.choice {
+                    proposal(comparison, choice)
+                } else {
+                    Text(comparison.report.message ?? "This build cannot replace the selected member.")
+                    Button("Choose another swap") { dismiss() }
                 }
-                Section("Add") { LibraryBuildRow(record: record, catalog: workspace.catalog) }
-                Section("Team change") {
-                    Text(choice.validation.rawValue)
-                    TypingScoreSummary(score: choice.score)
-                    if let gain = choice.score.strongestGain { ScoreExplanation(change: gain) }
-                    if let loss = choice.score.strongestLoss { ScoreExplanation(change: loss) }
-                    ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
-                    Text("Full roster legality requires a separate Showdown check.").font(.footnote)
-                }
-                Button("Confirm swap") { apply(request, choice) }
-                    .accessibilityIdentifier("library-confirm-swap")
             } else { ProgressView("Checking the swap") }
         }
         .navigationTitle("Preview swap")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            var options = SearchOptions(mode: .swap)
-            options.pinnedSet = record.id
-            options.pinnedOutgoing = outgoing.id
-            options.scope = record.validated ? .catalog : .saved
-            let request = RecommendationRequest(team: workspace.team, options: options, savedTeams: workspace.savedTeams)
+        .task(id: attempt) {
             do {
-                try selection.validate(in: workspace)
-                let report = try await RecommendationEngine.search(request, catalog: workspace.catalog)
-                try Task.checkCancellation()
-                try selection.validate(in: workspace)
-                guard let choice = report.ranked.first, choice.incoming.set == record.set else {
-                    problem = report.message ?? "This build cannot replace the selected member."
-                    return
-                }
-                preview = (request, choice)
-            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+                comparison = try await LibrarySwapComparison(selection, replacing: outgoing.id, in: workspace)
+            } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
         }
     }
 
-    private func apply(_ request: RecommendationRequest, _ choice: Recommendation) {
-        var team = workspace.team
-        do {
-            try selection.validate(in: workspace)
-            guard workspace.savedTeams == request.savedTeams else { throw RecommendationFailure.stale }
-            let change = try RecommendationEngine.apply(choice, currentRequest: request, team: &team,
-                                                        catalog: workspace.catalog)
-            try workspace.commitAtomically(team, selecting: change.incomingID)
-            applied()
-        } catch { problem = error.localizedDescription }
+    @ViewBuilder private var retry: some View {
+        if (try? selection.validate(in: workspace)) != nil,
+           workspace.team.members.contains(where: { $0.id == outgoing.id }) {
+            Button("Compare again") {
+                comparison = nil
+                problem = nil
+                attempt = UUID()
+            }
+        } else {
+            Text("Choose a current build and team member to start a new comparison.")
+            Button("Back to build") { dismiss() }
+        }
+    }
+
+    @ViewBuilder private func proposal(_ comparison: LibrarySwapComparison, _ choice: Recommendation) -> some View {
+        let member = comparison.outgoing
+        Section("Remove") {
+            BuildHeading(species: workspace.catalog.effectiveSpecies(for: member.set),
+                         name: choice.before.names[member.id] ?? member.set.species, set: member.set,
+                         heldItem: workspace.catalog.heldItem(member.set.item))
+        }
+        Section("Add") { LibraryBuildRow(record: selection.record, catalog: workspace.catalog) }
+        Section("Team change") {
+            if choice.evidence.isProvisional {
+                Text(choice.evidence.label).font(.headline)
+                Text(choice.evidence.explanation).font(.subheadline)
+                if let pending = comparison.report.pendingSummary {
+                    Text("Current roster · " + pending).font(.footnote)
+                }
+            }
+            Text(choice.validation.rawValue)
+            LabeledContent("Total", value: points(choice.score.quarterPoints))
+            TypingScoreSummary(score: choice.score)
+            if let message = comparison.report.message { Text(message) }
+            if let gain = choice.score.strongestGain { ScoreExplanation(change: gain) }
+            if let loss = choice.score.strongestLoss { ScoreExplanation(change: loss) }
+            ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
+            if choice.validation != .full {
+                Text("Full roster legality requires a separate Showdown check.").font(.footnote)
+            }
+        }
+        Button("Confirm swap") {
+            do {
+                try comparison.apply(in: workspace)
+                applied()
+            } catch { problem = error.localizedDescription }
+        }
+        .accessibilityIdentifier("library-confirm-swap")
     }
 }
