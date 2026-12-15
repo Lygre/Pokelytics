@@ -1,5 +1,6 @@
 """Fail closed if the release resource, its relations, or the manifest are incomplete."""
 import argparse
+import base64
 import hashlib
 import json
 import sqlite3
@@ -11,6 +12,7 @@ from package import RESOURCES, ROOT, logical_hash
 
 REVISION = "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7"
 SPRITE_REVISION = "9519e66d5cf998fe4453144cf5119c28113234a2"
+ITEMS_HASH = "44e5b40fa8d93e6fae31e2a197b649b702d795334dbbc1229aa88aac492391f1"
 SPRITE_HASH = "1d05531b0f3b995f6a4306d3142e2900d728846bb5f18589a902219ed2d3e9af"
 
 
@@ -37,6 +39,19 @@ def check_sprites(species, path=ROOT / "App/Sprites.sqlite"):
               "female sprite coverage")
         check(digest.hexdigest() == SPRITE_HASH, "sprite checksum " + digest.hexdigest())
         print("Verified", sum(map(len, variants.values())), "sprites across", len(species), "forms")
+
+
+def check_item_icons(items, path=ROOT / "App/HeldItems.json"):
+    """Every known item, including restricted imports, needs a verified PNG."""
+    check(path.is_file(), "missing held-item artwork")
+    raw = path.read_bytes()
+    icons = json.loads(raw)
+    check(set(icons) == set(items), "held-item coverage")
+    for item, encoded in icons.items():
+        png = base64.b64decode(encoded, validate=True)
+        check(png.startswith(b"\x89PNG\r\n\x1a\n"), "item image encoding for " + item)
+    check(hashlib.sha256(raw).hexdigest() == ITEMS_HASH, "held-item checksum")
+    print("Verified", len(icons), "held-item icons")
 
 
 def main():
@@ -99,6 +114,7 @@ def main():
     report = summarize(ids["set"].values(), {key: r["num"] for key, r in ids["species"].items()})
     require_coverage(report)
     check_sprites(ids["species"])
+    check_item_icons(ids["item"])
     print("Library", json.dumps(report, sort_keys=True))
     print("Verified", counts, manifest["contentSHA256"])
 

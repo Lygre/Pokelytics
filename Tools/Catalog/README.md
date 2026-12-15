@@ -53,15 +53,18 @@ Reference data and English effect descriptions derive from the Pokémon Showdown
 
 [The compiler](sprites.cjs) reads the Gen 9 previews for 1,411 forms. It uses the matching Champions entry for Greninja-Bond, the HeartGold and SoulSilver sprite for Spiky-eared Pichu, and a static frame from each of six costume Pikachu models. It verifies each input against the pinned Git tree. The app reads the resulting file separately so artwork updates leave saved teams and the battle catalog fingerprint intact.
 
+[The item compiler](items.cjs) packages 540 PNGs by exact catalog ID in `App/HeldItems.json`. Of those, 523 match the pinned [item miniatures](https://github.com/smogon/sprites/tree/9519e66d5cf998fe4453144cf5119c28113234a2/src/minisprites/items) directly. Stick and Leek share the same image. [Original artwork](legacy-items.cjs) covers 16 older items missing from the source. The editor continues to restrict its choices to eligible items. Known restricted items still display when imported.
+
 The committed pack works without a checkout or compiler dependency. To rebuild it, run these commands from the project root with Node 24 and npm. Start with a fresh `.upstream/sprites` directory or reuse the matching checkout.
 
 ```sh
 git clone --no-checkout --filter=blob:none https://github.com/smogon/sprites.git .upstream/sprites
-git -C .upstream/sprites sparse-checkout set --no-cone '/README.md' '/src/README.md' '/src/previews/gen9/*' '/src/models/spikachu-o*.gif' '/src/sprites/gen4/spichu-ospiky_eared-gh*.png' '/src/champions/sgreninja-obond*.png'
+git -C .upstream/sprites sparse-checkout set --no-cone '/README.md' '/src/README.md' '/src/previews/gen9/*' '/src/minisprites/items/*' '/src/models/spikachu-o*.gif' '/src/sprites/gen4/spichu-ospiky_eared-gh*.png' '/src/champions/sgreninja-obond*.png'
 git -C .upstream/sprites checkout --detach 9519e66d5cf998fe4453144cf5119c28113234a2
 npm install --prefix .build/sprite-tools --no-save --ignore-scripts sharp@0.34.5
 NODE_PATH="$PWD/.build/sprite-tools/node_modules" node Tools/Catalog/sprites.cjs
+NODE_PATH="$PWD/.build/sprite-tools/node_modules" node Tools/Catalog/items.cjs
 python3 Tools/Catalog/check.py
 ```
 
-The release check compares form IDs with the catalog and verifies the logical checksum over the source paths, variants and encoded images. Review the new images and source changes before updating the expected checksum if you deliberately change the compiler or source revision.
+The release check verifies the item IDs and the SHA-256 of the item pack. It compares form IDs with the catalog and verifies the logical checksum over the source paths, variants and encoded images. Review the new images and source changes before updating the expected checksum if you deliberately change the compiler or source revision.
