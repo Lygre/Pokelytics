@@ -50,11 +50,12 @@ public enum TeamChange: Equatable, Sendable {
 
 public enum ValidationStatus: String, Sendable {
     case rejected = "Rejected"
+    case draft = "Draft · Set details pending"
     case local = "Local team checks passed"
     case full = "Exact team validated by the pinned Showdown validator"
 }
 
-public struct Recommendation: Identifiable, Sendable {
+public struct Recommendation: Identifiable, Equatable, Sendable {
     public let requestID: UUID
     public let incoming: CatalogSet
     /// The canonical starting form. The incoming build retains the player's saved spelling.
@@ -63,7 +64,8 @@ public struct Recommendation: Identifiable, Sendable {
     public let before, after: TeamSnapshot
     public let score: ScoreBreakdown
     public let validation: ValidationStatus
-    public let isStarter: Bool
+    public var evidence: RecommendationEvidence { score.evidence }
+    public var isStarter: Bool { evidence == .starter }
     public var id: String { incoming.id + "/" + (outgoingID?.uuidString ?? "add") }
     public var change: TeamChange {
         if let outgoingID { return .replace(outgoing: outgoingID, incoming: incoming.id) }
@@ -115,11 +117,12 @@ public enum Rejection: Hashable, Sendable {
 public struct SearchReport: Sendable {
     public let requestID: UUID
     public let baseline: TeamSnapshot
+    public let readiness: RecommendationReadiness
     public fileprivate(set) var ranked: [Recommendation] = []
     public fileprivate(set) var reasons: [Rejection: Int] = [:]
     public fileprivate(set) var restoredByRemoving: [Rejection: Int] = [:]
     public fileprivate(set) var message: String?
-    public fileprivate(set) var isPartial = false
+    public var isPartial: Bool { readiness.evidence.isProvisional }
     public var exclusions: [String: Int] { labels(reasons) }
     public var relaxations: [String: Int] { labels(restoredByRemoving) }
 
@@ -199,17 +202,31 @@ public struct UndoChange: Sendable {
 }
 
 public enum RecommendationEngine {
+    /// Freeze the evidence once for this request. Search, recovery and Apply
+    /// all pass through the same validation and scoring path.
+    private struct Comparison {
+        let roster: [(UUID, MemberFeatures)]
+        let baseline: TeamSnapshot
+        let readiness: RecommendationReadiness
+
+        init(_ request: RecommendationRequest, catalog: Catalog) {
+            roster = request.team.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
+            baseline = TeamAnalyzer.analyze(roster)
+            readiness = RecommendationReadiness(request: request, catalog: catalog, roster: roster)
+        }
+    }
+
     /// This nonisolated async function searches immutable in-memory values on the cooperative executor.
     public static func search(_ request: RecommendationRequest, catalog: Catalog,
                               index: RecommendationIndex? = nil) async throws -> SearchReport {
         try Task.checkCancellation()
-        let roster = request.team.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
-        let baseline = TeamAnalyzer.analyze(roster)
-        var report = SearchReport(requestID: request.id, baseline: baseline)
-        if let problem = requestProblem(request, catalog: catalog, baseline: baseline) {
-            report.message = problem.reason
-            report.isPartial = problem.partial
-            report.reject([.team(problem.reason)])
+        let comparison = Comparison(request, catalog: catalog)
+        let readiness = comparison.readiness
+        var report = SearchReport(requestID: request.id, baseline: comparison.baseline, readiness: readiness)
+        guard readiness.canEvaluate(request.mode) else {
+            let reason = readiness.diagnostics(for: comparison.baseline)
+            report.message = reason
+            report.reject([.team(reason)])
             return report
         }
         if let index, index.revision != catalog.revision { throw RecommendationFailure.stale }
@@ -228,8 +245,7 @@ public enum RecommendationEngine {
         for candidate in candidates {
             for slot in slots {
                 try Task.checkCancellation()
-                switch evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
-                                roster: roster, catalog: catalog) {
+                switch evaluate(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog) {
                 case .success(let choice): report.ranked.append(choice)
                 case .rejected(let failures): report.reject(failures)
                 }
@@ -249,15 +265,33 @@ public enum RecommendationEngine {
             for candidate in hidden {
                 for slot in slots {
                     try Task.checkCancellation()
-                    if case .success = evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
-                                                roster: roster, catalog: catalog) {
+                    if case .success = evaluate(request, candidate: candidate, slot: slot,
+                                                comparison: comparison, catalog: catalog) {
                         report.reject([scope == .catalog ? .catalogOnly : .savedOnly])
                     }
                 }
             }
-            report.message = emptyMessage(request, candidates: candidates, hidden: hidden)
-        } else if request.mode == .swap && report.ranked.allSatisfy({ $0.score.quarterPoints <= 0 }) {
-            report.message = "Keeping this team scores 0. No swap improves the score under these preferences."
+            var message = emptyMessage(request, candidates: candidates, hidden: hidden)
+            if !readiness.blocking.isEmpty {
+                message = readiness.diagnostics(for: report.baseline) + "\n" + message
+            } else if report.isPartial, report.reasons.keys.contains(where: { reason in
+                switch reason {
+                case .coverage, .teamRole: true
+                default: false
+                }
+            }) {
+                message += " Only equipped moves can confirm coverage and team roles."
+            }
+            report.message = message
+        } else if let best = report.ranked.first?.quarterPoints, best <= 0 {
+            switch request.mode {
+            case .add:
+                report.message = "No addition raises the score under these preferences. Review the trade-offs before adding a teammate."
+            case .swap where !readiness.blocking.isEmpty:
+                report.message = "These swaps resolve the team issues without raising the score. Review the trade-offs."
+            case .swap:
+                report.message = "Keeping this team scores 0. No swap improves the score under these preferences."
+            }
         }
         try Task.checkCancellation()
         return report
@@ -291,19 +325,20 @@ public enum RecommendationEngine {
         guard request.id == choice.requestID, team == request.team,
               request.team.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
         let slot = choice.outgoingID.flatMap { id in team.members.firstIndex { $0.id == id } }
-        let records = choice.incoming.id.hasPrefix("saved/") ? savedCandidates(request, catalog: catalog) : catalog.sets
+        let saved = choice.incoming.id.hasPrefix("saved/")
+        guard request.options.scope == .all || request.options.scope == (saved ? .saved : .catalog) else {
+            throw RecommendationFailure.noLongerEligible
+        }
+        let records = saved ? savedCandidates(request, catalog: catalog) : catalog.sets
         guard let record = records.first(where: { $0.id == choice.incoming.id }),
               record == choice.incoming, record.validated,
               (request.mode == .swap) == (slot != nil) else { throw RecommendationFailure.noLongerEligible }
-        let roster = team.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
-        let baseline = TeamAnalyzer.analyze(roster)
-        guard requestProblem(request, catalog: catalog, baseline: baseline) == nil else {
-            throw RecommendationFailure.noLongerEligible
-        }
+        let comparison = Comparison(request, catalog: catalog)
         let candidate = CompiledCandidate(record, catalog: catalog)
-        guard case .success(let checked) = evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
-                                                    roster: roster, catalog: catalog),
-              checked.after == choice.after, checked.score.quarterPoints == choice.score.quarterPoints else {
+        guard comparison.readiness.canEvaluate(request.mode),
+              case .success(let checked) = evaluate(request, candidate: candidate, slot: slot,
+                                                     comparison: comparison, catalog: catalog),
+              checked == choice else {
             throw RecommendationFailure.noLongerEligible
         }
         var applied = proposedTeam(request, record: record, slot: slot)
@@ -332,34 +367,12 @@ public enum RecommendationEngine {
         }
     }
 
-    private static func requestProblem(_ request: RecommendationRequest, catalog: Catalog,
-                                       baseline: TeamSnapshot) -> (reason: String, partial: Bool)? {
-        let team = request.team
-        guard team.formatID == "gen9ou" else { return ("Select Gen 9 OU singles.", false) }
-        guard team.catalogRevision == catalog.revision else { return ("Review the team against the current catalog revision.", false) }
-        if request.mode == .add && team.members.count >= 6 { return ("All six slots are filled. Choose Swap.", false) }
-        if request.mode == .swap && team.members.isEmpty { return ("Add a starter before choosing Swap.", false) }
-        if request.mode == .swap && team.members.allSatisfy(\.locked) { return ("All slots are locked.", false) }
-        if !team.members.isEmpty {
-            // Include training and build fields even when the analyzer also found
-            // unresolved moves. Name the member so the player knows where to edit.
-            var missing = baseline.missing
-            for issue in TeamValidator.issues(team, catalog: catalog) where issue.severity == .incomplete {
-                // The analyzer already names missing species and empty move lists.
-                if issue.field == "Species" || issue.field == "Moves" { continue }
-                let name = issue.memberID.flatMap { baseline.names[$0] } ?? "Team"
-                missing.append("\(name) · \(issue.message)")
-            }
-            if !missing.isEmpty { return (missing.joined(separator: "\n"), true) }
-        }
-        return nil
-    }
-
     private enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
 
     private static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
-                                 baseline: TeamSnapshot, roster: [(UUID, MemberFeatures)], catalog: Catalog) -> Evaluation {
+                                 comparison: Comparison, catalog: Catalog) -> Evaluation {
         let options = request.options, record = candidate.record
+        let baseline = comparison.baseline, readiness = comparison.readiness
         let outgoing = slot.map { request.team.members[$0] }
         guard record.validated else { return .rejected([.unavailable("Set lacks upstream validation")]) }
         guard candidate.features.missing.isEmpty else { return .rejected([.unavailable("Set has incomplete metadata")]) }
@@ -368,10 +381,17 @@ public enum RecommendationEngine {
             if identicalBuild(outgoing.set, record.set, catalog: catalog) { return .rejected([.identical]) }
         }
         let proposed = proposedTeam(request, record: record, slot: slot)
-        let issues = TeamValidator.issues(proposed, catalog: catalog).filter { $0.severity != .warning }
-        if !issues.isEmpty { return .rejected(Set(issues.map { .team($0.message) })) }
-
         var failures: Set<Rejection> = []
+        var draft = false
+        for issue in TeamValidator.issues(proposed, catalog: catalog) where issue.severity != .warning {
+            if readiness.permits(issue, incomingID: request.incomingID) {
+                draft = true
+            } else {
+                failures.insert(.team(issue.message))
+            }
+        }
+        if !failures.isEmpty { return .rejected(failures) }
+
         let species = candidate.speciesID
         let query = options.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !query.isEmpty && !candidate.searchable.contains(query) && catalog.resolve(query) != species {
@@ -390,7 +410,7 @@ public enum RecommendationEngine {
         for role in options.candidateRoles where !candidate.features.roleMask.contains(role) {
             failures.insert(.candidateRole(role))
         }
-        var evaluatedRoster = roster
+        var evaluatedRoster = comparison.roster
         let newMember = (request.incomingID, candidate.features)
         if let slot { evaluatedRoster[slot] = newMember } else { evaluatedRoster.append(newMember) }
         // Test every requested outcome even after another filter fails. The
@@ -414,11 +434,10 @@ public enum RecommendationEngine {
         }
         guard failures.isEmpty else { return .rejected(failures) }
         let after = TeamAnalyzer.analyze(evaluatedRoster)
-        let starter = request.team.members.isEmpty
-        let score = TeamScorer.compare(before: baseline, after: starter ? baseline : after, profile: options.profile)
+        let score = TeamScorer.compare(before: baseline, after: after, profile: options.profile, evidence: readiness.evidence)
+        let exact = proposed.members.count == 1 && catalog.complete && catalog.sourceRevision == Catalog.pinnedRevision
         return .success(Recommendation(requestID: request.id, incoming: record, speciesID: species, outgoingID: outgoing?.id,
-            before: baseline, after: after, score: score, validation: proposed.members.count == 1 && catalog.complete && catalog.sourceRevision == Catalog.pinnedRevision ? .full : .local,
-            isStarter: starter))
+            before: baseline, after: after, score: score, validation: draft ? .draft : (exact ? .full : .local)))
     }
 
     private static func identicalBuild(_ lhs: PokemonSet, _ rhs: PokemonSet, catalog: Catalog) -> Bool {
@@ -440,7 +459,6 @@ public enum RecommendationEngine {
     }
 
     private static func precedes(_ lhs: Recommendation, _ rhs: Recommendation) -> Bool {
-        if lhs.validation != rhs.validation { return lhs.validation == .full }
         if lhs.score.quarterPoints != rhs.score.quarterPoints { return lhs.score.quarterPoints > rhs.score.quarterPoints }
         if lhs.score.lostSoleProviders != rhs.score.lostSoleProviders {
             return lhs.score.lostSoleProviders < rhs.score.lostSoleProviders
