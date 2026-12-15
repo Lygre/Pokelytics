@@ -26,10 +26,16 @@ struct EditPlanPreview: View {
                 ForEach(plan.edits, id: \.memberID) { edit in
                     Section {
                         ForEach(edit.fields.sorted { $0.index < $1.index }, id: \.self) { field in
-                            comparison(field.title, field.value(in: edit.original, catalog: workspace.catalog),
-                                       field.value(in: edit.proposed, catalog: workspace.catalog),
-                                       oldType: field.moveType(in: edit.original, catalog: workspace.catalog),
-                                       newType: field.moveType(in: edit.proposed, catalog: workspace.catalog))
+                            if field == .item {
+                                Text("Held item").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                HeldItemComparison(before: edit.original.item, after: edit.proposed.item,
+                                                   catalog: workspace.catalog)
+                            } else {
+                                comparison(field.title, field.value(in: edit.original, catalog: workspace.catalog),
+                                           field.value(in: edit.proposed, catalog: workspace.catalog),
+                                           oldType: field.moveType(in: edit.original, catalog: workspace.catalog),
+                                           newType: field.moveType(in: edit.proposed, catalog: workspace.catalog))
+                            }
                         }
                         if let old = plan.before.speeds[edit.memberID]?.effective,
                            let new = plan.after.speeds[edit.memberID]?.effective, old != new {
@@ -65,9 +71,11 @@ struct EditPlanPreview: View {
                             }
                         }
                     }
-                    DisclosureGroup("Base typing score change · " + String(format: "%+.2f", Double(plan.score.quarterPoints) / 4)) {
-                        ForEach(plan.score.contributions.indices, id: \.self) { Text(plan.score.contributions[$0].explanation) }
-                        ForEach(plan.score.warnings, id: \.self) { Text($0) }
+                    DisclosureGroup("Base typing score change · " + points(plan.score.quarterPoints)) {
+                        ForEach(plan.score.contributions.indices, id: \.self) {
+                            ScoreExplanation(change: plan.score.contributions[$0])
+                        }
+                        ForEach(plan.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
                     }
                     Text("One Undo restores every change. Matchups do not predict a knockout or a safe switch.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -209,9 +217,11 @@ struct MoveImpactPreview: View {
                             Text(target.name(catalog: workspace.catalog) + " · Attackers \(a.attackerIDs.count) → \(b.attackerIDs.count)")
                         }
                     }
-                    ForEach(preview.score.warnings, id: \.self) { Text($0) }
-                    DisclosureGroup("Base typing score change · " + String(format: "%+.2f", Double(preview.score.quarterPoints) / 4)) {
-                        ForEach(preview.score.contributions.indices, id: \.self) { Text(preview.score.contributions[$0].explanation) }
+                    ForEach(preview.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
+                    DisclosureGroup("Base typing score change · " + points(preview.score.quarterPoints)) {
+                        ForEach(preview.score.contributions.indices, id: \.self) {
+                            ScoreExplanation(change: preview.score.contributions[$0])
+                        }
                     }
                 }
             }

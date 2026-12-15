@@ -194,8 +194,12 @@ struct SetEditor: View {
                 LabeledContent("Ability", value: set.ability.flatMap { catalog.abilities[$0]?.name ?? $0 } ?? "Choose")
             }
             Button { sheet = .item } label: {
-                LabeledContent("Held item", value: set.item.flatMap { catalog.items[$0]?.name ?? $0 } ?? "None")
+                LabeledContent("Held item") {
+                    HeldItemLabel(value: set.item, catalog: catalog, empty: "None")
+                        .foregroundStyle(Color.primary)
+                }
             }
+            .accessibilityIdentifier("held-item")
             Picker("Nature", selection: field(\.nature, fallback: nil)) {
                 Text("Unspecified").tag(String?.none)
                 ForEach(catalog.natures.values.sorted { $0.id < $1.id }, id: \.id) { nature in
@@ -325,11 +329,11 @@ struct SetEditor: View {
             let selected = catalog.species[set.species]?.abilities ?? []
             let effective = catalog.effectiveSpecies(for: set)?.abilities ?? []
             let ids = Set(selected + effective)
-            EffectPicker(title: "Ability", records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible), acceptsNone: false) { choice in
+            EffectPicker(kind: .ability, records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible)) { choice in
                 update { $0.ability = choice }; sheet = nil
             }
         case .item:
-            EffectPicker(title: "Held item", records: catalog.items.values.filter(\.eligible), acceptsNone: true) { choice in
+            EffectPicker(kind: .item, records: catalog.items.values.filter(\.eligible)) { choice in
                 update { $0.item = choice }; sheet = nil
             }
         case .nickname:
@@ -504,9 +508,9 @@ private struct ExactNumber: View {
 }
 
 private struct EffectPicker: View {
-    let title: String
+    enum Kind: String { case ability = "Ability", item = "Held item" }
+    let kind: Kind
     let records: [EffectRecord]
-    let acceptsNone: Bool
     let choose: (String?) -> Void
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
@@ -514,18 +518,27 @@ private struct EffectPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                if acceptsNone { Button("No item") { choose(nil) } }
+                if kind == .item {
+                    Button("No item") { choose(nil) }.accessibilityIdentifier("item-none")
+                }
                 ForEach(records.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
                     .sorted { $0.name < $1.name }, id: \.id) { row in
                     Button { choose(row.id) } label: {
-                        VStack(alignment: .leading) {
-                            Text(row.name)
-                            Text(row.effect.isEmpty ? "Effect unavailable" : row.effect).font(.subheadline).foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 10) {
+                            if kind == .item { HeldItemIcon(id: row.id, size: 38) }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.name).fontWeight(.medium)
+                                Text(row.effect.isEmpty ? "Effect unavailable" : row.effect)
+                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityIdentifier((kind == .item ? "item-" : "ability-") + row.id)
                 }
             }
-            .navigationTitle(title).searchable(text: $query)
+            .navigationTitle(kind.rawValue).searchable(text: $query)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }

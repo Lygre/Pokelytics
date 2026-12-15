@@ -158,6 +158,11 @@ final class JourneyTests: XCTestCase {
 
     private func pinSwap() {
         tab("Insights")
+        let additions = NSPredicate(format: "identifier BEGINSWITH 'recommend-' AND identifier ENDSWITH '-add'")
+        let addition = app.buttons.matching(additions).firstMatch
+        XCTAssertTrue(addition.waitForExistence(timeout: 15))
+        XCTAssertTrue(addition.label.contains("Defense") && addition.label.contains("Coverage"), addition.label)
+        capture("Ranked additions")
         let swap = app.segmentedControls.buttons["Swap"]
         XCTAssertTrue(swap.waitForExistence(timeout: 10))
         swap.tap()
@@ -179,31 +184,48 @@ final class JourneyTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
-    private func openSwap() {
+    private func openSwap(captureScores: Bool = false) {
         let choice = app.buttons["recommend-rillaboom-band-kingambit"]
         XCTAssertTrue(choice.waitForExistence(timeout: 15))
         scroll(until: choice)
+        if captureScores { capture("Ranked swap") }
         choice.tap()
         XCTAssertTrue(app.navigationBars["Preview change"].waitForExistence(timeout: 10))
+        if captureScores {
+            capture("Proposed held item")
+            // The bottom action bar can cover a row that XCTest considers hittable.
+            // Bring the signed totals and their supporting explanations into view.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.69))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            assertSummary("Defense", at: "score-defense")
+            assertSummary("Coverage", at: "score-coverage")
+            capture("Swap score breakdown")
+        }
     }
 
     private func assertSummary(_ summary: String, at identifier: String) {
         let line = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        scroll(until: line, pane: identifier.hasPrefix("change-") ? .proposal : .sheet)
+        let proposal = identifier.hasPrefix("change-") || identifier.hasPrefix("score-")
+        scroll(until: line, pane: proposal ? .proposal : .sheet)
         let labels = line.staticTexts.allElementsBoundByIndex.map(\.label)
         let content = ([line.label, line.value as? String ?? ""] + labels).joined(separator: " ")
         XCTAssertTrue(content.contains(summary), content)
     }
 
+    // Cover both color schemes during the two device runs, without changing
+    // the tester’s persistent appearance preferences.
+    var artworkStyle: String { UIDevice.current.userInterfaceIdiom == .pad ? "Dark" : "Light" }
+
     func testPartialRosterSwapCancelUndoAndRelaunch() throws {
-        launch()
+        launch(style: artworkStyle)
         try importFixture("ground-trio")
         let original = exportText()
         tab("Weakness")
         assertSummary("2 weak, 1 immune", at: "defense-ground")
 
         pinSwap()
-        openSwap()
+        openSwap(captureScores: true)
         assertSummary("1 weak, 1 resistant, 1 immune", at: "change-defense-ground")
         XCTAssertTrue(app.buttons["Cancel"].isHittable)
         XCTAssertTrue(app.buttons["Apply"].isHittable)

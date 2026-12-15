@@ -289,11 +289,14 @@ struct InsightsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 BuildHeading(species: workspace.catalog.species[choice.speciesID],
                              name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set,
+                             heldItem: workspace.catalog.heldItem(choice.incoming.set.item),
                              score: choice.quarterPoints.map(points))
                 if let id = choice.outgoingID {
                     Text("Replace " + (choice.before.names[id] ?? "member")).font(.subheadline.bold())
                 }
-                Text(choice.incoming.purpose).font(.subheadline).foregroundStyle(.secondary)
+                Text(choice.incoming.purpose).font(.subheadline)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                if !choice.isStarter { TypingScoreSummary(score: choice.score) }
                 if let gain = choice.score.strongestGain {
                     contribution(gain, symbol: "plus.circle")
                 }
@@ -311,7 +314,7 @@ struct InsightsView: View {
             else { Image(systemName: symbol).accessibilityHidden(true) }
             Text(item.label + " " + points(item.quarterPoints))
         }
-        .font(.subheadline).foregroundStyle(.primary)
+        .font(.subheadline).foregroundStyle(ScoreChangeStyle(item))
     }
 
     private var availableSets: [CatalogSet] {
@@ -492,10 +495,6 @@ private func buildName(_ record: CatalogSet, _ catalog: Catalog) -> String {
     catalog.effectiveSpecies(for: record.set)?.name ?? record.set.species
 }
 
-private func points(_ quarterPoints: Int) -> String {
-    String(format: "%+.2f", Double(quarterPoints) / 4)
-}
-
 private struct ChangePreview: View {
     let choice: Recommendation
     let workspace: Workspace
@@ -509,6 +508,12 @@ private struct ChangePreview: View {
                     BuildHeading(species: workspace.catalog.species[choice.speciesID],
                                  name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
+                    if let item = choice.incoming.set.item {
+                        LabeledContent("Held item") {
+                            HeldItemLabel(value: item, catalog: workspace.catalog)
+                                .foregroundStyle(Color.primary)
+                        }
+                    }
                     Text(choice.incoming.purpose)
                     if let species = workspace.catalog.species[choice.speciesID] {
                         NavigationLink("Species details") {
@@ -522,20 +527,33 @@ private struct ChangePreview: View {
                     Section("Change under your preferences") {
                         LabeledContent("Total", value: points(choice.score.quarterPoints))
                         ForEach(ScoreMetric.allCases, id: \.self) { metric in
-                            LabeledContent(metric.rawValue.capitalized, value: points(choice.score.quarterPoints(for: metric)))
+                            let delta = choice.score.quarterPoints(for: metric)
+                            let style = ScoreChangeStyle(metric, quarterPoints: delta)
+                            LabeledContent {
+                                Text(points(delta)).monospacedDigit().foregroundStyle(style)
+                            } label: {
+                                Text(metric.rawValue.capitalized).foregroundStyle(style)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("score-" + metric.rawValue)
                         }
                         if let gain = choice.score.strongestGain {
                             Text("Strongest gain · \(points(gain.quarterPoints)) · \(gain.explanation)")
+                                .foregroundStyle(ScoreChangeStyle(gain))
                         }
                         if let loss = choice.score.strongestLoss {
                             Text("Strongest loss · \(points(loss.quarterPoints)) · \(loss.explanation)")
+                                .foregroundStyle(ScoreChangeStyle(loss))
                         }
                     }
-                    if !choice.score.gains.isEmpty {
-                        Section("What you gain") { ForEach(choice.score.gains, id: \.self) { Text($0) } }
+                    let gains = choice.score.gainNotes
+                    if !gains.isEmpty {
+                        Section("What you gain") { ForEach(gains, id: \.text) { ScoreNoteLabel(note: $0) } }
                     }
-                    if !choice.score.warnings.isEmpty {
-                        Section("Trade-offs") { ForEach(choice.score.warnings, id: \.self) { Text($0) } }
+                    if !choice.score.warningNotes.isEmpty {
+                        Section("Trade-offs") {
+                            ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
+                        }
                     }
                     Section("Team roles") {
                         ForEach(UtilityRole.allCases, id: \.self) { role in
@@ -554,12 +572,15 @@ private struct ChangePreview: View {
                     Section("Evidence") {
                         ForEach(choice.score.contributions.indices, id: \.self) { index in
                             let item = choice.score.contributions[index]
+                            let style = ScoreChangeStyle(item)
                             DisclosureGroup {
-                                Text("Before · " + details(item.before, choice.before))
-                                Text("After · " + details(item.after, choice.after))
+                                Text("Before · " + details(item.before, choice.before)).foregroundStyle(style)
+                                Text("After · " + details(item.after, choice.after)).foregroundStyle(style)
                             } label: {
                                 VStack(alignment: .leading) {
-                                    LabeledContent { Text(points(item.quarterPoints)) } label: {
+                                    LabeledContent {
+                                        Text(points(item.quarterPoints)).monospacedDigit().foregroundStyle(style)
+                                    } label: {
                                         HStack(spacing: 6) {
                                             if let type = item.type { TypeIcon(type).accessibilityHidden(true) }
                                             Text(item.label)
@@ -567,6 +588,7 @@ private struct ChangePreview: View {
                                     }
                                     Text(item.before.summary + " → " + item.after.summary).font(.footnote)
                                 }
+                                .foregroundStyle(style)
                                 .accessibilityElement(children: .combine)
                             }
                             .accessibilityIdentifier("change-\(item.metric.rawValue)-\(item.type?.rawValue ?? item.role?.rawValue ?? "")")

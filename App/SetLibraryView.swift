@@ -147,14 +147,22 @@ private struct LibraryBuildRow: View {
     var body: some View {
         let set = record.set
         let species = catalog.effectiveSpecies(for: set)
-        let item = set.item.map { catalog.items[catalog.resolve($0)]?.name ?? $0 } ?? "No item"
         VStack(alignment: .leading, spacing: 5) {
             BuildHeading(species: species, name: set.nickname ?? species?.name ?? set.species, set: set)
-            Text("\(record.validated ? record.role : "Saved") · \(item)").font(.subheadline.weight(.medium))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { roleAndItem }
+                VStack(alignment: .leading, spacing: 3) { roleAndItem }
+            }
+            .font(.subheadline.weight(.medium))
             Text(record.purpose).font(.subheadline).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var roleAndItem: some View {
+        Text(record.validated ? record.role : "Saved")
+        HeldItemLabel(value: record.set.item, catalog: catalog)
     }
 }
 
@@ -298,14 +306,16 @@ private struct LibrarySwapPreview: View {
             else if let (request, choice) = preview {
                 Section("Remove") {
                     BuildHeading(species: workspace.catalog.effectiveSpecies(for: outgoing.set),
-                                 name: choice.before.names[outgoing.id] ?? outgoing.set.species, set: outgoing.set)
+                                 name: choice.before.names[outgoing.id] ?? outgoing.set.species, set: outgoing.set,
+                                 heldItem: workspace.catalog.heldItem(outgoing.set.item))
                 }
                 Section("Add") { LibraryBuildRow(record: record, catalog: workspace.catalog) }
                 Section("Team change") {
                     Text(choice.validation.rawValue)
-                    if let gain = choice.score.strongestGain { Text(gain.explanation) }
-                    if let loss = choice.score.strongestLoss { Text(loss.explanation) }
-                    ForEach(choice.score.warnings, id: \.self) { Text($0) }
+                    TypingScoreSummary(score: choice.score)
+                    if let gain = choice.score.strongestGain { ScoreExplanation(change: gain) }
+                    if let loss = choice.score.strongestLoss { ScoreExplanation(change: loss) }
+                    ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
                     Text("Full roster legality requires a separate Showdown check.").font(.footnote)
                 }
                 Button("Confirm swap") { apply(request, choice) }

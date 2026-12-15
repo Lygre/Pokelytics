@@ -90,7 +90,7 @@ struct ThreatView: View {
                         guard build.validated, let form = catalog.effectiveSpecies(for: build.set) else { return false }
                         return matches(form) || build.purpose.localizedCaseInsensitiveContains(query)
                     }) { build in
-                        choice(.template(build.id), subtitle: setSummary(build.set, catalog: catalog))
+                        choice(.template(build.id), subtitle: nil, set: build.set)
                             .accessibilityIdentifier("threat-set-" + build.id)
                     }
                 }
@@ -136,7 +136,7 @@ struct ThreatView: View {
         model.coveragePath.append(.threat(target))
     }
 
-    private func choice(_ target: ThreatTarget, subtitle: String?) -> some View {
+    private func choice(_ target: ThreatTarget, subtitle: String?, set: PokemonSet? = nil) -> some View {
         Button { select(target) } label: {
             HStack(spacing: 8) {
                 let form = target.form(in: catalog)
@@ -148,7 +148,9 @@ struct ThreatView: View {
                         Text(target.name(catalog: catalog)).font(.headline)
                         if let form { TypeBadges(form.types) }
                     }
-                    if let subtitle {
+                    if let set {
+                        SetSummary(set: set, catalog: catalog).font(.subheadline).foregroundStyle(.secondary)
+                    } else if let subtitle {
                         Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -205,10 +207,26 @@ private struct OpponentPaste: View {
     }
 }
 
-private func setSummary(_ set: PokemonSet, catalog: Catalog) -> String {
-    let item = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name } ?? "No item"
-    let ability = set.ability.flatMap { catalog.abilities[catalog.resolve($0)]?.name } ?? "Ability unknown"
-    return "\(item) · \(ability)\n" + set.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }.joined(separator: ", ")
+private struct SetSummary: View {
+    let set: PokemonSet
+    let catalog: Catalog
+
+    var body: some View {
+        let ability = set.ability.flatMap { catalog.abilities[catalog.resolve($0)]?.name } ?? "Ability unknown"
+        VStack(alignment: .leading, spacing: 3) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    HeldItemLabel(value: set.item, catalog: catalog)
+                    Text("· " + ability)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HeldItemLabel(value: set.item, catalog: catalog)
+                    Text(ability)
+                }
+            }
+            Text(set.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }.joined(separator: ", "))
+        }
+    }
 }
 
 struct ThreatDetail: View {
@@ -308,7 +326,7 @@ struct ThreatDetail: View {
                                 } label: {
                                     VStack(alignment: .leading) {
                                         Text(build.purpose)
-                                        Text(setSummary(build.set, catalog: catalog)).font(.footnote).foregroundStyle(.secondary)
+                                        SetSummary(set: build.set, catalog: catalog).font(.footnote).foregroundStyle(Color(uiColor: .secondaryLabel))
                                     }
                                 }
                                 .accessibilityIdentifier("threat-variant-" + build.id)
@@ -330,7 +348,7 @@ struct ThreatDetail: View {
             if case .template(let id) = target, let build = catalog.sets.first(where: { $0.id == id }) {
                 Text("Individually validated · \(build.source)").font(.footnote)
             } else { Text("Pasted opponent · Local checks only").font(.footnote) }
-            Text(setSummary(set, catalog: catalog))
+            SetSummary(set: set, catalog: catalog)
             DisclosureGroup("Show full set") {
                 Text(ShowdownCodec.export(set, catalog: catalog)).font(.system(.footnote, design: .monospaced))
             }

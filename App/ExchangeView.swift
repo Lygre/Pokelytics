@@ -69,7 +69,7 @@ struct ExchangeView: View {
                 ForEach(preview.proposed.members) { member in
                     let form = workspace.catalog.effectiveSpecies(for: member.set)
                     BuildHeading(species: form, name: member.set.nickname ?? form?.name ?? member.set.species,
-                                 set: member.set)
+                                 set: member.set, heldItem: workspace.catalog.heldItem(member.set.item))
                 }
                 if !preview.overwritten.isEmpty {
                     Text("Replaces \(preview.overwritten.map { workspace.catalog.effectiveSpecies(for: $0.set)?.name ?? $0.set.species }.joined(separator: ", ")).")

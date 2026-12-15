@@ -134,6 +134,7 @@ struct BuildHeading: View {
     let species: SpeciesRecord?
     let name: String
     var set: PokemonSet? = nil
+    var heldItem: EffectRecord?
     var score: String?
     var large = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -144,9 +145,17 @@ struct BuildHeading: View {
             : AnyLayout(HStackLayout(spacing: 10))
         layout {
             PokemonSprite(species, set: set, size: large ? 64 : 50)
+                .overlay(alignment: .bottomTrailing) {
+                    if let heldItem {
+                        HeldItemIcon(id: heldItem.id, size: 23)
+                            .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
+                            .offset(x: 4, y: 3)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 layout {
                     Text(name).font(large ? .title2.bold() : .headline)
+                        .accessibilityLabel(heldItem.map { name + ", holding " + $0.name } ?? name)
                     if let score {
                         if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
                         Text(score).font(.body.monospacedDigit().weight(.semibold)).fixedSize()
