@@ -14,6 +14,7 @@ struct BuilderView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var deletion: Member?
     @State private var proposedName = ""
+    @State private var comparison: TeammateIntent?
 
     var body: some View {
         Group {
@@ -31,6 +32,17 @@ struct BuilderView: View {
                         .navigationDestination(isPresented: $compactEditor) { editor }
                 }
             }
+        }
+        .onChange(of: workspace.editorRequest, initial: true) {
+            guard workspace.editorRequest != nil else { return }
+            compactEditor = true
+            workspace.editorRequest = nil
+        }
+        .onChange(of: workspace.selection) {
+            if workspace.selection == nil { compactEditor = false }
+        }
+        .sheet(item: $comparison) { intent in
+            BuilderComparison(workspace: workspace, intent: intent)
         }
         .sheet(item: $route) { sheet in
             switch sheet {
@@ -90,6 +102,10 @@ struct BuilderView: View {
                 }
             }
 
+            if width != .regular && !workspace.team.members.isEmpty {
+                BuilderPicks(workspace: workspace) { comparison = $0 }
+            }
+
             OverviewSummary(workspace: workspace)
 
             Section("Roster") {
@@ -129,8 +145,6 @@ struct BuilderView: View {
                 }.accessibilityIdentifier("browse-sets")
             }
 
-            if !workspace.team.members.isEmpty { BuilderPicks(workspace: workspace) }
-
             Section("Team") {
                 Button { route = .exchange } label: { Label("Showdown exchange", systemImage: "arrow.left.arrow.right") }
                     .accessibilityIdentifier("exchange")
@@ -152,7 +166,7 @@ struct BuilderView: View {
 
     @ViewBuilder private var editor: some View {
         if let member = workspace.selectedMember {
-            SetEditor(workspace: workspace, memberID: member.id)
+            SetEditor(workspace: workspace, memberID: member.id, preview: { comparison = $0 })
                 .id(member.id)
         } else {
             ContentUnavailableView("Choose a member", systemImage: "person.crop.square",

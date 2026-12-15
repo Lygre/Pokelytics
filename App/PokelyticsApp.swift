@@ -81,6 +81,9 @@ struct TeamTabs: View {
                 .tabItem { Label("Insights", systemImage: "lightbulb") }
                 .tag(Destination.insights)
         }
+        // The request outlives list rows, sheets and changes in split-view width.
+        // A new token cancels superseded work even if an edit was immediately undone.
+        .task(id: workspace.builderSearch.token) { await workspace.refreshBuilder() }
         .alert("Pokélytics", isPresented: Binding(
             get: { workspace.message != nil },
             set: { if !$0 { workspace.message = nil } }
