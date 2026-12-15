@@ -19,7 +19,7 @@ struct OverviewSummary: View {
                     if let report = input.current(workspace.analysis) {
                         let first = overviewFindings(report, catalog: workspace.catalog).first
                         if let first {
-                            Text(first.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                            FindingTitle(item: first, catalog: workspace.catalog).font(.subheadline.bold()).foregroundStyle(Color.primary)
                             Text(first.evidence).font(.subheadline).foregroundStyle(.secondary)
                         } else {
                             Text(input.team.members.isEmpty ? "Start with a set or import a team." : "No current concerns.")
@@ -39,6 +39,28 @@ struct OverviewSummary: View {
 
 private func overviewFindings(_ report: TeamReport, catalog: Catalog) -> [Finding] {
     OverviewFindings.make(report: report, issues: TeamValidator.issues(report.team, catalog: catalog))
+}
+
+private struct FindingTitle: View {
+    let item: Finding
+    let catalog: Catalog
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch item.route {
+            case .defense(let type):
+                TypeIcon(type).accessibilityHidden(true)
+            case .threat(let target):
+                if let species = target.form(in: catalog) {
+                    PokemonSprite(species, set: target.knownSet(catalog: catalog), size: 30)
+                } else if case .types(let types) = target {
+                    ForEach(types, id: \.self) { TypeIcon($0).accessibilityHidden(true) }
+                }
+            default: EmptyView()
+            }
+            Text(item.title)
+        }
+    }
 }
 
 struct OverviewView: View {
@@ -74,7 +96,7 @@ struct OverviewView: View {
                                 .disabled(!report.canSearch)
                                 .accessibilityIdentifier("overview-fix-" + item.id)
                             }
-                        } header: { Text(item.title) }
+                        } header: { FindingTitle(item: item, catalog: workspace.catalog) }
                     }
                     Section("Explore") {
                         Button("Threats") { open(.threats) }

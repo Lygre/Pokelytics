@@ -30,13 +30,22 @@ struct TeraPreviewView: View {
             Section("Preview one member") {
                 Text("Try a temporary type. Your team, Showdown export and base score stay unchanged.").font(.footnote)
                 ForEach(input.team.members) { member in
-                    let name = catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
+                    let species = catalog.effectiveSpecies(for: member.set)
+                    let name = member.set.nickname ?? species?.name ?? member.set.species
                     Button { select(member) } label: {
-                        HStack {
-                            Text(member.set.nickname ?? name)
-                            Spacer()
-                            if model.tera?.memberID == member.id { Image(systemName: "checkmark") }
-                            Text(TeraPreview.configured(set: member.set, catalog: catalog)?.label ?? "Unknown")
+                        LabeledContent {
+                            HStack(spacing: 6) {
+                                if model.tera?.memberID == member.id {
+                                    Image(systemName: "checkmark").accessibilityLabel("Selected")
+                                }
+                                if let type = TeraPreview.configured(set: member.set, catalog: catalog) {
+                                    TypeBadge(tera: type)
+                                } else {
+                                    Text("Unknown")
+                                }
+                            }
+                        } label: {
+                            AnalysisPokemonLabel(species: species, set: member.set, name: name)
                         }
                     }.accessibilityIdentifier("tera-" + member.set.species)
                 }
@@ -45,11 +54,18 @@ struct TeraPreviewView: View {
                 Section {
                     let inferred = member.set.teraType == nil && member.set.stellarTera != true
                     let configured = TeraPreview.configured(set: member.set, catalog: catalog)
-                    Text("\(inferred ? "Inferred" : "Configured") · \(configured?.label ?? "Unknown")").font(.footnote)
+                    LabeledContent {
+                        if let configured { TypeBadge(tera: configured) }
+                        else { Text("Unknown") }
+                    } label: {
+                        Text(inferred ? "Inferred" : "Configured")
+                    }
                     Picker("Preview type", selection: Binding(get: { choice.type }, set: {
                         model.tera = .init(memberID: member.id, type: $0)
                     })) {
-                        ForEach(teraChoices(member.set, catalog: catalog), id: \.self) { type in Text(type.label) }
+                        ForEach(teraChoices(member.set, catalog: catalog), id: \.self) { type in
+                            TypeMenuLabel(tera: type).tag(type)
+                        }
                     }
                     if !pins.isEmpty {
                         Picker("Opponent", selection: Binding(get: { model.target }, set: { model.select($0) })) {
@@ -100,8 +116,11 @@ struct TeraPreviewView: View {
                 let from = delta.before[type]?.effective
                 let to = delta.after[type]?.effective
                 VStack(alignment: .leading, spacing: 4) {
-                    LabeledContent(type.rawValue.capitalized, value: multiplierText(from) + " → " + multiplierText(to))
-                        .accessibilityIdentifier("tera-effect-" + type.rawValue)
+                    LabeledContent {
+                        Text(multiplierText(from) + " → " + multiplierText(to))
+                    } label: {
+                        TypeBadge(type)
+                    }.accessibilityIdentifier("tera-effect-" + type.rawValue)
                     if let from, let to, (from < 1) != (to < 1) {
                         let row = report.defense[type]
                         let count = (row?.immune ?? 0) + (row?.resistant ?? 0)
@@ -119,7 +138,11 @@ struct TeraPreviewView: View {
                 let before = delta.offenseBefore[id]?.stab
                 let after = delta.offenseAfter[id]?.stab
                 VStack(alignment: .leading) {
-                    LabeledContent(catalog.moves[id]?.name ?? id, value: bonus(before) + " → " + bonus(after))
+                    LabeledContent {
+                        Text(bonus(before) + " → " + bonus(after))
+                    } label: {
+                        AnalysisMoveLabel(id: id, catalog: catalog)
+                    }
                     if let ability = delta.offenseAfter[id]?.stabSource ?? delta.offenseBefore[id]?.stabSource {
                         Text(catalog.abilities[ability]?.name ?? ability).font(.footnote)
                     }

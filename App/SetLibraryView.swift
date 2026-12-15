@@ -148,13 +148,10 @@ private struct LibraryBuildRow: View {
         let set = record.set
         let species = catalog.effectiveSpecies(for: set)
         let item = set.item.map { catalog.items[catalog.resolve($0)]?.name ?? $0 } ?? "No item"
-        HStack(alignment: .top, spacing: 12) {
-            SpeciesMark(types: species?.types ?? [])
-            VStack(alignment: .leading, spacing: 4) {
-                Text(set.nickname ?? species?.name ?? set.species).font(.headline)
-                Text("\(record.validated ? record.role : "Saved") · \(item)").font(.subheadline.weight(.medium))
-                Text(record.purpose).font(.subheadline).foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 5) {
+            BuildHeading(species: species, name: set.nickname ?? species?.name ?? set.species, set: set)
+            Text("\(record.validated ? record.role : "Saved") · \(item)").font(.subheadline.weight(.medium))
+            Text(record.purpose).font(.subheadline).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
@@ -180,7 +177,7 @@ private struct LibraryBuildDetail: View {
                 }
                 if let species {
                     NavigationLink("Species details") {
-                        List { SpeciesDetails(species: species, catalog: catalog) }.navigationTitle(species.name)
+                        List { SpeciesDetails(species: species, catalog: catalog, set: record.set) }.navigationTitle(species.name)
                     }
                 }
             }
@@ -258,13 +255,17 @@ private struct LibraryBuildDetail: View {
     private var replacements: some View {
         Section("Preview a swap") {
             ForEach(workspace.team.members) { member in
-                let id = catalog.effectiveSpecies(for: member.set)?.id ?? member.set.species
-                let name = member.set.nickname ?? catalog.species[id]?.name ?? id
+                let form = catalog.effectiveSpecies(for: member.set)
+                let id = form?.id ?? member.set.species
+                let name = member.set.nickname ?? form?.name ?? id
                 NavigationLink {
                     LibrarySwapPreview(workspace: workspace, selection: selection, outgoing: member, applied: applied)
                 } label: {
-                    Label(member.locked ? "\(name) · Locked" : "Replace \(name)",
-                          systemImage: member.locked ? "lock" : "arrow.triangle.2.circlepath")
+                    HStack {
+                        PokemonSprite(form, set: member.set, size: 36)
+                        Text(member.locked ? "\(name) · Locked" : "Replace \(name)")
+                        if member.locked { Image(systemName: "lock").accessibilityHidden(true) }
+                    }
                 }
                 .disabled(member.locked)
                 .accessibilityIdentifier("library-swap-\(id)")
@@ -295,7 +296,10 @@ private struct LibrarySwapPreview: View {
         List {
             if let problem { Text(problem) }
             else if let (request, choice) = preview {
-                Section("Remove") { Text(choice.before.names[outgoing.id] ?? outgoing.set.species) }
+                Section("Remove") {
+                    BuildHeading(species: workspace.catalog.effectiveSpecies(for: outgoing.set),
+                                 name: choice.before.names[outgoing.id] ?? outgoing.set.species, set: outgoing.set)
+                }
                 Section("Add") { LibraryBuildRow(record: record, catalog: workspace.catalog) }
                 Section("Team change") {
                     Text(choice.validation.rawValue)

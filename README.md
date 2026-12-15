@@ -1,10 +1,16 @@
 # Pokélytics
 
-**Version 1.1 (2)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
+**Version 1.2 (3)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
+
+## New in 1.2
+
+- Browse all 1,419 species and forms with offline sprites. In **Builder → Add member**, turn off **Gen 9 OU eligible** to include restricted and cosmetic forms. Tap an entry to see its stats, abilities and shiny preview. The preview leaves the set and its export unchanged.
+- Team artwork follows the effective starting form, including form changes caused by items. Known sets use their shiny preference and separate female art where available. Check the lineup at a glance in saved teams, comparisons and version history.
+- The 18 battle types and Stellar have individual vector icons. Colored badges keep type names visible, and compact move icons also announce their type to VoiceOver. The matchup grid keeps the incoming type column in view as the team scrolls.
 
 ## Run from a clean checkout
 
-Use the `feature/competitive-intelligence` branch. Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
+Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
 
 ```sh
 python3 Tools/Catalog/check.py
@@ -18,7 +24,7 @@ On Linux, use Swift 6.1.2 and the SQLite development headers (`libsqlite3-dev` o
 
 ## Reproduce the reference and exercise the app
 
-The only external game-data input is the official Showdown checkout at `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7`. Use Git, Node 24.22.3, npm 11.19.1 and Python 3.12. The generator builds the lockfile-pinned upstream tools under ignored `.upstream/`, resolves inherited format rules, validates each candidate on a copy, and writes a manifest with deterministic logical checksums. The generator checks the bundled license and stages SQLite files outside SwiftPM resources. The release build checks provenance, eligibility counts, inherited rules and catalog integrity before packaging. [Pinned upstream](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
+The battle-data input is the official Showdown checkout at `24c80eefdadc02bbcac1d3a3e69c9f89dad244f7`. Use Git, Node 24.22.3, npm 11.19.1 and Python 3.12. The generator builds the lockfile-pinned upstream tools under ignored `.upstream/`, resolves inherited format rules, validates each candidate on a copy, and writes a manifest with deterministic logical checksums. The generator checks the bundled license and stages SQLite files outside SwiftPM resources. The release build checks provenance, eligibility counts, inherited rules and catalog integrity before packaging. [Pinned upstream](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
 
 ```sh
 Tools/Catalog/prepare.sh
@@ -50,7 +56,7 @@ Run one local simulator at a time. Set `POKELYTICS_SIMULATOR_ID` to a matching i
 
 The catalog also contains 2,222 aliases and 46,803 species–move pairs. The recommendation pool contains **124 original complete builds across 74 national numbers**. Of those, 49 have multiple strategies. All 24 original build IDs remain available. The pinned validator accepted all 124 individually, with no quarantined records. The content digest starts with `10a37449d4ee`. Form, move and equipment records remain browsable outside the recommendation pool. The generator applies Showdown’s starting-form rules to items, abilities and moves, and excludes custom and future records. Its learnset pairs describe individually available moves for eligible starting forms. [Coverage and generator details](Tools/Catalog/README.md) · [Manifest](Sources/PokelyticsCore/Resources/catalog-manifest.json) · [MIT attribution for Showdown](Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt)
 
-The app checks roster size, species numbers across forms, field ranges, distinct moves, eligible equipment and abilities, and known form and learnset restrictions. Combined move sources, event conditions and the full inherited validator require upstream verification of the exact roster. Saved builds can enter a scored search when they match a validated build under the same rules. Changes to the catalog flag older drafts for review. Artwork uses system symbols and an original app icon. Pokémon names and marks belong to their respective owners.
+The app checks roster size, species numbers across forms, field ranges, distinct moves, eligible equipment and abilities, and known form and learnset restrictions. Combined move sources, event conditions and the full inherited validator require upstream verification of the exact roster. Saved builds can enter a scored search when they match a validated build under the same rules. Changes to the catalog flag older drafts for review. The original type icons and app icon are bundled with [sprites from Smogon and Pokémon Showdown](Tools/Catalog/README.md#offline-sprites). Pokémon names, marks and artwork belong to their respective owners.
 
 ## Acceptance walkthrough
 

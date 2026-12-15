@@ -112,7 +112,8 @@ struct SpeedView: View {
         let catalog = workspace.catalog
         let line = entry.line
         let set = entry.set
-        let base = catalog.effectiveSpecies(for: set)?.baseStats.spe
+        let species = catalog.effectiveSpecies(for: set)
+        let base = species?.baseStats.spe
         let nature = set.nature.flatMap { catalog.natures[catalog.resolve($0)]?.name } ?? "Unknown nature"
         return DisclosureGroup {
             Text("Level \(set.level) · Base \(base.map(String.init) ?? "?") · \(set.ivs.spe) IV · \(set.evs.spe) EV · \(nature)")
@@ -125,14 +126,22 @@ struct SpeedView: View {
             ForEach(line.priority.keys.sorted(), id: \.self) { id in
                 let item = line.priority[id]
                 VStack(alignment: .leading) {
-                    LabeledContent(catalog.moves[id]?.name ?? id, value: "Priority " + (item?.value.map(String.init) ?? "?"))
+                    LabeledContent {
+                        Text("Priority " + (item?.value.map(String.init) ?? "?"))
+                    } label: {
+                        AnalysisMoveLabel(id: id, catalog: catalog)
+                    }
                     if let condition = item?.condition { Text(condition).font(.footnote) }
                 }
             }
         } label: {
             let raw = line.raw.map(String.init) ?? "?"
             let effective = line.effective.map(String.init) ?? "?"
-            LabeledContent(entry.name, value: raw == effective ? raw : "\(raw) → \(effective)")
+            LabeledContent {
+                Text(raw == effective ? raw : "\(raw) → \(effective)").monospacedDigit()
+            } label: {
+                AnalysisPokemonLabel(species: species, set: set, name: entry.name)
+            }
         }
     }
 }

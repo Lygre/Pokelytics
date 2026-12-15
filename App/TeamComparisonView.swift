@@ -59,8 +59,8 @@ struct TeamComparisonView: View {
                 let context = workspace.analysis.context(for: workspace.team.id)
                 let result = TeamComparison.diff(left.team, right.team, context: context, catalog: workspace.catalog)
                 Section("Sources") {
-                    Text("Before · \(left.label)")
-                    Text("After · \(right.label)")
+                    source("Before", left)
+                    source("After", right)
                     fields(result.metadata)
                 }
                 ForEach(result.members.indices, id: \.self) { index in
@@ -96,6 +96,13 @@ struct TeamComparisonView: View {
             }
         }
         .navigationTitle("Compare teams")
+    }
+
+    private func source(_ label: String, _ source: ComparisonSource) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(label) · \(source.label)")
+            TeamSpriteStrip(sets: source.team.members.map(\.set), catalog: workspace.catalog)
+        }
     }
 
     private func title(_ team: Team, _ index: Int?) -> String {
