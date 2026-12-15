@@ -1,0 +1,452 @@
+import Foundation
+
+public enum ActionMode: String, CaseIterable, Sendable { case add, swap }
+
+public enum CandidateScope: String, CaseIterable, Sendable { case catalog, saved, all }
+
+public struct SearchOptions: Equatable, Sendable {
+    public var scope: CandidateScope = .catalog
+    public var mode: ActionMode?
+    public var query = ""
+    public var species: String?
+    public var resist: Set<PokeType> = []
+    public var reduceWeaknesses: Set<PokeType> = []
+    public var keepCoverage: Set<PokeType> = []
+    public var candidateRoles: Set<UtilityRole> = []
+    public var requiredRoles: Set<UtilityRole> = []
+    public var excludedSpecies: Set<String> = []
+    public var excludedSets: Set<String> = []
+    public var pinnedSet: String?
+    public var pinnedOutgoing: UUID?
+    public var profile = ScoringProfile()
+
+    public init(mode: ActionMode? = nil) { self.mode = mode }
+}
+
+public struct RecommendationRequest: Identifiable, Sendable {
+    public let id: UUID
+    public let team: Team
+    public let options: SearchOptions
+    public let savedTeams: [Team]
+    public let profileVersion = ScoringProfile.version
+    public let assumptions = TeamAnalyzer.assumptions
+    // The preview and its applied member share one identity. A new request owns a new instance.
+    fileprivate let incomingID: UUID
+    public var mode: ActionMode { options.mode ?? (team.members.count < 6 ? .add : .swap) }
+
+    public init(team: Team, options: SearchOptions = SearchOptions(), savedTeams: [Team] = []) {
+        id = UUID()
+        incomingID = UUID()
+        self.team = team
+        self.options = options
+        self.savedTeams = savedTeams
+    }
+}
+
+public enum TeamChange: Equatable, Sendable {
+    case add(String)
+    case replace(outgoing: UUID, incoming: String)
+}
+
+public enum ValidationStatus: String, Sendable {
+    case rejected = "Rejected"
+    case local = "Local team checks passed"
+    case full = "Exact team validated by the pinned Showdown validator"
+}
+
+public struct Recommendation: Identifiable, Sendable {
+    public let requestID: UUID
+    public let incoming: CatalogSet
+    /// The canonical starting form. The incoming build retains the player's saved spelling.
+    public let speciesID: String
+    public let outgoingID: UUID?
+    public let before, after: TeamSnapshot
+    public let score: ScoreBreakdown
+    public let validation: ValidationStatus
+    public let isStarter: Bool
+    public var id: String { incoming.id + "/" + (outgoingID?.uuidString ?? "add") }
+    public var change: TeamChange {
+        if let outgoingID { return .replace(outgoing: outgoingID, incoming: incoming.id) }
+        return .add(incoming.id)
+    }
+    public var quarterPoints: Int? { isStarter ? nil : score.quarterPoints }
+}
+
+public struct RecommendationGroup: Identifiable, Sendable {
+    public var id: String { species }
+    public let species: String
+    public let choices: [Recommendation]
+}
+
+public enum Rejection: Hashable, Sendable {
+    case team(String), unavailable(String), locked, identical, name, species(String), pin(String)
+    case catalogOnly, savedOnly, pinOutgoing, excludedSet(String), excludedSpecies(String)
+    case resistance(PokeType), fewerWeaknesses(PokeType), coverage(PokeType)
+    case candidateRole(UtilityRole), teamRole(UtilityRole)
+
+    public var label: String {
+        switch self {
+        case .team(let message), .unavailable(let message): message
+        case .locked: "Locked slot"
+        case .identical: "Same build already occupies the slot"
+        case .catalogOnly: "Catalog only"
+        case .savedOnly: "Saved teams only"
+        case .name: "Name search"
+        case .species(let id): "Species or form: \(id)"
+        case .pin(let id): "Pinned set: \(id)"
+        case .pinOutgoing: "Pinned outgoing member"
+        case .excludedSet(let id): "Excluded set: \(id)"
+        case .excludedSpecies(let id): "Excluded species: \(id)"
+        case .resistance(let type): "Resist \(type.rawValue)"
+        case .fewerWeaknesses(let type): "Reduce \(type.rawValue) weaknesses"
+        case .coverage(let type): "Keep coverage against \(type.rawValue)"
+        case .candidateRole(let role): "Incoming set supplies \(role.label)"
+        case .teamRole(let role): "Resulting team supplies \(role.label)"
+        }
+    }
+    fileprivate var relaxable: Bool {
+        switch self {
+        case .team, .unavailable, .locked, .identical: false
+        default: true
+        }
+    }
+}
+
+public struct SearchReport: Sendable {
+    public let requestID: UUID
+    public let baseline: TeamSnapshot
+    public fileprivate(set) var ranked: [Recommendation] = []
+    public fileprivate(set) var reasons: [Rejection: Int] = [:]
+    public fileprivate(set) var restoredByRemoving: [Rejection: Int] = [:]
+    public fileprivate(set) var message: String?
+    public fileprivate(set) var isPartial = false
+    public var exclusions: [String: Int] { labels(reasons) }
+    public var relaxations: [String: Int] { labels(restoredByRemoving) }
+
+    public var groups: [RecommendationGroup] {
+        let bySpecies = Dictionary(grouping: ranked, by: \.speciesID)
+        var seen: Set<String> = []
+        return ranked.compactMap {
+            let species = $0.speciesID
+            guard seen.insert(species).inserted else { return nil }
+            return RecommendationGroup(species: species, choices: bySpecies[species] ?? [])
+        }
+    }
+
+    private func labels(_ counts: [Rejection: Int]) -> [String: Int] {
+        var result: [String: Int] = [:]
+        for (reason, count) in counts { result[reason.label, default: 0] += count }
+        return result
+    }
+
+    fileprivate mutating func reject(_ failures: Set<Rejection>) {
+        for failure in failures { reasons[failure, default: 0] += 1 }
+        if failures.count == 1, let reason = failures.first, reason.relaxable {
+            restoredByRemoving[reason, default: 0] += 1
+        }
+    }
+}
+
+private struct CompiledCandidate: Sendable {
+    let record: CatalogSet
+    let features: MemberFeatures
+    let speciesID: String
+    let searchable: String
+
+    init(_ record: CatalogSet, catalog: Catalog) {
+        self.record = record
+        features = TeamAnalyzer.compile(record.set, catalog: catalog)
+        let species = catalog.effectiveSpecies(for: record.set)
+        speciesID = species?.id ?? catalog.resolve(record.set.species)
+        searchable = [species?.name ?? record.set.species, speciesID, record.id, record.purpose]
+            .joined(separator: " ").lowercased()
+    }
+}
+
+/// Keep this value for the lifetime of one immutable catalog revision.
+public struct RecommendationIndex: Sendable {
+    public let revision: String
+    fileprivate let candidates: [CompiledCandidate]
+
+    public init(catalog: Catalog) {
+        revision = catalog.revision
+        candidates = catalog.sets.sorted { $0.id < $1.id }.map { CompiledCandidate($0, catalog: catalog) }
+    }
+}
+
+public enum RecommendationFailure: LocalizedError {
+    case stale, noLongerEligible, undoConflict
+    public var errorDescription: String? {
+        switch self {
+        case .stale: "The team, catalog or search has changed. Review a fresh preview."
+        case .noLongerEligible: "This action no longer meets the current constraints."
+        case .undoConflict: "The team changed after this edit."
+        }
+    }
+}
+
+public struct UndoChange: Sendable {
+    fileprivate let before, applied: Team
+    public let incomingID: UUID
+    public let outgoingID: UUID?
+
+    public func restore(team: inout Team) throws {
+        guard team == applied else { throw RecommendationFailure.undoConflict }
+        var restored = before
+        restored.editRevision = team.editRevision + 1
+        team = restored
+    }
+}
+
+public enum RecommendationEngine {
+    /// This nonisolated async function searches immutable in-memory values on the cooperative executor.
+    public static func search(_ request: RecommendationRequest, catalog: Catalog,
+                              index: RecommendationIndex? = nil) async throws -> SearchReport {
+        try Task.checkCancellation()
+        let roster = request.team.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
+        let baseline = TeamAnalyzer.analyze(roster)
+        var report = SearchReport(requestID: request.id, baseline: baseline)
+        if let problem = requestProblem(request, catalog: catalog, baseline: baseline) {
+            report.message = problem.reason
+            report.isPartial = problem.partial
+            report.reject([.team(problem.reason)])
+            return report
+        }
+        if let index, index.revision != catalog.revision { throw RecommendationFailure.stale }
+        let pool = index ?? RecommendationIndex(catalog: catalog)
+        let slots: [Int?] = request.mode == .add ? [nil] : request.team.members.indices.map { Optional($0) }
+        let scope = request.options.scope
+        func compileSaved() throws -> [CompiledCandidate] {
+            guard !request.savedTeams.isEmpty else { return [] }
+            return try savedCandidates(request, catalog: catalog).map {
+                try Task.checkCancellation()
+                return CompiledCandidate($0, catalog: catalog)
+            }
+        }
+        var candidates = scope == .saved ? [] : pool.candidates
+        if scope != .catalog { candidates += try compileSaved() }
+        for candidate in candidates {
+            for slot in slots {
+                try Task.checkCancellation()
+                switch evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
+                                roster: roster, catalog: catalog) {
+                case .success(let choice): report.ranked.append(choice)
+                case .rejected(let failures): report.reject(failures)
+                }
+            }
+        }
+        report.ranked.sort(by: precedes)
+        if report.ranked.isEmpty {
+            // Count only actions restored by expanding the collection alone. Keep
+            // locks, legality, pins and every other filter in force, and never rank
+            // a build that the player did not ask to see.
+            let hidden: [CompiledCandidate]
+            switch scope {
+            case .all: hidden = []
+            case .catalog: hidden = try compileSaved()
+            case .saved: hidden = pool.candidates
+            }
+            for candidate in hidden {
+                for slot in slots {
+                    try Task.checkCancellation()
+                    if case .success = evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
+                                                roster: roster, catalog: catalog) {
+                        report.reject([scope == .catalog ? .catalogOnly : .savedOnly])
+                    }
+                }
+            }
+            report.message = emptyMessage(request, candidates: candidates, hidden: hidden)
+        } else if request.mode == .swap && report.ranked.allSatisfy({ $0.score.quarterPoints <= 0 }) {
+            report.message = "Keeping this team scores 0. No swap improves the score under these preferences."
+        }
+        try Task.checkCancellation()
+        return report
+    }
+
+    private static func emptyMessage(_ request: RecommendationRequest, candidates: [CompiledCandidate],
+                                     hidden: [CompiledCandidate]) -> String {
+        if request.mode == .swap, let id = request.options.pinnedOutgoing {
+            guard let outgoing = request.team.members.first(where: { $0.id == id }) else {
+                return "The pinned member is no longer on the team. Choose another member to replace."
+            }
+            if outgoing.locked { return "The pinned member is locked. Choose an unlocked member to replace." }
+        }
+        if let pin = request.options.pinnedSet {
+            guard let candidate = candidates.first(where: { $0.record.id == pin }) else {
+                if hidden.contains(where: { $0.record.id == pin }) {
+                    return "The pinned set is outside this collection. Change the collection or unpin the set."
+                }
+                return "The pinned set is no longer available. Choose another set or remove the pin."
+            }
+            if !candidate.record.validated { return "The pinned set lacks upstream validation for this format." }
+        }
+        return candidates.isEmpty ? "There are no builds in the selected set collection."
+            : "No change meets the current constraints."
+    }
+
+    /// Supply the live, current request. Replacing any preference creates a new request ID,
+    /// including a change back to the previous value.
+    public static func apply(_ choice: Recommendation, currentRequest request: RecommendationRequest,
+                             team: inout Team, catalog: Catalog) throws -> UndoChange {
+        guard request.id == choice.requestID, team == request.team,
+              request.team.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
+        let slot = choice.outgoingID.flatMap { id in team.members.firstIndex { $0.id == id } }
+        let records = choice.incoming.id.hasPrefix("saved/") ? savedCandidates(request, catalog: catalog) : catalog.sets
+        guard let record = records.first(where: { $0.id == choice.incoming.id }),
+              record == choice.incoming, record.validated,
+              (request.mode == .swap) == (slot != nil) else { throw RecommendationFailure.noLongerEligible }
+        let roster = team.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
+        let baseline = TeamAnalyzer.analyze(roster)
+        guard requestProblem(request, catalog: catalog, baseline: baseline) == nil else {
+            throw RecommendationFailure.noLongerEligible
+        }
+        let candidate = CompiledCandidate(record, catalog: catalog)
+        guard case .success(let checked) = evaluate(request, candidate: candidate, slot: slot, baseline: baseline,
+                                                    roster: roster, catalog: catalog),
+              checked.after == choice.after, checked.score.quarterPoints == choice.score.quarterPoints else {
+            throw RecommendationFailure.noLongerEligible
+        }
+        var applied = proposedTeam(request, record: record, slot: slot)
+        applied.editRevision += 1
+        let undo = UndoChange(before: team, applied: applied, incomingID: request.incomingID, outgoingID: choice.outgoingID)
+        team = applied
+        return undo
+    }
+
+    // Reuse upstream validation only for the same complete set under this catalog revision.
+    // Unknown fields and all battle-affecting data stay in the comparison key.
+    private static func savedCandidates(_ request: RecommendationRequest, catalog: Catalog) -> [CatalogSet] {
+        func validationKey(_ set: PokemonSet) -> PokemonSet {
+            var key = ShowdownCodec.normalized(set, catalog: catalog)
+            key.nickname = set.nickname
+            return key
+        }
+        let proven = Set(catalog.sets.filter(\.validated).map { validationKey($0.set) })
+        return request.savedTeams.flatMap { saved in
+            saved.members.map { member in
+                CatalogSet(id: "saved/\(saved.id.uuidString)/\(member.id.uuidString)",
+                    purpose: saved.name, set: member.set,
+                    validated: saved.formatID == "gen9ou" && proven.contains(validationKey(member.set)),
+                    source: "Saved team · \(saved.name)")
+            }
+        }
+    }
+
+    private static func requestProblem(_ request: RecommendationRequest, catalog: Catalog,
+                                       baseline: TeamSnapshot) -> (reason: String, partial: Bool)? {
+        let team = request.team
+        guard team.formatID == "gen9ou" else { return ("Select Gen 9 OU singles.", false) }
+        guard team.catalogRevision == catalog.revision else { return ("Review the team against the current catalog revision.", false) }
+        if request.mode == .add && team.members.count >= 6 { return ("All six slots are filled. Choose Swap.", false) }
+        if request.mode == .swap && team.members.isEmpty { return ("Add a starter before choosing Swap.", false) }
+        if request.mode == .swap && team.members.allSatisfy(\.locked) { return ("All slots are locked.", false) }
+        if !team.members.isEmpty {
+            // Include training and build fields even when the analyzer also found
+            // unresolved moves. Name the member so the player knows where to edit.
+            var missing = baseline.missing
+            for issue in TeamValidator.issues(team, catalog: catalog) where issue.severity == .incomplete {
+                // The analyzer already names missing species and empty move lists.
+                if issue.field == "Species" || issue.field == "Moves" { continue }
+                let name = issue.memberID.flatMap { baseline.names[$0] } ?? "Team"
+                missing.append("\(name) · \(issue.message)")
+            }
+            if !missing.isEmpty { return (missing.joined(separator: "\n"), true) }
+        }
+        return nil
+    }
+
+    private enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
+
+    private static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
+                                 baseline: TeamSnapshot, roster: [(UUID, MemberFeatures)], catalog: Catalog) -> Evaluation {
+        let options = request.options, record = candidate.record
+        let outgoing = slot.map { request.team.members[$0] }
+        guard record.validated else { return .rejected([.unavailable("Set lacks upstream validation")]) }
+        guard candidate.features.missing.isEmpty else { return .rejected([.unavailable("Set has incomplete metadata")]) }
+        if let outgoing {
+            if outgoing.locked { return .rejected([.locked]) }
+            if identicalBuild(outgoing.set, record.set, catalog: catalog) { return .rejected([.identical]) }
+        }
+        let proposed = proposedTeam(request, record: record, slot: slot)
+        let issues = TeamValidator.issues(proposed, catalog: catalog).filter { $0.severity != .warning }
+        if !issues.isEmpty { return .rejected(Set(issues.map { .team($0.message) })) }
+
+        var failures: Set<Rejection> = []
+        let species = candidate.speciesID
+        let query = options.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !query.isEmpty && !candidate.searchable.contains(query) && catalog.resolve(query) != species {
+            failures.insert(.name)
+        }
+        if let selected = options.species, catalog.resolve(selected) != species { failures.insert(.species(selected)) }
+        if let pin = options.pinnedSet, pin != record.id { failures.insert(.pin(pin)) }
+        if let outgoing, let pin = options.pinnedOutgoing, outgoing.id != pin { failures.insert(.pinOutgoing) }
+        if options.excludedSpecies.contains(where: { catalog.resolve($0) == species }) {
+            failures.insert(.excludedSpecies(species))
+        }
+        if options.excludedSets.contains(record.id) { failures.insert(.excludedSet(record.id)) }
+        for type in options.resist where (candidate.features.incoming[type] ?? 1) >= 1 {
+            failures.insert(.resistance(type))
+        }
+        for role in options.candidateRoles where !candidate.features.roleMask.contains(role) {
+            failures.insert(.candidateRole(role))
+        }
+        var evaluatedRoster = roster
+        let newMember = (request.incomingID, candidate.features)
+        if let slot { evaluatedRoster[slot] = newMember } else { evaluatedRoster.append(newMember) }
+        // Test every requested outcome even after another filter fails. The
+        // complete failure set determines whether one change restores a choice.
+        // Build detailed provider dictionaries only for actions we will score.
+        for type in options.reduceWeaknesses {
+            let weak = evaluatedRoster.reduce(0) { count, entry in
+                count + ((entry.1.incoming[type] ?? 1) >= 2 ? 1 : 0)
+            }
+            if weak >= (baseline.defense[type]?.weak ?? 0) { failures.insert(.fewerWeaknesses(type)) }
+        }
+        if !options.keepCoverage.isEmpty || !options.requiredRoles.isEmpty {
+            var coverage = FeatureMask<PokeType>([])
+            var roles = FeatureMask<UtilityRole>([])
+            for (_, features) in evaluatedRoster {
+                coverage.formUnion(features.coverageMask)
+                roles.formUnion(features.roleMask)
+            }
+            for type in options.keepCoverage where !coverage.contains(type) { failures.insert(.coverage(type)) }
+            for role in options.requiredRoles where !roles.contains(role) { failures.insert(.teamRole(role)) }
+        }
+        guard failures.isEmpty else { return .rejected(failures) }
+        let after = TeamAnalyzer.analyze(evaluatedRoster)
+        let starter = request.team.members.isEmpty
+        let score = TeamScorer.compare(before: baseline, after: starter ? baseline : after, profile: options.profile)
+        return .success(Recommendation(requestID: request.id, incoming: record, speciesID: species, outgoingID: outgoing?.id,
+            before: baseline, after: after, score: score, validation: proposed.members.count == 1 && catalog.complete && catalog.sourceRevision == Catalog.pinnedRevision ? .full : .local,
+            isStarter: starter))
+    }
+
+    private static func identicalBuild(_ lhs: PokemonSet, _ rhs: PokemonSet, catalog: Catalog) -> Bool {
+        func buildKey(_ set: PokemonSet) -> PokemonSet {
+            var key = ShowdownCodec.normalized(set, catalog: catalog)
+            key.nickname = nil
+            key.shiny = nil
+            key.pokeball = nil
+            return key
+        }
+        return buildKey(lhs) == buildKey(rhs)
+    }
+
+    private static func proposedTeam(_ request: RecommendationRequest, record: CatalogSet, slot: Int?) -> Team {
+        var result = request.team
+        let member = Member(id: request.incomingID, set: record.set)
+        if let slot { result.members[slot] = member } else { result.members.append(member) }
+        return result
+    }
+
+    private static func precedes(_ lhs: Recommendation, _ rhs: Recommendation) -> Bool {
+        if lhs.validation != rhs.validation { return lhs.validation == .full }
+        if lhs.score.quarterPoints != rhs.score.quarterPoints { return lhs.score.quarterPoints > rhs.score.quarterPoints }
+        if lhs.score.lostSoleProviders != rhs.score.lostSoleProviders {
+            return lhs.score.lostSoleProviders < rhs.score.lostSoleProviders
+        }
+        if lhs.speciesID != rhs.speciesID { return lhs.speciesID < rhs.speciesID }
+        if lhs.incoming.id != rhs.incoming.id { return lhs.incoming.id < rhs.incoming.id }
+        return (lhs.outgoingID?.uuidString ?? "") < (rhs.outgoingID?.uuidString ?? "")
+    }
+}

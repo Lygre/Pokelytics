@@ -1,0 +1,236 @@
+import UIKit
+import XCTest
+
+/// Run each journey against its own disk store, reusing it only across that journey's relaunches.
+@MainActor
+final class JourneyTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let storeID = UUID().uuidString
+
+    override func tearDown() {
+        if let testRun, testRun.failureCount > 0 {
+            MainActor.assumeIsolated { print(XCUIApplication().debugDescription) }
+        }
+        super.tearDown()
+    }
+
+    private func launch(style: String = "Light", largeText: Bool = false) {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AppleInterfaceStyle", style]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
+    }
+
+    private func tab(_ name: String) {
+        let tab = app.buttons[name].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+    }
+
+    // A split view has independently scrolling sidebar and detail panes.
+    private enum Pane { case sheet, roster, editor }
+    private func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        let isWide = app.frame.width > 700
+        let x = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.77))
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
+        for _ in 0..<16 {
+            if element.exists && element.isHittable { return }
+            if upward { low.press(forDuration: 0.03, thenDragTo: high) }
+            else { high.press(forDuration: 0.03, thenDragTo: low) }
+        }
+        XCTFail("Expected a visible control: \(element)", file: file, line: line)
+    }
+
+    private func tap(_ identifier: String, pane: Pane = .sheet) {
+        let element = app.buttons[identifier].firstMatch
+        scroll(until: element, pane: pane)
+        if !element.isEnabled {
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: element)
+            wait(for: [enabled], timeout: 5)
+        }
+        element.tap()
+    }
+
+    private func paste(_ expected: String) {
+        tap("import-paste")
+        let editor = app.textViews["exchange-text"].firstMatch
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: editor)
+        wait(for: [pasted], timeout: 10)
+        XCTAssertEqual(editor.value as? String, expected)
+    }
+
+    private func importFixture(_ resource: String) throws {
+        let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        UIPasteboard.general.string = text
+        tap("exchange", pane: .roster)
+        paste(text)
+        tap("import-preview")
+        tap("confirm-import")
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @discardableResult private func exportText(copy: Bool = false) -> String {
+        tap("exchange", pane: .roster)
+        app.segmentedControls.buttons.element(boundBy: 1).tap()
+        let exported = app.staticTexts["export-text"]
+        XCTAssertTrue(exported.waitForExistence(timeout: 10))
+        let output = exported.label
+        if copy {
+            tap("copy-export")
+            XCTAssertTrue(app.buttons["copy-export"].label.contains("Copied"))
+            // Read the clipboard back through the app's own explicit Paste action.
+            let importMode = app.segmentedControls.buttons.element(boundBy: 0)
+            scroll(until: importMode, upward: false)
+            importMode.tap()
+            paste(output)
+        }
+        app.buttons["Close"].tap()
+        return output
+    }
+
+    private func attachExport(_ text: String, scenario: String) throws {
+        let payload = try JSONEncoder().encode(["contract": "pokelytics-ui-export-v1", "scenario": scenario, "text": text])
+        let attachment = XCTAttachment(data: payload, uniformTypeIdentifier: "public.json")
+        attachment.name = "Showdown-\(scenario).json"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    // A navigation-link picker may leave its choices on screen with a
+    // checkmark. Return through the visible back button on those runtimes.
+    private func returnToOptions(from title: String) {
+        let picker = app.navigationBars[title].firstMatch
+        if picker.exists {
+            picker.buttons.firstMatch.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Search options"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func pinSwap() {
+        tab("Insights")
+        let swap = app.segmentedControls.buttons["Swap"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 10))
+        swap.tap()
+        tap("Constraints and preferences")
+        tap("pin-incoming")
+        let band = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rillaboom · Use terrain-boosted priority")).firstMatch
+        scroll(until: band)
+        band.tap()
+        returnToOptions(from: "Pin incoming set")
+        tap("pin-outgoing")
+        let outgoing = app.buttons.matching(NSPredicate(format: "label == %@", "Kingambit")).firstMatch
+        XCTAssertTrue(outgoing.waitForExistence(timeout: 5))
+        outgoing.tap()
+        returnToOptions(from: "Replace only")
+        app.buttons["Done"].tap()
+    }
+
+    private func openSwap() {
+        let choice = app.buttons["recommend-rillaboom-band-kingambit"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 15))
+        scroll(until: choice)
+        choice.tap()
+        XCTAssertTrue(app.navigationBars["Preview change"].waitForExistence(timeout: 10))
+    }
+
+    private func assertSummary(_ summary: String, at identifier: String) {
+        let line = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        scroll(until: line)
+        let labels = line.staticTexts.allElementsBoundByIndex.map(\.label)
+        let content = ([line.label, line.value as? String ?? ""] + labels).joined(separator: " ")
+        XCTAssertTrue(content.contains(summary), content)
+    }
+
+    func testPartialRosterSwapCancelUndoAndRelaunch() throws {
+        launch()
+        try importFixture("ground-trio")
+        let original = exportText()
+        tab("Weakness")
+        assertSummary("2 weak, 1 immune", at: "defense-ground")
+
+        pinSwap()
+        openSwap()
+        assertSummary("1 weak, 1 resistant, 1 immune", at: "change-defense-ground")
+        app.buttons["Cancel"].tap()
+        tab("Builder")
+        XCTAssertEqual(exportText(), original)
+
+        tab("Insights")
+        openSwap()
+        app.buttons["Apply"].tap()
+        tab("Weakness")
+        assertSummary("1 weak, 1 resistant, 1 immune", at: "defense-ground")
+        tab("Builder")
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
+        tab("Insights")
+        openSwap()
+        app.buttons["Apply"].tap()
+        tab("Builder")
+        tap("Save changes", pane: .roster)
+        let applied = exportText(copy: true)
+        XCTAssertFalse(applied.contains("Kingambit"))
+        XCTAssertTrue(applied.contains("Rillaboom @ Choice Band"))
+        app.terminate()
+        launch()
+        XCTAssertEqual(exportText(), applied)
+        try attachExport(applied, scenario: "swap")
+    }
+
+    func testFourthMoveOnSixthMemberPersistsAndCopiesImmediately() throws {
+        launch(style: "Dark")
+        try importFixture("ground-six")
+        tab("Insights")
+        XCTAssertTrue(app.segmentedControls.buttons["Swap"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.segmentedControls.buttons["Add"].exists)
+        tab("Builder")
+        tap("member-clefable", pane: .roster)
+        tap("edit-move-4", pane: .editor)
+        let search = app.searchFields.firstMatch
+        scroll(until: search, upward: false)
+        search.tap()
+        search.typeText("Protect")
+        let protect = app.buttons["choose-move-protect"]
+        XCTAssertTrue(protect.waitForExistence(timeout: 5))
+        protect.tap()
+        XCTAssertTrue(protect.waitForNonExistence(timeout: 5))
+        if app.frame.width <= 700 {
+            let back = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            back.tap()
+        }
+        let edited = exportText(copy: true)
+        let lastSet = try XCTUnwrap(edited.components(separatedBy: "\n\n").last { $0.contains("Clefable") })
+        XCTAssertTrue(lastSet.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("- Protect"), lastSet)
+        tap("Save changes", pane: .roster)
+        app.terminate()
+        launch(style: "Dark")
+        XCTAssertEqual(exportText(), edited)
+        try attachExport(edited, scenario: "six")
+    }
+
+    func testLargeTypeAndRotationExposeMatchupLabels() throws {
+        launch(style: "Dark", largeText: true)
+        try importFixture("ground-trio")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        tab("Weakness")
+        let matchup = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "ground against Kingambit, 2×")).firstMatch
+        scroll(until: matchup)
+        XCTAssertTrue(matchup.isHittable)
+        // On rotated simulators the application crop can still use the portrait
+        // bounds. Capture the complete display so every visible column survives.
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Accessible text, landscape matrix"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCUIDevice.shared.orientation = .portrait
+    }
+}

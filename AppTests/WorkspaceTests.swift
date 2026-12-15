@@ -1,0 +1,154 @@
+import PokelyticsCore
+import SwiftData
+import XCTest
+@testable import Pokelytics
+
+final class WorkspaceTests: XCTestCase {
+    @MainActor
+    private func container() throws -> ModelContainer {
+        let schema = Schema([LocalTeamRecord.self])
+        return try ModelContainer(for: schema, configurations: [
+            ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+    }
+
+    @MainActor
+    func testFirstImportAfterLoadingTaskReleasesItsStore() throws {
+        let catalog = try Catalog.bundled()
+        weak var owner: ModelContainer?
+        let workspace = try autoreleasepool {
+            let store = try container()
+            owner = store
+            return try Workspace(catalog: catalog, context: store.mainContext)
+        }
+        // Fetching with an orphaned main context traps inside SwiftData.
+        guard owner != nil else { return XCTFail("The workspace lost its store after launch") }
+        let preview = ImportPreview(text: "Kingambit\n- Iron Head", mode: .newTeam,
+                                    active: workspace.team, catalog: catalog)
+        workspace.commit(try preview.confirmed(against: workspace.team))
+        XCTAssertNil(workspace.message)
+        XCTAssertEqual(workspace.team.members.map(\.set.species), ["kingambit"])
+        let reopened = try Workspace(catalog: catalog, context: ModelContext(XCTUnwrap(owner)))
+        XCTAssertEqual(reopened.team, workspace.team)
+        XCTAssertTrue(reopened.dirty)
+        XCTAssertTrue(reopened.savedTeams.isEmpty)
+    }
+
+    @MainActor
+    func testLastSlotFourthMoveSurvivesImmediateExportSavedCopyAndDraftRecovery() throws {
+        let store = try container()
+        let catalog = try Catalog.bundled()
+        let workspace = try Workspace(catalog: catalog, context: ModelContext(store))
+        let seeds = Array(catalog.sets.prefix(6))
+        XCTAssertEqual(seeds.count, 6)
+        for seed in seeds { workspace.add(seed.set) }
+        let last = try XCTUnwrap(workspace.team.members.last)
+        let learned = try XCTUnwrap(catalog.learnsets[last.set.species])
+        let move = try XCTUnwrap(learned.sorted().first { !last.set.moves.contains($0) })
+        XCTAssertEqual(last.set.moves.count, 4)
+        workspace.update(last.id) { $0.set.moves[3] = move }
+        let export = ShowdownCodec.export(workspace.team, catalog: catalog)
+        XCTAssertTrue(export.contains("- \(catalog.moves[move]?.name ?? move)"))
+        XCTAssertTrue(workspace.save())
+        let saved = workspace.team
+
+        let restored = try Workspace(catalog: catalog, context: ModelContext(store))
+        XCTAssertEqual(saved, restored.team)
+        XCTAssertEqual(restored.selectedMember?.id, last.id)
+        XCTAssertEqual(restored.selectedMember?.set.moves.last, move)
+        XCTAssertEqual(ShowdownCodec.export(restored.team, catalog: catalog), export)
+        XCTAssertTrue(restored.save(asCopy: true, name: "Practice"))
+        XCTAssertNotEqual(restored.team.id, saved.id)
+        XCTAssertEqual(restored.team.members.map(\.set), saved.members.map(\.set))
+        let copyLast = try XCTUnwrap(restored.selectedMember)
+        restored.update(copyLast.id) { $0.set.level = 31 }
+        XCTAssertEqual(restored.savedTeams.first { $0.id == saved.id }, saved)
+        let reopened = try Workspace(catalog: catalog, context: ModelContext(store))
+        XCTAssertTrue(reopened.dirty)
+        XCTAssertEqual(reopened.selectedMember?.set.level, 31)
+        XCTAssertEqual(reopened.savedTeams.first { $0.id == saved.id }, saved)
+    }
+
+    @MainActor
+    func testReplaceAndUndoRestoreOrderAndSelectionAcrossDuplicateSpeciesInstances() throws {
+        let store = try container()
+        let catalog = try Catalog.bundled()
+        let workspace = try Workspace(catalog: catalog, context: ModelContext(store))
+        let set = try XCTUnwrap(catalog.sets.first?.set)
+        workspace.add(set)
+        workspace.add(set)
+        let before = workspace.team
+        var proposed = before
+        let incoming = Member(set: set)
+        proposed.members[1] = incoming
+        workspace.commit(proposed, selecting: incoming.id)
+        XCTAssertEqual(workspace.selection, incoming.id)
+        workspace.undo()
+        XCTAssertEqual(workspace.team.members, before.members)
+        XCTAssertEqual(workspace.selection, before.members[1].id)
+        XCTAssertGreaterThan(workspace.team.editRevision, proposed.editRevision)
+        workspace.remove(before.members[1].id)
+        XCTAssertEqual(workspace.selection, before.members[0].id)
+        workspace.remove(before.members[0].id)
+        XCTAssertNil(workspace.selection)
+    }
+
+    @MainActor
+    func testReopenDiskStoreWithFreshContainer() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("team-library.store")
+        let catalog = try Catalog.bundled()
+        func diskStore() throws -> ModelContainer {
+            let schema = Schema([LocalTeamRecord.self])
+            return try ModelContainer(for: schema, configurations: [
+                ModelConfiguration("TestLibrary", schema: schema, url: url, cloudKitDatabase: .none)
+            ])
+        }
+        let saved: Team
+        let draft: Team
+        do {
+            let writer = try diskStore()
+            let workspace = try Workspace(catalog: catalog, context: writer.mainContext)
+            workspace.add(try XCTUnwrap(catalog.sets.first?.set))
+            XCTAssertTrue(workspace.save())
+            saved = workspace.team
+            workspace.renameDraft("Tournament draft")
+            draft = workspace.team
+        }
+        let reader = try diskStore()
+        let reopened = try Workspace(catalog: catalog, context: reader.mainContext)
+        XCTAssertEqual(reopened.team, draft)
+        XCTAssertEqual(reopened.savedTeams, [saved])
+        XCTAssertEqual(reopened.selection, draft.members.first?.id)
+        XCTAssertTrue(reopened.dirty)
+    }
+
+    @MainActor
+    func testWriteFailureKeepsCurrentDraftAndPreviousSave() throws {
+        struct StorageFailure: Error {}
+        let store = try container()
+        let catalog = try Catalog.bundled()
+        let workspace = try Workspace(catalog: catalog, context: ModelContext(store))
+        workspace.add(try XCTUnwrap(catalog.sets.first?.set))
+        XCTAssertTrue(workspace.save())
+        let saved = workspace.team
+        let failing = try Workspace(catalog: catalog, context: ModelContext(store)) { _ in throw StorageFailure() }
+        failing.renameDraft("Keep these edits")
+        XCTAssertTrue(failing.dirty)
+        XCTAssertFalse(failing.save())
+        XCTAssertNotNil(failing.message)
+        let edited = failing.team
+        let selected = failing.selection
+        XCTAssertFalse(failing.open(Team(name: "Next", catalogRevision: catalog.revision)))
+        XCTAssertEqual(failing.team, edited)
+        XCTAssertEqual(failing.selection, selected)
+        XCTAssertTrue(failing.canUndo)
+        XCTAssertTrue(failing.dirty)
+        XCTAssertEqual(failing.team.name, "Keep these edits")
+        let reopen = try Workspace(catalog: catalog, context: ModelContext(store))
+        XCTAssertEqual(reopen.team, saved)
+        XCTAssertEqual(reopen.savedTeams, [saved])
+    }
+}
