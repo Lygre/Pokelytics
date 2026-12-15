@@ -34,6 +34,7 @@ struct Benchmark {
         print("First result measures engine discovery of a complete solution. Completion measures return to the caller.")
         if runs < 30 { print("Smoke run only · fewer than 30 warm trials") }
         try await swaps(catalog, index, runs: runs)
+        try await additions(catalog, index, runs: runs)
         try await edits(catalog, runs: runs)
         print("Peak process RSS · \(try peakRSS()) KiB")
     }
@@ -110,15 +111,20 @@ struct Benchmark {
         let constrained = RecommendationRequest(team: team, options: filters)
         try await timeSwap("Scaled pool, resist Ground and Water and keep removal",
                            constrained, expanded, scaledIndex, runs: runs)
-        let task = Task { try await RecommendationEngine.search(request, catalog: expanded, index: scaledIndex) }
-        try await Task.sleep(for: .milliseconds(10))
+        try await cancelSearch("Swap", request, expanded, scaledIndex, after: .milliseconds(10))
+    }
+
+    static func cancelSearch(_ label: String, _ request: RecommendationRequest, _ catalog: Catalog,
+                             _ index: RecommendationIndex, after delay: Duration) async throws {
+        let task = Task { try await RecommendationEngine.search(request, catalog: catalog, index: index) }
+        try await Task.sleep(for: delay)
         let cancelStart = ContinuousClock.now
         task.cancel()
         do {
             _ = try await task.value
-            print("Swap completed before cancellation could be measured.")
+            print("\(label) completed before cancellation could be measured.")
         } catch is CancellationError {
-            print("Swap cancellation · \(format(milliseconds(cancelStart.duration(to: .now)))) ms")
+            print("\(label) cancellation · \(format(milliseconds(cancelStart.duration(to: .now)))) ms")
         }
     }
 
@@ -141,6 +147,36 @@ struct Benchmark {
             }
         }
         print("\(label) · warm n=\(runs) \(summary(samples)) · \(catalog.sets.count) sets × 6 slots · eligible=\(count)")
+    }
+
+    /// Model the Builder's default query with its shared in-memory index. Leave
+    /// the first pick unfinished while accepting real builds into the other slots.
+    static func additions(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        var team = Team(catalogRevision: catalog.revision, members: [Member(set: PokemonSet(species: "kingambit"))])
+        for size in 1...5 {
+            let label = "Add · \(size) " + (size == 1 ? "species only" : "members, mixed draft")
+            let evidence: RecommendationEvidence = size == 1 ? .typesOnly : .knownMoves
+            let request = RecommendationRequest(team: team)
+            let first = try await RecommendationEngine.search(request, catalog: catalog, index: index)
+            guard let choice = first.ranked.first, choice.evidence == evidence, choice.validation == .draft,
+                  choice.outgoingID == nil else { throw Failure(first.message ?? "No draft choice in \(label).") }
+            if size == 1 || size == 3 || size == 5 {
+                let ids = first.ranked.map(\.id)
+                var samples = [Double]()
+                for _ in 0..<runs {
+                    let next = RecommendationRequest(team: team)
+                    let start = ContinuousClock.now
+                    let report = try await RecommendationEngine.search(next, catalog: catalog, index: index)
+                    samples.append(milliseconds(start.duration(to: .now)))
+                    guard report.requestID == next.id, report.ranked.map(\.id) == ids else {
+                        throw Failure("Stale or unstable additions in \(label).")
+                    }
+                }
+                print("\(label) · warm n=\(runs) \(summary(samples)) · eligible=\(ids.count) · first=\(choice.incoming.id)")
+                try await cancelSearch(label, request, catalog, index, after: .milliseconds(1))
+            }
+            _ = try RecommendationEngine.apply(choice, currentRequest: request, team: &team, catalog: catalog)
+        }
     }
 
     /// Keep the same source revision for benchmark-only template restrictions.
