@@ -43,4 +43,25 @@ python3 Tools/Catalog/check.py --db Tests/PokelyticsCoreTests/Fixtures/fixture.s
 
 ## Sources and notices
 
-Reference data and English effect descriptions derive from the Pokémon Showdown server. Its MIT terms and attribution are bundled in `Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt`. All competitive sets in `sets.tsv` were authored for this application. Its SwiftUI fallback uses native symbols and type labels. The app bundles no Pokémon sprites or official art. Pokémon and related names belong to their respective owners. [Pinned upstream source and license](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
+Reference data and English effect descriptions derive from the Pokémon Showdown server. Its MIT terms and attribution are bundled in `Sources/PokelyticsCore/Resources/Showdown-LICENSE.txt`. All competitive sets in `sets.tsv` were authored for this application. The app uses original vector type icons. Pokémon and related names belong to their respective owners. [Pinned upstream source and license](https://github.com/smogon/pokemon-showdown/tree/24c80eefdadc02bbcac1d3a3e69c9f89dad244f7)
+
+## Offline sprites
+
+[Smogon and Pokémon Showdown sprite sources](https://github.com/smogon/sprites/tree/9519e66d5cf998fe4453144cf5119c28113234a2) supply the Pokémon artwork. The [upstream notice](https://github.com/smogon/sprites#license) distinguishes its MIT-licensed code from artwork owned by Nintendo, Game Freak and The Pokémon Company. Confirm the necessary artwork permissions before public distribution.
+
+`App/Sprites.sqlite` has 3,040 transparent WebP images, each at most 192 pixels on its longest side. All 1,419 form IDs have regular and shiny entries. Another 101 have separate female artwork in both palettes. The keys use the exact form ID with independent flags for gender and palette. The source paths are recorded per image. Some forms share the same appearance in the source, including Totem variants. Previews represent appearance only and do not imply that a particular shiny or form is obtainable.
+
+[The compiler](sprites.cjs) reads the Gen 9 previews for 1,411 forms. It uses the matching Champions entry for Greninja-Bond, the HeartGold and SoulSilver sprite for Spiky-eared Pichu, and a static frame from each of six costume Pikachu models. It verifies each input against the pinned Git tree. The app reads the resulting file separately so artwork updates leave saved teams and the battle catalog fingerprint intact.
+
+The committed pack works without a checkout or compiler dependency. To rebuild it, run these commands from the project root with Node 24 and npm. Start with a fresh `.upstream/sprites` directory or reuse the matching checkout.
+
+```sh
+git clone --no-checkout --filter=blob:none https://github.com/smogon/sprites.git .upstream/sprites
+git -C .upstream/sprites sparse-checkout set --no-cone '/README.md' '/src/README.md' '/src/previews/gen9/*' '/src/models/spikachu-o*.gif' '/src/sprites/gen4/spichu-ospiky_eared-gh*.png' '/src/champions/sgreninja-obond*.png'
+git -C .upstream/sprites checkout --detach 9519e66d5cf998fe4453144cf5119c28113234a2
+npm install --prefix .build/sprite-tools --no-save --ignore-scripts sharp@0.34.5
+NODE_PATH="$PWD/.build/sprite-tools/node_modules" node Tools/Catalog/sprites.cjs
+python3 Tools/Catalog/check.py
+```
+
+The release check compares form IDs with the catalog and verifies the logical checksum over the source paths, variants and encoded images. Review the new images and source changes before updating the expected checksum if you deliberately change the compiler or source revision.
