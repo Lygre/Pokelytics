@@ -1,3 +1,4 @@
+import ImageIO
 import PokelyticsCore
 import SQLite3
 import SwiftUI
@@ -69,10 +70,15 @@ actor SpriteStore {
 
     func image(for key: SpriteKey) -> UIImage? {
         if let image = images.object(forKey: key.cacheKey) { return image }
+        // Decode the WebP on this actor. UIKit's display preparation can reject
+        // a WebP and leave the original compressed image to decode during drawing.
         guard !Task.isCancelled, let bytes = database?.data(for: key),
-              let source = UIImage(data: bytes) else { return nil }
-        let image = source.preparingForDisplay() ?? source
-        images.setObject(image, forKey: key.cacheKey, cost: Int(image.size.width * image.size.height) * 4)
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let pixels = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+              ) else { return nil }
+        let image = UIImage(cgImage: pixels)
+        images.setObject(image, forKey: key.cacheKey, cost: pixels.bytesPerRow * pixels.height)
         return image
     }
 }

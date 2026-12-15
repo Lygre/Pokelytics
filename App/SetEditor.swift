@@ -543,7 +543,9 @@ private struct MoveKind: View {
 
     @ViewBuilder private var labels: some View {
         TypeBadge(move.type)
-        Text(move.category.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+        Text(move.category.rawValue.capitalized)
+            .font(.caption)
+            .foregroundStyle(Color(uiColor: .secondaryLabel))
     }
 }
 
