@@ -104,6 +104,16 @@ final class JourneyTests: XCTestCase {
         add(attachment)
     }
 
+    // A navigation-link picker may leave its choices on screen with a
+    // checkmark. Return through the visible back button on those runtimes.
+    private func returnToOptions(from title: String) {
+        let picker = app.navigationBars[title].firstMatch
+        if picker.exists {
+            picker.buttons.firstMatch.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Search options"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     private func pinSwap() {
         tab("Insights")
         let swap = app.segmentedControls.buttons["Swap"]
@@ -111,14 +121,15 @@ final class JourneyTests: XCTestCase {
         swap.tap()
         tap("Constraints and preferences")
         tap("pin-incoming")
-        let band = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "terrain-boosted priority")).firstMatch
+        let band = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rillaboom · Use terrain-boosted priority")).firstMatch
         scroll(until: band)
         band.tap()
+        returnToOptions(from: "Pin incoming set")
         tap("pin-outgoing")
-        let outgoing = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Kingambit")).firstMatch
+        let outgoing = app.buttons.matching(NSPredicate(format: "label == %@", "Kingambit")).firstMatch
         XCTAssertTrue(outgoing.waitForExistence(timeout: 5))
         outgoing.tap()
+        returnToOptions(from: "Replace only")
         app.buttons["Done"].tap()
     }
 
@@ -214,8 +225,10 @@ final class JourneyTests: XCTestCase {
         let matchup = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "ground against Kingambit, 2×")).firstMatch
         scroll(until: matchup)
         XCTAssertTrue(matchup.isHittable)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Dark appearance, accessible text, landscape matrix"
+        // On rotated simulators the application crop can still use the portrait
+        // bounds. Capture the complete display so every visible column survives.
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Accessible text, landscape matrix"
         shot.lifetime = .keepAlways
         add(shot)
         XCUIDevice.shared.orientation = .portrait

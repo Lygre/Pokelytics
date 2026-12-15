@@ -13,6 +13,28 @@ final class WorkspaceTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstImportAfterLoadingTaskReleasesItsStore() throws {
+        let catalog = try Catalog.bundled()
+        weak var owner: ModelContainer?
+        let workspace = try autoreleasepool {
+            let store = try container()
+            owner = store
+            return try Workspace(catalog: catalog, context: store.mainContext)
+        }
+        // Fetching with an orphaned main context traps inside SwiftData.
+        guard owner != nil else { return XCTFail("The workspace lost its store after launch") }
+        let preview = ImportPreview(text: "Kingambit\n- Iron Head", mode: .newTeam,
+                                    active: workspace.team, catalog: catalog)
+        workspace.commit(try preview.confirmed(against: workspace.team))
+        XCTAssertNil(workspace.message)
+        XCTAssertEqual(workspace.team.members.map(\.set.species), ["kingambit"])
+        let reopened = try Workspace(catalog: catalog, context: ModelContext(XCTUnwrap(owner)))
+        XCTAssertEqual(reopened.team, workspace.team)
+        XCTAssertTrue(reopened.dirty)
+        XCTAssertTrue(reopened.savedTeams.isEmpty)
+    }
+
+    @MainActor
     func testLastSlotFourthMoveSurvivesImmediateExportSavedCopyAndDraftRecovery() throws {
         let store = try container()
         let catalog = try Catalog.bundled()
