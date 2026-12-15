@@ -1,0 +1,10 @@
+{
+  "container": "Pokelytics.xcodeproj",
+  "bundleId": "app.pokelytics.rebuild",
+  "schemes": {
+    "iOS": "Pokelytics"
+  },
+  "swiftTest": true,
+  "branch": "main",
+  "buildOffset": 100
+}
