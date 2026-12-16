@@ -1,0 +1,7 @@
+# Pokélytics iOS on Xcode Cloud
+
+These hooks do not activate a workflow or upload a build. Review the release source and marketing version before the first archive. The main branch currently declares 1.0, so confirm the intended release branch and version rather than rebuilding it as 1.2 by assumption. Set the app target to the correct Apple team with automatic signing, and confirm bundle ID `app.pokelytics.rebuild` in App Store Connect.
+
+If Xcode Cloud has not been set up for this app, open the shared Pokelytics scheme in Xcode and choose **Product > Xcode Cloud > Create Workflow**. Use a nondistributing first build. Then configure **TestFlight Release** in App Store Connect or Xcode: manual start on `main` (or update the reviewed config and workflow together), tag prefix `tf-`, no ordinary push, pull request or scheduled triggers, and environment variable `CLOUDFLIGHT_RELEASE=1`. Require the iOS simulator test action to pass. Archive the iOS scheme for TestFlight and App Store, and select only the intended existing internal TestFlight group in the post-action. Do not select external distribution or submit to the App Store. Confirm the next Cloud build number exceeds used build numbers for the intended release.
+
+Before enabling internal distribution, verify an Apple-hosted build and the archive guard on the intended source. Publish no release tag as part of setup. Existing GitHub Actions CI is not changed.
