@@ -4,7 +4,7 @@ import XCTest
 /// Run each journey against its own disk store, reusing it only across that journey's relaunches.
 @MainActor
 final class JourneyTests: XCTestCase {
-    private let app = XCUIApplication()
+    let app = XCUIApplication()
     private let storeID = UUID().uuidString
 
     override func tearDown() {
@@ -14,31 +14,60 @@ final class JourneyTests: XCTestCase {
         super.tearDown()
     }
 
-    private func launch(style: String = "Light", largeText: Bool = false) {
+    func launch(style: String = "Light", largeText: Bool = false) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+        #if targetEnvironment(simulator)
+        // The launch argument alone leaves the newer runtime in light mode.
+        // Restore the simulator's previous appearance even on a failed test.
+        let previous = XCUIDevice.shared.appearance
+        let dark = style == "Dark"
+        if previous != (dark ? .dark : .light) {
+            addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = previous }
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+        }
+        XCTAssertEqual(XCUIDevice.shared.appearance, dark ? .dark : .light)
+        #endif
         app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AppleInterfaceStyle", style]
         if largeText {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
     }
 
-    private func tab(_ name: String) {
+    func tab(_ name: String) {
         let tab = app.buttons[name].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
     }
 
+    /// Capture only fixture-based screens. The full display remains correctly
+    /// oriented when the app's own screenshot bounds lag a rotation.
+    func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     // A split view has independently scrolling sidebar and detail panes.
-    private enum Pane { case sheet, roster, editor }
-    private func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
+    enum Pane { case sheet, roster, editor, exchange, proposal }
+    func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
-        let x = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
-        let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.77))
+        var x: CGFloat = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
+        if pane == .exchange {
+            // At the largest text size a center swipe scrolls inside the text
+            // editor. Drag the margin of its enclosing form on either device.
+            let editor = app.textViews["exchange-text"].firstMatch
+            if editor.exists { x = max(0.06, (editor.frame.minX - 12) / app.frame.width) }
+        }
+        // The iPad presents proposals in a centered sheet. A drag starting at
+        // 77% of screen height can land directly on its pinned decision bar.
+        let startY = pane == .proposal ? min(0.77, (app.buttons["Apply"].firstMatch.frame.minY - 48) / app.frame.height) : 0.77
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
         for _ in 0..<16 {
             if element.exists && element.isHittable { return }
@@ -48,7 +77,7 @@ final class JourneyTests: XCTestCase {
         XCTFail("Expected a visible control: \(element)", file: file, line: line)
     }
 
-    private func tap(_ identifier: String, pane: Pane = .sheet) {
+    func tap(_ identifier: String, pane: Pane = .sheet) {
         let element = app.buttons[identifier].firstMatch
         scroll(until: element, pane: pane)
         if !element.isEnabled {
@@ -66,18 +95,22 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, expected)
     }
 
-    private func importFixture(_ resource: String) throws {
+    func importFixture(_ resource: String, bulkyDragonite: Bool = false) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
-        let text = try String(contentsOf: url, encoding: .utf8)
+        var text = try String(contentsOf: url, encoding: .utf8)
+        if bulkyDragonite {
+            text = text.replacingOccurrences(of: "252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Earthquake",
+                                             with: "252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Earthquake")
+        }
         UIPasteboard.general.string = text
         tap("exchange", pane: .roster)
         paste(text)
-        tap("import-preview")
-        tap("confirm-import")
+        tap("import-preview", pane: .exchange)
+        tap("confirm-import", pane: .exchange)
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
     }
 
-    @discardableResult private func exportText(copy: Bool = false) -> String {
+    @discardableResult func exportText(copy: Bool = false) -> String {
         tap("exchange", pane: .roster)
         app.segmentedControls.buttons.element(boundBy: 1).tap()
         let exported = app.staticTexts["export-text"]
@@ -104,12 +137,21 @@ final class JourneyTests: XCTestCase {
         add(attachment)
     }
 
+    // Compact runtimes can place Back outside the navigation bar.
+    func returnToPreviousScreen() {
+        let floating = app.buttons["BackButton"].firstMatch
+        let back = floating.waitForExistence(timeout: 1) ? floating : app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+    }
+
     // A navigation-link picker may leave its choices on screen with a
     // checkmark. Return through the visible back button on those runtimes.
     private func returnToOptions(from title: String) {
         let picker = app.navigationBars[title].firstMatch
-        if picker.exists {
-            picker.buttons.firstMatch.tap()
+        if !app.navigationBars["Search options"].waitForExistence(timeout: 1),
+           picker.exists {
+            returnToPreviousScreen()
         }
         XCTAssertTrue(app.navigationBars["Search options"].firstMatch.waitForExistence(timeout: 5))
     }
@@ -121,6 +163,10 @@ final class JourneyTests: XCTestCase {
         swap.tap()
         tap("Constraints and preferences")
         tap("pin-incoming")
+        let search = app.textFields["filter-incoming"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("rillaboom\n")
         let band = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rillaboom · Use terrain-boosted priority")).firstMatch
         scroll(until: band)
         band.tap()
@@ -143,7 +189,7 @@ final class JourneyTests: XCTestCase {
 
     private func assertSummary(_ summary: String, at identifier: String) {
         let line = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        scroll(until: line)
+        scroll(until: line, pane: identifier.hasPrefix("change-") ? .proposal : .sheet)
         let labels = line.staticTexts.allElementsBoundByIndex.map(\.label)
         let content = ([line.label, line.value as? String ?? ""] + labels).joined(separator: " ")
         XCTAssertTrue(content.contains(summary), content)
@@ -159,6 +205,9 @@ final class JourneyTests: XCTestCase {
         pinSwap()
         openSwap()
         assertSummary("1 weak, 1 resistant, 1 immune", at: "change-defense-ground")
+        XCTAssertTrue(app.buttons["Cancel"].isHittable)
+        XCTAssertTrue(app.buttons["Apply"].isHittable)
+        capture("Swap evidence")
         app.buttons["Cancel"].tap()
         tab("Builder")
         XCTAssertEqual(exportText(), original)
@@ -185,6 +234,113 @@ final class JourneyTests: XCTestCase {
         try attachExport(applied, scenario: "swap")
     }
 
+    func testBrowseAnotherBuildFromAnOpenSlot() throws {
+        launch()
+        try importFixture("ground-trio")
+        tap("browse-sets", pane: .roster)
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("rotomwash\n")
+        tap("library-set-rotomwash-scarf")
+        tap("library-apply")
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 8))
+        let text = exportText()
+        XCTAssertTrue(text.contains("Rotom-Wash @ Choice Scarf"))
+        XCTAssertTrue(text.contains("Kingambit"))
+    }
+
+    func testDeepSpeedPreviewThenCancel() throws {
+        app.launchEnvironment["POKELYTICS_DRAGON_POOL"] = "1"
+        launch()
+        try importFixture("ground-six", bulkyDragonite: true)
+        let original = exportText()
+        tab("Insights")
+        app.segmentedControls.buttons["Keep My Six"].tap()
+        tap("run-deep")
+        tap("deep-plan-0")
+        let speed = app.descendants(matching: .any).matching(identifier: "active-speed-dragonite").firstMatch
+        scroll(until: speed)
+        let text = speed.label + (speed.value as? String ?? "")
+        XCTAssertTrue(text.contains("196") && text.contains("284"), text)
+        capture("Dragonite Speed preview")
+        app.buttons["Cancel"].firstMatch.tap()
+        tab("Builder")
+        XCTAssertEqual(exportText(), original)
+    }
+
+    func testPairedEditUndoAndExport() throws {
+        app.launchEnvironment["POKELYTICS_PAIRED_POOL"] = "1"
+        launch()
+        try importFixture("ground-six")
+        let original = exportText()
+        func applyPair(capturePreview: Bool = false) {
+            tab("Insights")
+            if !app.buttons["run-quick"].exists {
+                app.segmentedControls.buttons["Keep My Six"].tap()
+            }
+            tap("run-quick")
+            let plan = app.buttons["quick-plan-0"].firstMatch
+            scroll(until: plan)
+            plan.tap()
+            XCTAssertTrue(app.staticTexts["plan-outcome"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.staticTexts["plan-outcome"].label.contains("1 → 3"))
+            if capturePreview { capture("Coordinated move preview") }
+            tap("apply-plan")
+            tab("Builder")
+        }
+        applyPair(capturePreview: true)
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
+        applyPair()
+        let text = exportText()
+        XCTAssertTrue(text.contains("- Fire Punch"))
+        XCTAssertTrue(text.contains("- Thunderbolt"))
+        app.terminate()
+        launch()
+        XCTAssertEqual(exportText(), text)
+        try attachExport(text, scenario: "paired")
+    }
+
+    func testReviewManualMoveAndUndo() throws {
+        launch()
+        try importFixture("ground-six")
+        let original = exportText()
+        tap("member-clefable", pane: .roster)
+        tap("edit-move-3", pane: .editor)
+        let toggle = app.switches["preview-impact"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // SwiftUI exposes the full row and the switch thumb separately.
+        // Tapping the middle of a wide row can hit empty space.
+        let thumb = toggle.switches.firstMatch
+        if thumb.exists { thumb.tap() }
+        else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        }
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
+        scroll(until: search, upward: false)
+        search.tap()
+        search.typeText("Thunderbolt\n")
+        tap("choose-move-thunderbolt")
+        let effect = app.descendants(matching: .any).matching(identifier: "impact-hazards").firstMatch
+        XCTAssertTrue(effect.waitForExistence(timeout: 5))
+        XCTAssertTrue(effect.label.contains("Stealth Rock"), effect.label)
+        capture("Manual move impact")
+        tap("Apply move")
+        XCTAssertTrue(effect.waitForNonExistence(timeout: 5))
+        if app.frame.width <= 700 { returnToPreviousScreen() }
+        XCTAssertTrue(exportText().contains("- Thunderbolt"))
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
+    }
+
     func testFourthMoveOnSixthMemberPersistsAndCopiesImmediately() throws {
         launch(style: "Dark")
         try importFixture("ground-six")
@@ -195,6 +351,9 @@ final class JourneyTests: XCTestCase {
         tap("member-clefable", pane: .roster)
         tap("edit-move-4", pane: .editor)
         let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
         scroll(until: search, upward: false)
         search.tap()
         search.typeText("Protect")
@@ -203,9 +362,7 @@ final class JourneyTests: XCTestCase {
         protect.tap()
         XCTAssertTrue(protect.waitForNonExistence(timeout: 5))
         if app.frame.width <= 700 {
-            let back = app.navigationBars.buttons.firstMatch
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
-            back.tap()
+            returnToPreviousScreen()
         }
         let edited = exportText(copy: true)
         let lastSet = try XCTUnwrap(edited.components(separatedBy: "\n\n").last { $0.contains("Clefable") })
@@ -225,12 +382,7 @@ final class JourneyTests: XCTestCase {
         let matchup = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "ground against Kingambit, 2×")).firstMatch
         scroll(until: matchup)
         XCTAssertTrue(matchup.isHittable)
-        // On rotated simulators the application crop can still use the portrait
-        // bounds. Capture the complete display so every visible column survives.
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "Accessible text, landscape matrix"
-        shot.lifetime = .keepAlways
-        add(shot)
+        capture("Accessible text, landscape matrix")
         XCUIDevice.shared.orientation = .portrait
     }
 }

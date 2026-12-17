@@ -100,18 +100,20 @@ def subset(data):
             "ability": [a for a in records["ability"] if a["id"] in abilities],
             "item": [i for i in records["item"] if i["id"] in items], "nature": records["nature"]}
     valid_ids = {r["id"] for rows in kept.values() for r in rows}
-    return {"records": kept, "metadata": {**data["metadata"], "complete": "false", "revision": "fixture-1"},
+    return {"records": kept, "metadata": {**data["metadata"], "complete": "false", "revision": "fixture-2"},
             "aliases": [row for row in data["aliases"] if row[1] in valid_ids], "learnsets": learnsets}
 
 
 def main():
     data = json.loads(Path(sys.argv[1]).read_text())
+    if data["metadata"]["schemaVersion"] != "2" or data["quarantine"]:
+        raise SystemExit("Inspect extraction schema and quarantine before replacing bundled data")
     digest = write_db(RESOURCES / "catalog.sqlite", data)
     counts = {kind: len(rows) for kind, rows in data["records"].items()}
     eligible = {kind: sum(r["eligible"] for r in rows) for kind, rows in data["records"].items() if rows and "eligible" in rows[0]}
     manifest = {
         "source": "https://github.com/smogon/pokemon-showdown", "revision": data["metadata"]["revision"],
-        "schemaVersion": 1, "formatID": "gen9ou", "contentSHA256": digest,
+        "schemaVersion": 2, "formatID": "gen9ou", "contentSHA256": digest,
         "counts": {**counts, "aliases": len(data["aliases"]), "learnsets": len(data["learnsets"])},
         "eligible": eligible, "quarantined": data["quarantine"], "rules": json.loads(data["metadata"]["rules"]),
     }

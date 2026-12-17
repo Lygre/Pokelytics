@@ -37,8 +37,10 @@ function startingForm(original) {
     assert.deepEqual(validator.validateForme(set), []);
     return normalize(set);
 }
-for (const fixture of ['ground-trio', 'ground-six', 'rillaboom', 'itemless-form', 'starting-forms']) {
-    const input = read(fixture);
+const variants = require('./MatchupReferences.cjs').variants(read('ground-six'));
+const fixtures = ['ground-trio', 'rillaboom', 'itemless-form', 'starting-forms'];
+assert.ok(validate(Teams.import(variants.paired.replace('- Fire Punch', '- Spore')))?.length);
+for (const [fixture, input] of [...fixtures.map(f => [f, read(f)]), ...Object.entries(variants)]) {
     const original = Teams.import(input);
     assert.ok(original?.length);
     assert.equal(validate(original), null, fixture + ' failed legality: ' + validate(original));

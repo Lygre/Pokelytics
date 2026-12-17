@@ -3,65 +3,75 @@ import Observation
 import PokelyticsCore
 import SwiftData
 
-@Model
-final class LocalTeamRecord {
-    @Attribute(.unique) var key: String
-    var payload: Data
-
-    init(key: String, payload: Data) {
-        self.key = key
-        self.payload = payload
-    }
-}
-
-private struct ActiveDraft: Codable {
-    let team: Team
-    let selection: UUID?
-    let dirty: Bool
-}
-
 enum Destination: Hashable {
     case builder, coverage, weakness, insights
 }
 
 @MainActor @Observable
 final class Workspace {
-    private(set) var team: Team
+    private(set) var team: Team {
+        didSet {
+            if team != oldValue { activeEditID = nil }
+            if team.id != oldValue.id || Set(team.members.map(\.id)) != Set(oldValue.members.map(\.id)) {
+                fixIntent = nil
+            }
+        }
+    }
     let catalog: Catalog
-    var selection: UUID?
+    var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
+    var activeEditID: UUID?
+    let analysis = AnalysisModel()
+    var fixIntent: FixIntent?
     var destination: Destination = .builder
     var message: String?
     private(set) var dirty = false
     private(set) var savedTeams: [Team] = []
-    private var history: [(team: Team, selected: UUID?)] = []
-    // SwiftData's main context can outlive its container. The loading task ends
-    // before the first edit, so the workspace must retain both for every fetch.
-    @ObservationIgnored private let container: ModelContainer
-    @ObservationIgnored private let context: ModelContext
-    @ObservationIgnored private let writer: (ModelContext) throws -> Void
-    private let draftKey = "active-draft-v1"
+    private var history: [ActiveDraft] = []
+    private(set) var base: UUID?
+    let store: TeamLibraryStore
+    let sync: LibrarySyncCoordinator
+    var baseAdvanced: Bool {
+        guard let base else { return false }
+        return store.state.graph.heads(for: team.id) != [base]
+    }
 
-    init(catalog: Catalog, context: ModelContext,
-         writer: @escaping (ModelContext) throws -> Void = { try $0.save() }) throws {
+    convenience init(catalog: Catalog, context: ModelContext,
+                     writer: @escaping TeamLibraryStore.Writer = { try $0.save() }) throws {
+        try self.init(catalog: catalog, store: TeamLibraryStore(context: context, writer: writer))
+    }
+
+    init(catalog: Catalog, store: TeamLibraryStore, transport: (any LibraryTransport)? = nil) throws {
         self.catalog = catalog
-        self.container = context.container
-        self.context = context
-        self.writer = writer
-        team = Team(catalogRevision: catalog.revision)
-        context.autosaveEnabled = false
-        let records = try context.fetch(FetchDescriptor<LocalTeamRecord>())
-        for row in records {
-            if row.key == draftKey {
-                let draft = try JSONDecoder().decode(ActiveDraft.self, from: row.payload)
-                team = draft.team
-                selection = draft.selection
-                dirty = draft.dirty
-            } else {
-                savedTeams.append(try JSONDecoder().decode(Team.self, from: row.payload))
-            }
-        }
-        sortLibrary()
+        self.store = store
+        self.sync = LibrarySyncCoordinator(store: store, transport: transport)
+        let draft = store.state.active
+        team = draft?.team ?? Team(catalogRevision: catalog.revision)
+        selection = draft?.selection
+        dirty = draft?.dirty ?? false
+        base = draft?.base
+        savedTeams = store.state.savedTeams
         repairSelection()
+        store.didCommit = { [weak self] changed, queued in
+            if changed { self?.refreshLibrary() }
+            if queued { self?.sync.schedule() }
+        }
+    }
+
+    private var active: ActiveDraft {
+        ActiveDraft(team: team, selection: selection, dirty: dirty, base: base)
+    }
+
+    private func publish(_ draft: ActiveDraft) {
+        team = draft.team
+        selection = draft.selection
+        dirty = draft.dirty
+        base = draft.base
+        repairSelection()
+    }
+
+    private func refreshLibrary() {
+        activeEditID = nil
+        savedTeams = store.state.savedTeams
     }
 
     var canUndo: Bool { !history.isEmpty }
@@ -78,22 +88,38 @@ final class Workspace {
         persistDraft()
     }
 
+    private func edit(_ proposed: Team, selecting incoming: UUID?) throws -> ActiveDraft {
+        guard proposed.validForStorage else { throw LibraryError.invalidRecord }
+        var edited = proposed
+        edited.editRevision = max(team.editRevision + 1, proposed.editRevision)
+        let focus = incoming ?? selection
+        let selected = edited.members.contains { $0.id == focus } ? focus : edited.members.first?.id
+        return ActiveDraft(team: edited, selection: selected, dirty: true, base: team.id == edited.id ? base : nil)
+    }
+
+    private func remember() {
+        history.append(active)
+        if history.count > 60 { history.removeFirst() }
+    }
+
     func commit(_ proposed: Team, selecting incoming: UUID? = nil) {
         guard proposed != team else { return }
-        guard proposed.members.count <= 6,
-              Set(proposed.members.map(\.id)).count == proposed.members.count else {
-            message = "A roster can contain up to six distinct member instances."
-            return
-        }
-        history.append((team, selection))
-        if history.count > 60 { history.removeFirst() }
-        let revision = max(team.editRevision + 1, proposed.editRevision)
-        team = proposed
-        team.editRevision = revision
-        if let incoming { selection = incoming }
-        repairSelection()
-        dirty = true
-        persistDraft()
+        do {
+            let draft = try edit(proposed, selecting: incoming)
+            remember()
+            publish(draft)
+            persistDraft()
+        } catch { message = error.localizedDescription }
+    }
+
+    /// A reviewed recommendation either commits in full or leaves the editor,
+    /// selection, draft and undo stack untouched. Ordinary typing stays editable.
+    func commitAtomically(_ proposed: Team, selecting selected: UUID? = nil) throws {
+        guard proposed != team else { return }
+        let draft = try edit(proposed, selecting: selected)
+        try store.transaction { $0.active = draft }
+        remember()
+        publish(draft)
     }
 
     func reviewCatalog() {
@@ -103,12 +129,11 @@ final class Workspace {
     }
 
     func undo() {
-        guard let previous = history.popLast() else { return }
-        let revision = team.editRevision + 1
-        team = previous.team
-        team.editRevision = revision
-        selection = previous.selected
-        dirty = true
+        guard var previous = history.popLast() else { return }
+        previous.team.editRevision = team.editRevision + 1
+        if previous.team.id == team.id { previous.base = base }
+        previous.dirty = true
+        publish(previous)
         persistDraft()
     }
 
@@ -140,30 +165,77 @@ final class Workspace {
         commit(edited)
     }
 
-    // Publish the switch only after the next draft is recoverable on relaunch.
-    func open(_ next: Team) -> Bool {
-        var draft = next
-        draft.editRevision = max(team.editRevision, next.editRevision) + 1
-        let focus = draft.members.first?.id
-        do {
-            try writeDraft(draft, selection: focus, dirty: false)
-            try writer(context)
-        } catch {
-            fail(error)
-            return false
+    var drafts: [DraftSnapshot] {
+        store.state.drafts.records.values.filter { $0.team != nil }.sorted { $0.date > $1.date }
+    }
+
+    var canKeepDraft: Bool {
+        guard let draft = store.state.active, let session = draft.session,
+              draft.team.hasSameContent(as: team) else { return false }
+        let id = DraftSnapshot.ID(source: store.state.installation, session: session)
+        return store.state.drafts.records[id]?.team?.hasSameContent(as: team) == true
+    }
+
+    func resumeAsCopy(_ snapshot: DraftSnapshot, saveCurrentAsCopy: Bool = false) throws {
+        guard store.state.drafts.records[snapshot.id] == snapshot, let source = snapshot.team else {
+            throw LibraryError.stale
         }
-        team = draft
-        selection = focus
+        let value = source.independentCopy()
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: true, base: nil)
+        try store.transaction(transition: saveCurrentAsCopy ? .finishAndResume : .resume) { next in
+            if saveCurrentAsCopy {
+                let copy = team.independentCopy(name: "\(team.name) copy")
+                try next.append(TeamVersion(team: copy, operation: .copied))
+            }
+            next.active = draft
+        }
+        publish(draft)
         history.removeAll()
-        dirty = false
-        return true
+    }
+
+    func discard(_ snapshot: DraftSnapshot) throws {
+        guard snapshot.id.source == store.state.installation else { throw LibraryError.notOwner }
+        guard store.state.drafts.records[snapshot.id] == snapshot, snapshot.team != nil else {
+            throw LibraryError.stale
+        }
+        if store.state.active?.session == snapshot.id.session {
+            guard snapshot.team?.hasSameContent(as: team) == true else { throw LibraryError.stale }
+            try retireLocalDraft()
+        } else {
+            try store.transaction { next in
+                try next.drafts.receive(snapshot.retired(by: next.installation))
+            }
+        }
+    }
+
+    func retireLocalDraft() throws {
+        let original = base.flatMap { store.state.graph.versions[$0]?.team }
+        let value = original ?? Team(catalogRevision: catalog.revision)
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false,
+                                base: original == nil ? nil : base)
+        try store.transaction(transition: .finish) { $0.active = draft }
+        publish(draft)
+        history.removeAll()
+    }
+
+    func open(_ next: Team, keepAsDraft: Bool = false) -> Bool {
+        var value = next
+        value.editRevision = max(team.editRevision, next.editRevision) + 1
+        let latest = store.state.graph.current(value.id)
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false, base: latest?.id)
+        do {
+            if !store.state.graph.heads(for: value.id).isEmpty,
+               latest?.team?.hasSameContent(as: value) != true { throw LibraryError.stale }
+            try store.transaction(transition: keepAsDraft ? .keep : .finish) { $0.active = draft }
+            publish(draft)
+            history.removeAll()
+            return true
+        } catch { fail(error); return false }
     }
 
     func persistDraft() {
-        do {
-            try writeDraft(team, selection: selection, dirty: dirty)
-            try writer(context)
-        } catch { fail(error) }
+        do { try store.transaction { $0.active = active } }
+        catch { fail(error) }
     }
 
     @discardableResult
@@ -171,87 +243,139 @@ final class Workspace {
         var saved = team
         var focus = selection
         if asCopy {
-            saved = Team(name: name ?? "\(team.name) copy", formatID: team.formatID,
-                         catalogRevision: team.catalogRevision, editRevision: team.editRevision + 1,
-                         members: team.members.map { Member(set: $0.set, locked: $0.locked) })
+            saved = team.independentCopy(name: name ?? "\(team.name) copy")
             if let i = team.members.firstIndex(where: { $0.id == selection }) { focus = saved.members[i].id }
         } else if let name, name != saved.name {
             saved.name = name
             saved.editRevision += 1
         }
+        let previous = asCopy ? nil : base
         do {
-            try upsert(key: saved.id.uuidString, data: JSONEncoder().encode(saved))
-            try writeDraft(saved, selection: focus, dirty: false)
-            try writer(context)
-            team = saved
-            selection = focus
+            try store.transaction(transition: .finish) { next in
+                var id = previous
+                if previous.flatMap({ next.graph.versions[$0]?.team })?.hasSameContent(as: saved) != true {
+                    let version = TeamVersion(team: saved, parents: previous.map { [$0] } ?? [],
+                                              operation: asCopy ? .copied : .saved)
+                    try next.append(version)
+                    id = version.id
+                }
+                next.active = ActiveDraft(team: saved, selection: focus, dirty: false, base: id)
+            }
+            if let draft = store.state.active { publish(draft) }
             if asCopy { history.removeAll() }
-            dirty = false
-            storeInLibrary(saved)
+            refreshLibrary()
             return true
         } catch { fail(error); return false }
     }
 
-    func renameSaved(_ id: UUID, to name: String) {
-        guard var saved = savedTeams.first(where: { $0.id == id }) else { return }
+    func renameSaved(_ id: UUID, to name: String, expectedHead: UUID? = nil) {
+        guard let current = store.state.graph.current(id), var saved = current.team,
+              expectedHead == nil || expectedHead == current.id else {
+            message = LibraryError.stale.localizedDescription
+            return
+        }
+        guard saved.name != name else { return }
         saved.name = name
         saved.editRevision += 1
-        var active = team
-        if active.id == id {
-            active.name = name
-            active.editRevision += 1
+        let version = TeamVersion(team: saved, parents: [current.id], operation: .renamed)
+        var draft = active
+        if draft.team.id == id, draft.base == current.id {
+            draft.team.name = name
+            draft.team.editRevision += 1
+            draft.base = version.id
         }
         do {
-            try upsert(key: id.uuidString, data: JSONEncoder().encode(saved))
-            try writeDraft(active, selection: selection, dirty: dirty)
-            try writer(context)
-            team = active
-            storeInLibrary(saved)
+            try store.transaction { next in
+                try next.append(version)
+                next.active = draft
+            }
+            publish(draft)
+            refreshLibrary()
         } catch { fail(error) }
     }
 
-    func deleteSaved(_ id: UUID) {
-        do {
-            if let row = try find(key: id.uuidString) { context.delete(row) }
-            let pending = dirty || team.id == id
-            try writeDraft(team, selection: selection, dirty: pending)
-            try writer(context)
-            dirty = pending
-            savedTeams.removeAll { $0.id == id }
-        } catch { fail(error) }
-    }
-
-    private func storeInLibrary(_ saved: Team) {
-        savedTeams.removeAll { $0.id == saved.id }
-        savedTeams.append(saved)
-        sortLibrary()
-    }
-
-    private func sortLibrary() {
-        savedTeams.sort {
-            let order = $0.name.localizedStandardCompare($1.name)
-            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+    func deleteSaved(_ id: UUID, expectedHead: UUID? = nil) {
+        guard let current = store.state.graph.current(id), current.team != nil,
+              expectedHead == nil || expectedHead == current.id else {
+            message = LibraryError.stale.localizedDescription
+            return
         }
-    }
-
-    private func find(key: String) throws -> LocalTeamRecord? {
-        var request = FetchDescriptor<LocalTeamRecord>(predicate: #Predicate { $0.key == key })
-        request.fetchLimit = 1
-        return try context.fetch(request).first
-    }
-
-    private func writeDraft(_ value: Team, selection: UUID?, dirty: Bool) throws {
-        let draft = ActiveDraft(team: value, selection: selection, dirty: dirty)
-        try upsert(key: draftKey, data: JSONEncoder().encode(draft))
-    }
-
-    private func upsert(key: String, data: Data) throws {
-        if let row = try find(key: key) { row.payload = data }
-        else { context.insert(LocalTeamRecord(key: key, payload: data)) }
+        let version = TeamVersion(deleting: id, parents: [current.id])
+        var draft = active
+        if team.id == id {
+            draft.dirty = true
+            if draft.base == current.id { draft.base = version.id }
+        }
+        do {
+            try store.transaction { next in
+                try next.append(version)
+                next.active = draft
+            }
+            publish(draft)
+            refreshLibrary()
+        } catch { fail(error) }
     }
 
     private func fail(_ error: Error) {
-        context.rollback()
         message = "Couldn’t write to the local store. Your current edits are still open. Try saving again. \(error.localizedDescription)"
+    }
+}
+
+enum Resolution {
+    case use(UUID)
+    case keepBoth(UUID)
+}
+
+extension Workspace {
+    func restore(versionID: UUID, asCopy: Bool, discardCurrent: Bool = false,
+                 expectedHeads: Set<UUID>? = nil, saveCurrentAsCopy: Bool = false) throws {
+        let graph = store.state.graph
+        guard let source = graph.versions[versionID]?.team, !graph.pending.contains(versionID),
+              expectedHeads == nil || expectedHeads == graph.heads(for: source.id),
+              asCopy || graph.heads(for: source.id).count == 1 else { throw LibraryError.stale }
+        let finishing = discardCurrent || saveCurrentAsCopy
+        if dirty && !finishing && !canKeepDraft { throw LibraryError.stale }
+        var value = asCopy ? source.independentCopy(name: "\(source.name) copy") : source
+        value.editRevision = max(value.editRevision, team.editRevision) + 1
+        let version = TeamVersion(team: value, parents: asCopy ? [] : graph.heads(for: source.id),
+                                  operation: asCopy ? .copied : .restored)
+        let draft = ActiveDraft(team: value, selection: value.members.first?.id, dirty: false, base: version.id)
+        try store.transaction(transition: finishing ? .finish : .keep) { next in
+            // Validate before staging either operation, then commit the rescue
+            // copy and restored version together, including draft retirement.
+            if saveCurrentAsCopy {
+                let copy = team.independentCopy(name: "\(team.name) copy")
+                try next.append(TeamVersion(team: copy, operation: .copied))
+            }
+            try next.append(version)
+            next.active = draft
+        }
+        publish(draft)
+        history.removeAll()
+        refreshLibrary()
+    }
+
+    func resolve(teamID: UUID, heads: Set<UUID>, choice: Resolution) throws {
+        let selected: UUID
+        switch choice {
+        case .use(let id), .keepBoth(let id): selected = id
+        }
+        try store.transaction { next in
+            guard heads.count > 1, next.graph.heads(for: teamID) == heads, heads.contains(selected),
+                  let version = next.graph.versions[selected] else { throw LibraryError.stale }
+            if case .keepBoth = choice {
+                for id in heads where id != selected {
+                    if let other = next.graph.versions[id]?.team {
+                        try next.append(TeamVersion(team: other.independentCopy(), operation: .copied))
+                    }
+                }
+            }
+            let resolved = version.team.map { TeamVersion(team: $0, parents: heads, operation: .resolved) }
+                ?? TeamVersion(deleting: teamID, parents: heads)
+            try next.append(resolved)
+        }
+        // Resolution concerns the saved library only. A dirty editor keeps its
+        // captured base and can be compared or saved as a separate branch.
+        refreshLibrary()
     }
 }

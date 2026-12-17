@@ -2,12 +2,12 @@ import PokelyticsCore
 import SwiftUI
 
 private enum NameAction: Identifiable {
-    case save, copy, rename(UUID)
+    case save, copy, rename(UUID, UUID)
     var id: String {
         switch self {
         case .save: "save"
         case .copy: "copy"
-        case .rename(let id): id.uuidString
+        case .rename(_, let head): head.uuidString
         }
     }
     var title: String {
@@ -25,16 +25,66 @@ struct LibraryView: View {
     @State private var naming: NameAction?
     @State private var name = ""
     @State private var pending: Team?
-    @State private var deleting: Team?
+    @State private var deleting: TeamVersion?
     @State private var writeError: String?
 
     var body: some View {
         NavigationStack {
             List {
+                if workspace.baseAdvanced {
+                    Section("Newer saved work") {
+                        Text("Your open draft is unchanged. Saving it adds a separate branch to the version you opened.")
+                        if let latest = workspace.store.state.graph.current(workspace.team.id), let value = latest.team {
+                            NavigationLink("Compare with saved team") {
+                                TeamComparisonView(workspace: workspace, rightID: latest.id.uuidString)
+                            }
+                            Button("Reload saved team") { switchTo(value) }
+                        } else {
+                            NavigationLink("Review history") {
+                                TeamHistoryView(workspace: workspace, done: { dismiss() })
+                            }
+                        }
+                        Button("Save separately") { name = "\(workspace.team.name) copy"; naming = .copy }
+                    }
+                }
                 Section(workspace.team.name) {
                     Button("Save team") { name = workspace.team.name; naming = .save }
                     Button("Save a copy") { name = "\(workspace.team.name) copy"; naming = .copy }
                     Button("Create team") { switchTo(Team(catalogRevision: workspace.catalog.revision)) }
+                }
+                Section {
+                    NavigationLink {
+                        TeamHistoryView(workspace: workspace, done: { dismiss() })
+                    } label: {
+                        Label("Version history", systemImage: "clock.arrow.circlepath")
+                    }
+                    NavigationLink {
+                        TeamComparisonView(workspace: workspace)
+                    } label: {
+                        Label("Compare teams", systemImage: "rectangle.split.2x1")
+                    }
+                    NavigationLink {
+                        DraftLibraryView(workspace: workspace, done: { dismiss() })
+                    } label: {
+                        Label("Unfinished teams (\(workspace.drafts.count))", systemImage: "doc.badge.clock")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        SyncSettingsView(sync: workspace.sync)
+                    } label: {
+                        LabeledContent("iCloud sync", value: workspace.sync.status)
+                    }
+                    if workspace.store.state.graph.teamIDs.contains(where: { workspace.store.state.graph.heads(for: $0).count > 1 }) {
+                        NavigationLink("Compare conflicting saves") {
+                            TeamHistoryView(workspace: workspace, done: { dismiss() })
+                        }
+                    }
+                }
+                if workspace.store.recoveryCount > 0 {
+                    Section("Needs attention") {
+                        Text("\(workspace.store.recoveryCount) unrecognized records retained for recovery. Keep this local library and check for an app update.")
+                    }
                 }
                 Section("Saved on this device") {
                     if workspace.savedTeams.isEmpty { Text("Save your current team to add it here.") }
@@ -51,11 +101,13 @@ struct LibraryView: View {
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
-                            Menu {
-                                Button("Rename") { name = team.name; naming = .rename(team.id) }
-                                Button("Delete", role: .destructive) { deleting = team }
-                            } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
-                            .accessibilityLabel("Options for \(team.name)")
+                            if let displayed = workspace.store.state.graph.current(team.id) {
+                                Menu {
+                                    Button("Rename") { name = team.name; naming = .rename(team.id, displayed.id) }
+                                    Button("Delete", role: .destructive) { deleting = displayed }
+                                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                                .accessibilityLabel("Options for \(team.name)")
+                            }
                         }
                         .buttonStyle(.borderless)
                     }
@@ -76,7 +128,7 @@ struct LibraryView: View {
                                 switch action {
                                 case .save: workspace.save(name: name)
                                 case .copy: workspace.save(asCopy: true, name: name)
-                                case .rename(let id): workspace.renameSaved(id, to: name)
+                                case .rename(let id, let head): workspace.renameSaved(id, to: name, expectedHead: head)
                                 }
                                 naming = nil
                             }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
@@ -93,13 +145,21 @@ struct LibraryView: View {
                         open(saved ?? next)
                     } else { writeError = workspace.message }
                 }
+                if workspace.canKeepDraft {
+                    Button("Keep as draft") {
+                        if workspace.open(next, keepAsDraft: true) { dismiss() }
+                        else { writeError = workspace.message }
+                    }
+                }
                 Button("Discard edits and switch", role: .destructive) { open(next) }
                 Button("Cancel", role: .cancel) {}
             }
             .confirmationDialog("Delete this saved team?", isPresented: Binding(
                 get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-            ), titleVisibility: .visible, presenting: deleting) { team in
-                Button("Delete \(team.name)", role: .destructive) { workspace.deleteSaved(team.id) }
+            ), titleVisibility: .visible, presenting: deleting) { displayed in
+                Button("Delete \(displayed.team?.name ?? "team")", role: .destructive) {
+                    workspace.deleteSaved(displayed.teamID, expectedHead: displayed.id)
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }

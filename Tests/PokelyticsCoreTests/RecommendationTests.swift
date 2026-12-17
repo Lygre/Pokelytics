@@ -243,13 +243,17 @@ final class RecommendationTests: XCTestCase {
         options.species = "Rotom-W"
         let matches = try await search(options)
         XCTAssertEqual(matches.groups.map(\.species), ["rotomwash"])
-        XCTAssertEqual(matches.groups.first?.choices.count, 2)
+        let verified = catalog.sets.filter { $0.validated && $0.set.species == "rotomwash" }
+        let choices = try XCTUnwrap(matches.groups.first?.choices)
+        XCTAssertEqual(choices.count, verified.count + 1)
+        XCTAssertTrue(Set(verified.map(\.id)).isSubset(of: Set(choices.map(\.incoming.id))))
+        XCTAssertTrue(choices.contains { $0.incoming.id.contains(saved.members[0].id.uuidString) })
 
         options.query = ""
         options.species = nil
         options.excludedSpecies = ["rotomwash"]
         let filtered = try await search(options)
-        XCTAssertEqual(filtered.reasons[.excludedSpecies("rotomwash")], 2)
+        XCTAssertEqual(filtered.reasons[.excludedSpecies("rotomwash")], verified.count + 1)
         XCTAssertFalse(filtered.ranked.contains { catalog.resolve($0.incoming.set.species) == "rotomwash" })
     }
 
