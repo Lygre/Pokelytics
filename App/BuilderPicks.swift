@@ -5,6 +5,7 @@ import SwiftUI
 struct BuilderPicks: View {
     let workspace: Workspace
     let preview: (TeammateIntent) -> Void
+    @State private var planning: PlanningSession?
     private var model: InsightsModel { workspace.builderSearch }
 
     var body: some View {
@@ -12,6 +13,17 @@ struct BuilderPicks: View {
             if let choice = report.ranked.first {
                 Section {
                     suggestion(choice, request: request, canKeep: report.readiness.blocking.isEmpty)
+                    if request.team.members.count <= 4 {
+                        Button { planning = PlanningSession(team: request.team) } label: {
+                            Label("Two-pick lookahead", systemImage: "person.2.badge.plus")
+                        }
+                        .accessibilityIdentifier("builder-lookahead")
+                        .sheet(item: $planning) { session in
+                            NavigationStack {
+                                TwoPickView(workspace: workspace, session: session) { planning = nil }
+                            }
+                        }
+                    }
                 } header: {
                     let action = request.mode == .add ? "Add" : "Swap"
                     Text("\(action) · \(request.team.members.count)/6 · \(choice.evidence.label)")
