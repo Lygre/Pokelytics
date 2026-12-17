@@ -2,6 +2,18 @@
 
 **Version 1.2 (5)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
+## Build Around and two-pick lookahead
+
+In **Builder → Build Around**, search for a favorite or pick a member already on your roster. Keep your own set, start an unfinished set, or choose a verified strategy. An unfinished form starts with its required mask or move when applicable. The favorite’s lock prevents suggested replacements and set edits. You can edit the set manually or release the lock in Builder.
+
+**Try Dragonite on an empty draft.** Dragon Dance sets up a late sweep behind screens. Choice Band uses pivots to bring Dragonite in for immediate pressure. Encore creates setup opportunities for Kingambit. Each plan previews four exact catalog builds and leaves two slots open. Go back to compare a different plan, apply the core alone, or choose **Explore two picks**. A preview never removes existing members. A conflicting partner or a locked favorite with a different set blocks that plan.
+
+**Compare pairs.** With one through four members, open **Two-pick lookahead** in Builder or **Insights → Add**. Insights copies its current constraints into a separate search. Name, species and pin must match the same incoming set. The partners can split resistances and incoming roles. Both respect exclusions. Required roles and coverage count the entire resulting team. An incoming pair cannot reduce the number already weak to a type. A saved build needs the same validation evidence as a single addition.
+
+The engine checks each unordered pair once, including all 7,626 combinations in the bundled 124-build catalog. The list contains up to ten different species pairs, with the best build combination for each. It ranks the final roster against the starting team using the original evidence level throughout. Ties favor stronger immediate picks, then canonical species and build IDs. Opening a pair shows the first change, the second change relative to the first, and the total. Only a first pick that qualifies alone can be applied on its own.
+
+On the Dragon Dance core with default weights, Corviknight and Rotom-Wash score **+4.00** together. Taking the highest-ranked single build first and then its best partner scores **+2.75**. Both figures measure changes in the app’s matchup and role score. Review the new weaknesses before committing. **Apply team** accepts the pending core and both additions together. **Undo last edit** restores the original draft and selection in one step.
+
 ## New in 1.2
 
 - Build 5 suggests teammates as soon as you choose your first species. You can preview and add a build while leaving your own set unfinished.
@@ -50,6 +62,9 @@ swift build -c release --product PokelyticsCodecCheck
 node Tools/check-exchange.cjs .upstream/pokemon-showdown \
   .build/release/PokelyticsCodecCheck Sources/PokelyticsCore/Resources/catalog.sqlite
 swift run -c release RecommendationBenchmark
+# To measure only the two-pick scenarios and validate all three completed Dragonite teams
+swift run -c release RecommendationBenchmark --lookahead
+node Tools/check-lookahead.cjs .upstream/pokemon-showdown .build/release/RecommendationBenchmark
 # On macOS with the pinned validator prepared:
 Tools/test-simulator.sh iPhone
 Tools/test-simulator.sh iPad
