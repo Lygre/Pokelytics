@@ -62,6 +62,39 @@ final class SpeedAnalyzerTests: AnalysisTestCase {
         XCTAssertEqual(SpeedAnalyzer.compare(lines[2], missing, trickRoom: true), .unknown)
     }
 
+    func testSwiftSwimFollowsAbilitySettingForBothSidesAndBenchmark() {
+        let kingdra = Member(set: .init(species: "kingdra", ability: "swiftswim", nature: "serious", evs: Stats(spe: 252)))
+        let target = ThreatTarget.set(kingdra.set)
+        let rain = SpeedModifiers(weather: .rain)
+        func report(withAbilities: Bool) -> TeamReport {
+            let scenario = AnalysisScenario(withAbilities: withAbilities, speed: [kingdra.id: rain],
+                                            opponent: target, opponentSpeed: rain)
+            return TeamReport.make(team: Team(members: [kingdra]),
+                                   context: .init(scenario: scenario, targets: [target], benchmark: 300), catalog: catalog)
+        }
+
+        let disabled = report(withAbilities: false)
+        XCTAssertEqual(disabled.speeds[kingdra.id]?.effective, 269)
+        XCTAssertEqual(disabled.opponentSpeeds[target]?.effective, 269)
+        XCTAssertEqual(disabled.speeds[kingdra.id]?.factors, [])
+        XCTAssertEqual(disabled.speeds[kingdra.id]?.limitations, [])
+        XCTAssertTrue(disabled.earlier.isEmpty)
+
+        let enabled = report(withAbilities: true)
+        XCTAssertEqual(enabled.speeds[kingdra.id]?.effective, 538)
+        XCTAssertEqual(enabled.opponentSpeeds[target]?.effective, 538)
+        XCTAssertEqual(enabled.earlier, [kingdra.id])
+    }
+
+    func testDisablingAbilitiesIgnoresSelectedSpeedTriggerAndKeepsTailwind() throws {
+        let team = try faultLine()
+        let member = team.members[1]
+        let scenario = AnalysisScenario(withAbilities: false, speed: [member.id: .init(tailwind: true, speedBoost: true)])
+        let report = TeamReport.make(team: team, context: .init(scenario: scenario), catalog: catalog)
+        XCTAssertEqual(report.speeds[member.id]?.effective, 342 * 2)
+        XCTAssertTrue(report.canSearch)
+    }
+
     func testWeatherAndBoostTriggers() throws {
         for (species, ability, weather) in [("kingdra", "swiftswim", SpeedWeather.rain), ("venusaur", "chlorophyll", .sun),
                                              ("excadrill", "sandrush", .sand), ("beartic", "slushrush", .snow)] {

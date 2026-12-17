@@ -49,13 +49,15 @@ extension SearchReport {
                 title = "Allow the same or more " + type.rawValue.capitalized + " weaknesses"
                 options.reduceWeaknesses.remove(type)
             case .coverage(let type):
-                title = "Allow losing coverage against " + type.rawValue.capitalized
+                title = isPartial ? "Drop the confirmed coverage requirement against " + type.rawValue.capitalized
+                                  : "Allow losing coverage against " + type.rawValue.capitalized
                 options.keepCoverage.remove(type)
             case .candidateRole(let role):
                 title = "Allow incoming sets without " + role.label.lowercased()
                 options.candidateRoles.remove(role)
             case .teamRole(let role):
-                title = "Allow teams without " + role.label.lowercased()
+                title = isPartial ? "Drop the requirement for confirmed " + role.label.lowercased()
+                                  : "Allow teams without " + role.label.lowercased()
                 options.requiredRoles.remove(role)
             }
             return FilterChange(id: reason, title: title, count: count, options: options)

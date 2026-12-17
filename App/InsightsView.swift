@@ -1,4 +1,3 @@
-import Observation
 import PokelyticsCore
 import SwiftUI
 
@@ -6,6 +5,7 @@ private struct SearchIdentity: Hashable {
     let team: Team
     let controls: UUID
     let savedTeams: [Team]
+    let catalogRevision: String
     let keep: Bool
 }
 
@@ -15,85 +15,6 @@ private struct TeammateSearch: ViewModifier {
     func body(content: Content) -> some View {
         if enabled { content.searchable(text: $query, prompt: "Search species, form or set") }
         else { content }
-    }
-}
-
-@Observable @MainActor
-private final class InsightsModel {
-    var options = SearchOptions() {
-        didSet { token = UUID(); request = nil; report = nil }
-    }
-    private(set) var token = UUID()
-    private(set) var request: RecommendationRequest?
-    private(set) var report: SearchReport?
-    var failure: String?
-    private var index: RecommendationIndex?
-
-    func invalidate() { token = UUID(); request = nil; report = nil }
-
-    func choose(_ change: FilterChange, from source: RecommendationRequest, workspace: Workspace) {
-        guard request?.id == source.id, source.team == workspace.team, source.savedTeams == workspace.savedTeams else {
-            invalidate()
-            return
-        }
-        var next = change.options
-        // A full roster forces Swap only while all slots are filled. Keep the
-        // player's chosen mode and any dormant outgoing pin on a partial team.
-        next.mode = options.mode
-        if source.mode == .add { next.pinnedOutgoing = options.pinnedOutgoing }
-        options = next
-    }
-
-    func refresh(team: Team, catalog: Catalog, savedTeams: [Team] = []) async {
-        var effective = options
-        if team.members.count == 6 { effective.mode = .swap }
-        if effective.mode != .swap { effective.pinnedOutgoing = nil }
-        let current = RecommendationRequest(team: team, options: effective, savedTeams: savedTeams)
-        request = current
-        report = nil
-        failure = nil
-        do {
-            if index?.revision != catalog.revision {
-                let compiled = await Task.detached { RecommendationIndex(catalog: catalog) }.value
-                try Task.checkCancellation()
-                index = compiled
-            }
-            let result = try await RecommendationEngine.search(current, catalog: catalog, index: index)
-            try Task.checkCancellation()
-            if request?.id == current.id { report = result }
-        } catch {
-            if !Task.isCancelled && request?.id == current.id { failure = error.localizedDescription }
-        }
-    }
-}
-
-struct BuilderPicks: View {
-    let workspace: Workspace
-    @State private var model = InsightsModel()
-
-    var body: some View {
-        Button { workspace.destination = .insights } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(workspace.team.members.isEmpty ? "Explore starter sets" : "Compare teammate changes")
-                        .font(.headline)
-                    if let first = model.report?.ranked.first {
-                        if first.outgoingID != nil && first.score.quarterPoints <= 0 {
-                            Text("No swap improves this score").font(.subheadline)
-                        } else {
-                            HStack(spacing: 6) {
-                                PokemonSprite(workspace.catalog.species[first.speciesID], set: first.incoming.set, size: 32)
-                                Text(buildName(first.incoming, workspace.catalog) + " · " + points(first.score.quarterPoints))
-                                    .font(.subheadline)
-                            }
-                        }
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-            }
-        }
-        .task(id: workspace.team) { await model.refresh(team: workspace.team, catalog: workspace.catalog) }
     }
 }
 
@@ -160,37 +81,50 @@ struct InsightsView: View {
         .onChange(of: workspace.team.id) {
             if workspace.fixIntent?.teamID != workspace.team.id { workspace.fixIntent = nil; keep = false }
         }
+        .onChange(of: workspace.team.members.isEmpty) {
+            if workspace.team.members.isEmpty { keep = false }
+        }
         .sheet(isPresented: $library) { SetLibraryView(workspace: workspace) }
-        .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams, keep: keep)) {
+        .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams,
+                                 catalogRevision: workspace.catalog.revision, keep: keep)) {
             guard action.wrappedValue != .keep else { return }
-            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams)
+            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams,
+                                index: workspace.recommendationIndex)
         }
         .sheet(isPresented: $filters) { filterSheet }
         .sheet(item: $preview) { choice in
-            ChangePreview(choice: choice, workspace: workspace) {
-                guard let request = model.request, request.id == choice.requestID, request.savedTeams == workspace.savedTeams else {
+            if model.currentReport(in: workspace)?.requestID == choice.requestID {
+                ChangePreview(choice: choice, workspace: workspace) {
+                    do {
+                        guard let request = model.request, request.id == choice.requestID else {
+                            throw RecommendationFailure.stale
+                        }
+                        try workspace.apply(choice, currentRequest: request)
+                    } catch {
+                        workspace.message = error.localizedDescription
+                        model.invalidate()
+                    }
                     preview = nil
-                    workspace.message = "The search changed. Review the updated choices."
-                    return
                 }
-                do {
-                    var next = workspace.team
-                    let edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: workspace.catalog)
-                    try workspace.commitAtomically(next, selecting: edit.incomingID)
-                    preview = nil
-                } catch {
-                    preview = nil
-                    workspace.message = error.localizedDescription
-                    model.invalidate()
+            } else {
+                ContentUnavailableView {
+                    Label("Comparison changed", systemImage: "arrow.clockwise")
+                } description: {
+                    Text("The team or search changed while this preview was open.")
+                } actions: {
+                    Button("Review updated choices") { preview = nil }
                 }
             }
         }
     }
 
     @ViewBuilder private var teammateResults: some View {
-            if let report = model.report {
-                if let message = report.message { Text(message) }
-                if model.request?.options.mode == .swap || workspace.team.members.count == 6 {
+            if let report = model.currentReport(in: workspace) {
+                RecommendationGuidance(report: report, workspace: workspace)
+                if let message = report.message, report.readiness.blocking.isEmpty || !report.ranked.isEmpty {
+                    Text(message)
+                }
+                if model.request?.mode == .swap && report.readiness.blocking.isEmpty {
                     LabeledContent("Keep current team", value: "0.00")
                     if let best = report.ranked.first, best.score.quarterPoints < 0 {
                         Text("The lowest-cost qualifying swap scores \(points(best.score.quarterPoints)) compared with keeping this team.")
@@ -253,9 +187,14 @@ struct InsightsView: View {
                         }
                     }
                 }
-            } else if let failure = model.failure { Text(failure) }
-            else { ProgressView("Comparing sets") }
-            Section { Text(TeamAnalyzer.assumptions).font(.footnote) }
+                Section { Text(report.readiness.evidence.assumptions).font(.footnote) }
+            } else if let failure = model.failure {
+                Text(failure)
+                Button("Try search again") { model.invalidate() }
+            } else if model.cancelled {
+                Text("Search cancelled.")
+                Button("Resume search") { model.invalidate() }
+            } else { ProgressView("Comparing sets") }
         }
 
     @ViewBuilder private func starterChoices(_ report: SearchReport) -> some View {
@@ -277,8 +216,14 @@ struct InsightsView: View {
 
     private func resultTitle(_ report: SearchReport) -> String {
         if workspace.team.members.isEmpty { return "Starter sets by role" }
+        if !report.readiness.blocking.isEmpty { return "Swaps that fix the team" }
         if model.request?.mode == .swap && (report.ranked.first?.score.quarterPoints ?? 0) <= 0 {
             return "Least-cost alternatives"
+        }
+        // A swap can complete the last unfinished set. Validation belongs to
+        // each proposed roster and cannot describe the entire ranking.
+        if report.readiness.evidence.isProvisional {
+            return model.request?.mode == .swap ? "Possible swaps" : "Suggested teammates"
         }
         return report.ranked.first?.validation.rawValue ?? "Team changes"
     }
@@ -294,13 +239,16 @@ struct InsightsView: View {
                 if let id = choice.outgoingID {
                     Text("Replace " + (choice.before.names[id] ?? "member")).font(.subheadline.bold())
                 }
+                if choice.evidence.isProvisional {
+                    Text(choice.evidence.label).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
+                }
                 Text(choice.incoming.purpose).font(.subheadline)
                     .foregroundStyle(Color(uiColor: .secondaryLabel))
                 if !choice.isStarter { TypingScoreSummary(score: choice.score) }
-                if let gain = choice.score.strongestGain {
+                if !choice.isStarter, let gain = choice.score.strongestGain {
                     contribution(gain, symbol: "plus.circle")
                 }
-                if let loss = choice.score.strongestLoss {
+                if !choice.isStarter, let loss = choice.score.strongestLoss {
                     contribution(loss, symbol: "minus.circle")
                 }
             }
@@ -495,7 +443,7 @@ private func buildName(_ record: CatalogSet, _ catalog: Catalog) -> String {
     catalog.effectiveSpecies(for: record.set)?.name ?? record.set.species
 }
 
-private struct ChangePreview: View {
+struct ChangePreview: View {
     let choice: Recommendation
     let workspace: Workspace
     let apply: () -> Void
@@ -507,7 +455,15 @@ private struct ChangePreview: View {
                 Section("Proposed change") {
                     BuildHeading(species: workspace.catalog.species[choice.speciesID],
                                  name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)
+                        .accessibilityIdentifier("recommendation-preview")
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
+                    if choice.evidence.isProvisional {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(choice.evidence.label).font(.headline)
+                            Text(choice.reason(in: workspace.catalog))
+                            Text(choice.evidence.explanation).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     if let item = choice.incoming.set.item {
                         LabeledContent("Held item") {
                             HeldItemLabel(value: item, catalog: workspace.catalog)
@@ -527,15 +483,16 @@ private struct ChangePreview: View {
                     Section("Change under your preferences") {
                         LabeledContent("Total", value: points(choice.score.quarterPoints))
                         ForEach(ScoreMetric.allCases, id: \.self) { metric in
-                            let delta = choice.score.quarterPoints(for: metric)
-                            let style = ScoreChangeStyle(metric, quarterPoints: delta)
-                            LabeledContent {
-                                Text(points(delta)).monospacedDigit().foregroundStyle(style)
-                            } label: {
-                                Text(metric.rawValue.capitalized).foregroundStyle(style)
+                            if let delta = choice.score.quarterPoints(for: metric) {
+                                let style = ScoreChangeStyle(metric, quarterPoints: delta)
+                                LabeledContent {
+                                    Text(points(delta)).monospacedDigit().foregroundStyle(style)
+                                } label: {
+                                    Text(metric.rawValue.capitalized).foregroundStyle(style)
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("score-" + metric.rawValue)
                             }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("score-" + metric.rawValue)
                         }
                         if let gain = choice.score.strongestGain {
                             Text("Strongest gain · \(points(gain.quarterPoints)) · \(gain.explanation)")
@@ -555,20 +512,7 @@ private struct ChangePreview: View {
                             ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
                         }
                     }
-                    Section("Team roles") {
-                        ForEach(UtilityRole.allCases, id: \.self) { role in
-                            let previous = choice.before.roles[role] ?? [:]
-                            let proposed = choice.after.roles[role] ?? [:]
-                            if !previous.isEmpty || !proposed.isEmpty {
-                                DisclosureGroup {
-                                    Text("Before · " + details(.role(previous), choice.before))
-                                    Text("After · " + details(.role(proposed), choice.after))
-                                } label: {
-                                    LabeledContent(role.label, value: "\(previous.count) → \(proposed.count)")
-                                }
-                            }
-                        }
-                    }
+                    if choice.evidence.metrics.contains(.role) { roleChanges }
                     Section("Evidence") {
                         ForEach(choice.score.contributions.indices, id: \.self) { index in
                             let item = choice.score.contributions[index]
@@ -586,7 +530,7 @@ private struct ChangePreview: View {
                                             Text(item.label)
                                         }
                                     }
-                                    Text(item.before.summary + " → " + item.after.summary).font(.footnote)
+                                    Text(summary(item)).font(.footnote)
                                 }
                                 .foregroundStyle(style)
                                 .accessibilityElement(children: .combine)
@@ -598,7 +542,7 @@ private struct ChangePreview: View {
                 Section("Validation and assumptions") {
                     Text(choice.validation.rawValue)
                     if choice.validation == .local { Text("Full team legality requires the pinned Showdown validator.") }
-                    Text(TeamAnalyzer.assumptions)
+                    Text(choice.evidence.assumptions)
                 }.font(.footnote)
             }
             .navigationTitle("Preview change")
@@ -621,6 +565,29 @@ private struct ChangePreview: View {
     @ViewBuilder private var decisions: some View {
         Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.bordered)
         Button("Apply", action: apply).buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("recommendation-apply")
+    }
+
+    private var roleChanges: some View {
+        Section(choice.evidence.isProvisional ? "Confirmed team roles" : "Team roles") {
+            ForEach(UtilityRole.allCases, id: \.self) { role in
+                let previous = choice.before.roles[role] ?? [:]
+                let proposed = choice.after.roles[role] ?? [:]
+                if !previous.isEmpty || !proposed.isEmpty {
+                    DisclosureGroup {
+                        Text("Before · " + details(.role(previous), choice.before))
+                        Text("After · " + details(.role(proposed), choice.after))
+                    } label: {
+                        LabeledContent(role.label, value: "\(previous.count) → \(proposed.count)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func summary(_ item: Contribution) -> String {
+        let qualifier = choice.evidence.isProvisional && item.metric != .defense ? "Confirmed · " : ""
+        return qualifier + item.before.summary + " → " + item.after.summary
     }
 
     private func details(_ evidence: MetricEvidence, _ snapshot: TeamSnapshot) -> String {
@@ -638,6 +605,7 @@ private struct ChangePreview: View {
             }
             return name + " · " + moves.joined(separator: ", ")
         }
-        return rows.isEmpty ? "None" : rows.joined(separator: "\n")
+        if rows.isEmpty { return choice.evidence.isProvisional ? "None confirmed" : "None" }
+        return rows.joined(separator: "\n")
     }
 }

@@ -45,14 +45,14 @@ func points(_ quarterPoints: Int) -> String {
     quarterPoints == 0 ? "0.00" : String(format: "%+.2f", Double(quarterPoints) / 4)
 }
 
-/// Show both subtotals even when the strongest individual change is a role.
+/// Show only assessed subtotals, even when the strongest change is a role.
 /// The visible labels and signs carry the same information as the colors.
 struct TypingScoreSummary: View {
     let score: ScoreBreakdown
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) { metrics }
+            HStack(spacing: 16) { metrics }.fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 3) { metrics }
         }
         .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -60,9 +60,10 @@ struct TypingScoreSummary: View {
 
     @ViewBuilder private var metrics: some View {
         ForEach([ScoreMetric.defense, .coverage], id: \.self) { metric in
-            let delta = score.quarterPoints(for: metric)
-            Text(metric.rawValue.capitalized + " " + points(delta))
-                .foregroundStyle(ScoreChangeStyle(metric, quarterPoints: delta))
+            if let delta = score.quarterPoints(for: metric) {
+                Text(metric.rawValue.capitalized + " " + points(delta))
+                    .foregroundStyle(ScoreChangeStyle(metric, quarterPoints: delta))
+            }
         }
     }
 }
