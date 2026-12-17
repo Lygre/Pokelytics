@@ -1,0 +1,3 @@
+Build a Gen 9 OU team, request a recommendation, then swap one team member. Check that the recommendation updates and the team stays editable. Repeat in airplane mode.
+
+Include your team and the step that failed when reporting an issue.

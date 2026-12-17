@@ -1,0 +1,12 @@
+{
+  "container": "Pokelytics.xcodeproj",
+  "workflow": "TestFlight Release",
+  "bundle_id": "app.pokelytics.rebuild",
+  "platforms": {
+    "iOS": "Pokelytics"
+  },
+  "manual_branches": [
+    "main"
+  ],
+  "swift_test": true
+}
