@@ -13,8 +13,7 @@ struct CodecCheck {
             throw UsageError()
         }
         let catalog = try Catalog.load(from: URL(fileURLWithPath: CommandLine.arguments[1]), requireComplete: true)
-        if CommandLine.arguments.count == 3 {
-            guard CommandLine.arguments[2] == "--catalog" else { throw UsageError() }
+        if CommandLine.arguments.count == 3, CommandLine.arguments[2] == "--catalog" {
             let pool = catalog.sets.filter(\.validated).map {
                 Exchange(sets: [$0.set], text: ShowdownCodec.export($0.set, catalog: catalog))
             }
@@ -29,6 +28,37 @@ struct CodecCheck {
             throw ImportPreview.ConfirmationError.blocked
         }
         var team = preview.proposed
+        if CommandLine.arguments.count == 3 {
+            guard CommandLine.arguments[2] == "--plans", team.members.count == 4 else { throw UsageError() }
+            func exchange(_ team: Team) -> Exchange {
+                Exchange(sets: team.members.map(\.set), text: ShowdownCodec.export(team, catalog: catalog))
+            }
+            var plans = [String: Exchange]()
+            let favorite = Member(set: .init(species: "dragonite"))
+            let draft = Team(catalogRevision: catalog.revision, members: [favorite])
+            let anchor = try BuildAnchor(team: draft, memberID: favorite.id, catalog: catalog)
+            for strategy in DragoniteStrategy.allCases {
+                let plan = try BuildAroundPlan(team: draft, anchor: anchor, choice: .strategy(strategy), catalog: catalog)
+                guard let fullTeam = plan.fullTeam else { throw CheckError("Missing full plan.") }
+                plans[strategy.rawValue] = exchange(fullTeam)
+            }
+            var goals = CompletionConstraints()
+            goals.fifth.pinnedSet = "greattusk-offensive"
+            goals.sixth.pinnedSet = "clefable-rocks"
+            let request = CompletionRequest(team: team, constraints: goals)
+            let report = try await CompletionEngine.search(request, catalog: catalog)
+            guard report.ranked.count == 1, let pair = report.ranked.first else {
+                throw CheckError("Expected one pinned finish on the imported four.")
+            }
+            let evidence = try report.preview(pair)
+            _ = try report.apply(pair, currentRequest: request, team: &team, catalog: catalog)
+            guard evidence.after == TeamAnalyzer.analyze(team, catalog: catalog) else {
+                throw CheckError("The applied six differ from the preview.")
+            }
+            plans["nonTemplate"] = exchange(team)
+            FileHandle.standardOutput.write(try JSONEncoder().encode(plans))
+            return
+        }
         if CommandLine.arguments.count == 5 {
             let arguments = CommandLine.arguments
             guard arguments[2] == "--swap", let slot = Int(arguments[4]), team.members.indices.contains(slot) else {

@@ -18,7 +18,8 @@ six[5].moves[3] = 'Protect';
 const paired = load('ground-six');
 paired[2].moves[3] = 'Fire Punch';
 paired[5].moves[2] = 'Thunderbolt';
-const expected = {swap: swapped, six, paired};
+const plans = require('./check-lookahead.cjs')(Teams, load('ground-six'));
+const expected = {swap: swapped, six, paired, ...plans};
 const found = new Set();
 function check(dir) {
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
@@ -38,9 +39,11 @@ function check(dir) {
         // Showdown pack applies canonical battle defaults while preserving set and move order.
         assert.equal(Teams.pack(actual), Teams.pack(expected[scenario]), scenario + ' set comparison');
         assert.equal(TeamValidator.get('gen9ou').validateTeam(structuredClone(actual)), null, scenario);
+        const roundTrip = Teams.import(Teams.export(structuredClone(actual)));
+        assert.equal(Teams.pack(roundTrip), Teams.pack(expected[scenario]), scenario + ' round-trip export');
         found.add(scenario);
     }
 }
 check(directory);
-assert.deepEqual([...found].sort(), ['paired', 'six', 'swap'], 'All three actual UI export attachments are required');
+assert.deepEqual([...found].sort(), Object.keys(expected).sort(), 'All actual UI export attachments are required');
 console.log('iOS UI exports preserved sets and move order, and passed Gen 9 OU validation.');

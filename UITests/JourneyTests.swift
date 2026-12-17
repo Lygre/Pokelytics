@@ -30,9 +30,10 @@ final class JourneyTests: XCTestCase {
         #endif
         app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-AppleInterfaceStyle", style]
-        if largeText {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        }
+        // Keep the two layouts reproducible even on a simulator previously
+        // used for accessibility checks. Do not change its system preference.
+        let category = largeText ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", category]
         app.launch()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
     }
@@ -53,12 +54,12 @@ final class JourneyTests: XCTestCase {
     }
 
     // A split view has independently scrolling sidebar and detail panes.
-    enum Pane { case sheet, roster, editor, exchange, proposal }
+    enum Pane { case sheet, roster, editor, exchange, proposal, centered }
     func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
         var x: CGFloat = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
-        var startY: CGFloat = 0.77
+        var startY: CGFloat = isWide && pane == .centered ? 0.64 : 0.77
         if pane == .exchange {
             // At the largest text size a center swipe scrolls inside the text
             // editor. Drag the margin of its enclosing form on either device.
@@ -101,9 +102,13 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, expected)
     }
 
-    func importFixture(_ resource: String, bulkyDragonite: Bool = false) throws {
+    func importFixture(_ resource: String, bulkyDragonite: Bool = false, firstMembers: Int? = nil) throws {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
         var text = try String(contentsOf: url, encoding: .utf8)
+        if let firstMembers {
+            // The fixture has one Showdown header, then one paragraph per set.
+            text = text.components(separatedBy: "\n\n").prefix(firstMembers + 1).joined(separator: "\n\n") + "\n"
+        }
         if bulkyDragonite {
             text = text.replacingOccurrences(of: "252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Earthquake",
                                              with: "252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Earthquake")
@@ -135,7 +140,7 @@ final class JourneyTests: XCTestCase {
         return output
     }
 
-    private func attachExport(_ text: String, scenario: String) throws {
+    func attachExport(_ text: String, scenario: String) throws {
         let payload = try JSONEncoder().encode(["contract": "pokelytics-ui-export-v1", "scenario": scenario, "text": text])
         let attachment = XCTAttachment(data: payload, uniformTypeIdentifier: "public.json")
         attachment.name = "Showdown-\(scenario).json"

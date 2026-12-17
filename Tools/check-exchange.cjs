@@ -68,6 +68,11 @@ invalid[0].moves[0] = 'Spore';
 assert.ok(validate(invalid)?.length, 'Impossible move should fail');
 console.log('Swapped roster and negative legality cases passed at ' + revision);
 
+const plans = require('./check-lookahead.cjs')(Teams, Teams.import(read('ground-six')));
+for (const [name, expected] of Object.entries(plans)) {
+    assert.equal(expected.length, 6);
+    assert.equal(validate(expected), null, name + ' reference should be legal');
+}
 if (binary !== '--upstream-only') {
     const journey = JSON.parse(execFileSync(binary, [database, '--swap', 'rillaboom-band', '0'],
         {input: read('ground-trio'), encoding: 'utf8'}));
@@ -84,4 +89,23 @@ if (binary !== '--upstream-only') {
         assert.equal(validate(parsed), null, build.text);
     }
     console.log(catalog.length + ' catalog builds exported and validated');
+
+    // Only provide the imported four. Swift resolves its own templates and
+    // searches, previews and applies the pinned finish to the non-template team.
+    const core = Teams.export(structuredClone(plans.nonTemplate.slice(0, 4)));
+    const exported = JSON.parse(execFileSync(binary, [database, '--plans'], {input: core, encoding: 'utf8'}));
+    assert.deepEqual(Object.keys(exported).sort(), Object.keys(plans).sort());
+    for (const [name, roster] of Object.entries(plans)) {
+        const expected = roster.map(normalize);
+        const {sets, text} = exported[name];
+        assert.deepEqual(sets.map(normalize), expected, name + ' Swift roster');
+        const actual = Teams.import(text);
+        assert.deepEqual(actual.map(normalize), expected, name + ' Swift export');
+        assert.equal(validate(actual), null, name + ' Gen 9 OU validation');
+        const roundTrip = Teams.export(structuredClone(actual));
+        const reloaded = JSON.parse(execFileSync(binary, [database], {input: roundTrip, encoding: 'utf8'}));
+        assert.deepEqual(reloaded.sets.map(normalize), expected, name + ' Swift reimport');
+        assert.deepEqual(Teams.import(reloaded.text).map(normalize), expected, name + ' round-trip export');
+        console.log(name + ' preserved all six ordered sets and passed Gen 9 OU validation');
+    }
 }
