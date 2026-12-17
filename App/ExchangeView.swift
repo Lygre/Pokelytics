@@ -44,8 +44,11 @@ struct ExchangeView: View {
                 .onChange(of: text) { _, _ in preview = nil; error = nil }
             HStack {
                 Spacer()
-                PasteButton(payloadType: String.self) { values in
-                    text = values.joined(separator: "\n\n")
+                // Older SwiftUI runtimes can deliver paste results off the
+                // main actor. Only update the editor on its owning actor.
+                PasteButton(payloadType: String.self) { @Sendable [editor = $text] values in
+                    let pasted = values.joined(separator: "\n\n")
+                    Task { @MainActor in editor.wrappedValue = pasted }
                 }
                 .accessibilityIdentifier("import-paste")
                 Spacer()
