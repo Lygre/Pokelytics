@@ -220,8 +220,8 @@ struct TwoPickView: View {
                     Button("Review team", action: close)
                 }
             }
-            if report.ranked.isEmpty && report.readiness.blocking.isEmpty {
-                Text("No confirmed finish in this collection with the current requirements.")
+            if report.ranked.isEmpty && report.readiness.blocking.isEmpty && report.repairs.isEmpty {
+                if report.message == nil { Text("No confirmed finish with the current requirements.") }
                 Button("Edit goals") { editingGoals = true }
             }
         } footer: {
@@ -231,7 +231,7 @@ struct TwoPickView: View {
         }
         if !report.repairs.isEmpty {
             Section("Change one requirement") {
-                ForEach(report.repairs) { repair in
+                ForEach(suggestedChanges(report)) { repair in
                     Button {
                         guard current?.requestID == report.requestID else { return }
                         model.goals = repair.constraints
@@ -268,6 +268,18 @@ struct TwoPickView: View {
             }
         }
         Text(evidence.assumptions).font(.footnote)
+    }
+
+    /// Preserve the player's chosen builds and both exact moves in the first
+    /// recovery suggestion whenever sharing the duties is enough.
+    private func suggestedChanges(_ report: CompletionReport) -> [CompletionRepair] {
+        var shared = model.goals
+        guard shared.differentProviders else { return report.repairs }
+        shared.differentProviders = false
+        guard let preferred = report.repairs.first(where: { $0.constraints == shared }) else {
+            return report.repairs
+        }
+        return [preferred] + report.repairs.filter { $0.id != preferred.id }
     }
 
     /// A repair that unpins the fifth restores whole pairs. Other repairs
