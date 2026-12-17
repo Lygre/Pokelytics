@@ -32,13 +32,11 @@ public struct RecommendationRequest: Identifiable, Sendable {
     public let assumptions = TeamAnalyzer.assumptions
     // The preview and its applied member share one identity. A new request owns a new instance.
     let incomingID: UUID
-    let secondIncomingID: UUID
     public var mode: ActionMode { options.mode ?? (team.members.count < 6 ? .add : .swap) }
 
     public init(team: Team, options: SearchOptions = SearchOptions(), savedTeams: [Team] = []) {
         id = UUID()
         incomingID = UUID()
-        secondIncomingID = UUID()
         self.team = team
         self.options = options
         self.savedTeams = savedTeams
@@ -108,7 +106,7 @@ public enum Rejection: Hashable, Sendable {
         case .teamRole(let role): "Resulting team supplies \(role.label)"
         }
     }
-    var relaxable: Bool {
+    fileprivate var relaxable: Bool {
         switch self {
         case .team, .unavailable, .locked, .identical: false
         default: true
@@ -195,13 +193,6 @@ public struct UndoChange: Sendable {
     public let incomingID: UUID
     public let outgoingID: UUID?
 
-    init(before: Team, applied: Team, incomingID: UUID, outgoingID: UUID?) {
-        self.before = before
-        self.applied = applied
-        self.incomingID = incomingID
-        self.outgoingID = outgoingID
-    }
-
     public func restore(team: inout Team) throws {
         guard team == applied else { throw RecommendationFailure.undoConflict }
         var restored = before
@@ -213,7 +204,7 @@ public struct UndoChange: Sendable {
 public enum RecommendationEngine {
     /// Freeze the evidence once for this request. Search, recovery and Apply
     /// all pass through the same validation and scoring path.
-    struct Comparison {
+    struct Comparison: Sendable {
         let roster: [(UUID, MemberFeatures)]
         let baseline: TeamSnapshot
         let readiness: RecommendationReadiness
@@ -306,8 +297,8 @@ public enum RecommendationEngine {
         return report
     }
 
-    static func emptyMessage(_ request: RecommendationRequest, candidates: [CompiledCandidate],
-                             hidden: [CompiledCandidate]) -> String {
+    private static func emptyMessage(_ request: RecommendationRequest, candidates: [CompiledCandidate],
+                                     hidden: [CompiledCandidate]) -> String {
         if request.mode == .swap, let id = request.options.pinnedOutgoing {
             guard let outgoing = request.team.members.first(where: { $0.id == id }) else {
                 return "The pinned member is no longer on the team. Choose another member to replace."
@@ -338,7 +329,7 @@ public enum RecommendationEngine {
         guard request.options.scope == .all || request.options.scope == (saved ? .saved : .catalog) else {
             throw RecommendationFailure.noLongerEligible
         }
-        let records = saved ? savedCandidates(request, catalog: catalog) : catalog.sets
+        let records = saved ? try savedCandidates(request, catalog: catalog) : catalog.sets
         guard let record = records.first(where: { $0.id == choice.incoming.id }),
               record == choice.incoming, record.validated,
               (request.mode == .swap) == (slot != nil) else { throw RecommendationFailure.noLongerEligible }
@@ -359,27 +350,36 @@ public enum RecommendationEngine {
 
     // Reuse upstream validation only for the same complete set under this catalog revision.
     // Unknown fields and all battle-affecting data stay in the comparison key.
-    static func savedCandidates(_ request: RecommendationRequest, catalog: Catalog) -> [CatalogSet] {
-        func validationKey(_ set: PokemonSet) -> PokemonSet {
-            var key = ShowdownCodec.normalized(set, catalog: catalog)
-            key.nickname = set.nickname
-            return key
-        }
-        let proven = Set(catalog.sets.filter(\.validated).map { validationKey($0.set) })
-        return request.savedTeams.flatMap { saved in
-            saved.members.map { member in
-                CatalogSet(id: "saved/\(saved.id.uuidString)/\(member.id.uuidString)",
-                    purpose: saved.name, set: member.set,
-                    validated: saved.formatID == "gen9ou" && proven.contains(validationKey(member.set)),
-                    source: "Saved team · \(saved.name)")
+    static func validationKey(_ set: PokemonSet, catalog: Catalog) -> PokemonSet {
+        var key = ShowdownCodec.normalized(set, catalog: catalog)
+        key.nickname = set.nickname
+        return key
+    }
+
+    static func savedCandidates(_ request: RecommendationRequest, catalog: Catalog) throws -> [CatalogSet] {
+        let proven = try Set(catalog.sets.compactMap { record -> PokemonSet? in
+            try Task.checkCancellation()
+            return record.validated ? validationKey(record.set, catalog: catalog) : nil
+        })
+        return try request.savedTeams.flatMap { saved in
+            try Task.checkCancellation()
+            return try saved.members.map { member in
+                try Task.checkCancellation()
+                return savedCandidate(member, team: saved, catalog: catalog, proven: proven)
             }
         }
     }
 
-    enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
+    static func savedCandidate(_ member: Member, team: Team, catalog: Catalog, proven: Set<PokemonSet>) -> CatalogSet {
+        CatalogSet(id: "saved/\(team.id.uuidString)/\(member.id.uuidString)", purpose: team.name, set: member.set,
+                   validated: team.formatID == "gen9ou" && proven.contains(validationKey(member.set, catalog: catalog)),
+                   source: "Saved team · \(team.name)")
+    }
 
-    static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
-                         comparison: Comparison, catalog: Catalog) -> Evaluation {
+    private enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
+
+    private static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
+                                 comparison: Comparison, catalog: Catalog) -> Evaluation {
         switch eligibility(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog) {
         case .rejected(let failures):
             return .rejected(failures)

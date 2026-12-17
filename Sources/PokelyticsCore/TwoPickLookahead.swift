@@ -1,310 +1,243 @@
 import Foundation
 
-/// The two additions share one frozen evidence level. The displayed second
-/// score is marginal, while the total compares the complete pair to the draft.
-public struct TwoPickPlan: Identifiable, Equatable, Sendable {
-    public let requestID: UUID
-    public let first, second: CatalogSet
-    public let firstID, secondID: UUID
-    public let before, intermediate, after: TeamSnapshot
-    public let firstScore, secondScore, score: ScoreBreakdown
-    public let validation: ValidationStatus
-    /// Nil when the partner is needed to satisfy one or more constraints.
-    public let firstChoice: Recommendation?
-    public var id: String { first.id + "|" + second.id }
-    public var quarterPoints: Int { score.quarterPoints }
-    public var evidence: RecommendationEvidence { score.evidence }
-}
-
-public struct TwoPickReport: Sendable {
-    public let requestID: UUID
-    public let baseline: TeamSnapshot
-    public let readiness: RecommendationReadiness
-    /// The best ten distinct species pairs after evaluating every build pair.
-    public fileprivate(set) var ranked: [TwoPickPlan] = []
-    public fileprivate(set) var bestSingle: Recommendation?
-    /// Best eligible completion with the ordinary Add winner fixed in slot one.
-    public fileprivate(set) var greedy: TwoPickPlan?
-    public fileprivate(set) var evaluatedPairs = 0
-    public fileprivate(set) var eligiblePairs = 0
-    public fileprivate(set) var message: String?
-    public fileprivate(set) var reasons: [Rejection: Int] = [:]
-    public fileprivate(set) var restoredByRemoving: [Rejection: Int] = [:]
-    public var isPartial: Bool { readiness.evidence.isProvisional }
-
-    public func filterChanges(for request: RecommendationRequest, catalog: Catalog) -> [FilterChange] {
-        guard ranked.isEmpty, request.id == requestID, request.team.catalogRevision == catalog.revision else { return [] }
-        return request.filterChanges(restoredByRemoving, isPartial: isPartial, catalog: catalog)
-    }
-
-    fileprivate mutating func reject(_ failures: Set<Rejection>, alternatives: Set<Rejection> = []) {
-        for reason in failures { reasons[reason, default: 0] += 1 }
-        if !alternatives.isEmpty {
-            for reason in alternatives { restoredByRemoving[reason, default: 0] += 1 }
-        } else if failures.count == 1, let reason = failures.first, reason.relaxable {
-            restoredByRemoving[reason, default: 0] += 1
-        }
-    }
-}
-
-extension RecommendationEngine {
-    /// Evaluate each unordered pair once. The candidates are sorted by their
-    /// independent Add score so ties prefer the stronger immediate first pick,
-    /// then canonical species and set IDs, independent of database row order.
-    public static func lookahead(_ request: RecommendationRequest, catalog: Catalog,
-                                 index: RecommendationIndex? = nil) async throws -> TwoPickReport {
+public enum CompletionEngine {
+    public static func search(_ request: CompletionRequest, catalog: Catalog,
+                              index: RecommendationIndex? = nil) async throws -> CompletionReport {
         try Task.checkCancellation()
         if let index, index.revision != catalog.revision { throw RecommendationFailure.stale }
-        let comparison = Comparison(request, catalog: catalog)
-        let readiness = comparison.readiness
-        var report = TwoPickReport(requestID: request.id, baseline: comparison.baseline, readiness: readiness)
-        guard request.mode == .add, (1...4).contains(request.team.members.count), readiness.canEvaluate(.add) else {
-            let reason: String
-            if request.team.members.isEmpty { reason = "Choose a first member to compare pairs." }
-            else if request.team.members.count > 4 { reason = "Two picks need at least two open slots." }
-            else if request.mode != .add { reason = "Choose Add to compare pairs." }
-            else { reason = readiness.diagnostics(for: comparison.baseline) }
-            report.message = reason
-            report.reject([.team(reason)])
+        let comparison = RecommendationEngine.Comparison(request.seed, catalog: catalog)
+        let team = request.team, options = request.constraints
+        var report = CompletionReport(request: request, comparison: comparison, catalog: catalog)
+        guard team.members.count == 4 || team.members.count == 5 else {
+            report.message = "Start with four or five members to finish the six."
             return report
         }
-
-        let pool = index ?? RecommendationIndex(catalog: catalog)
-        let scope = request.options.scope
-        let scoring = TwoPickScoring(before: comparison.baseline, evidence: readiness.evidence, profile: request.options.profile)
-        func saved() throws -> [CompiledCandidate] {
-            guard !request.savedTeams.isEmpty else { return [] }
-            return try savedCandidates(request, catalog: catalog).map {
-                try Task.checkCancellation()
-                return CompiledCandidate($0, catalog: catalog)
-            }
+        guard comparison.readiness.canEvaluate(.add) else {
+            report.message = comparison.readiness.diagnostics(for: comparison.baseline)
+            return report
         }
-        func prepare(_ candidate: CompiledCandidate) throws -> Pick {
+        guard request.anchor?.matches(team, catalog: catalog) != false else {
+            report.message = "The favorite changed. Review the active plan in Builder."
+            return report
+        }
+        let goals = CompletionGoals(constraints: options, team: team, comparison: comparison, catalog: catalog)
+        if let reason = goals.invalidReason(catalog) {
+            report.message = reason
+            return report
+        }
+        report.moveIDs = goals.moves
+        let pool = try CompletionPool(request, comparison: comparison, index: index ?? RecommendationIndex(catalog: catalog),
+                                      catalog: catalog)
+        let candidates = try pool.candidates(for: goals, catalog: catalog)
+        for candidate in candidates {
             try Task.checkCancellation()
-            return Pick(candidate, request: request, comparison: comparison, catalog: catalog, scoring: scoring)
+            for source in candidate.sources { report.availableSources[source.record.id] = candidate }
+            if team.members.count == 4 { report.fifths.append(candidate.build(for: options.fifth).source.record) }
+            report.sixths.append(candidate.build(for: options.sixth).source.record)
         }
-        var builds = scope == .saved ? [] : pool.candidates
-        if scope != .catalog { builds += try saved() }
-        let picks = try builds.map(prepare).sorted(by: Pick.precedes)
-        let single = picks.firstIndex(where: \.qualifiesAlone)
-        if let single, case .success(let best) = evaluate(request, candidate: picks[single].candidate, slot: nil,
-                                                         comparison: comparison, catalog: catalog) {
-            report.bestSingle = best
+        let scoring = TwoPickScoring(before: report.baseline, evidence: report.readiness.evidence, profile: options.profile)
+        let evidence = report.readiness.evidence
+        let validation: ValidationStatus = comparison.readiness.pending.isEmpty ? .local : .draft
+        let counts = try enumerate(candidates, goals: goals, pair: team.members.count == 4) { first, second, reversible in
+            let points = TeamScorer.compare(scoring, adding: second.candidate.addition, and: first?.candidate.addition)
+            report.ranked.append(CompletionPair(requestID: request.id, fifth: first, sixth: second,
+                                                reversible: reversible, quarterPoints: points,
+                                                evidence: evidence, validation: validation))
         }
-
-        var finalists = [RankedPair]()
-        var greedy: RankedPair?
-        for i in picks.indices {
-            for j in picks.indices where j > i {
-                try Task.checkCancellation()
-                report.evaluatedPairs += 1
-                let first = picks[i], second = picks[j]
-                if let rejection = first.rejection(with: second) {
-                    report.reject(rejection.failures, alternatives: rejection.repairs)
-                    continue
-                }
-                report.eligiblePairs += 1
-                let points = scoring.points(first.addition, second.addition)
-                let pair = RankedPair(first: i, second: j, points: points)
-                if (i == single || j == single), points > (greedy?.points ?? Int.min) {
-                    greedy = i == single ? pair : RankedPair(first: j, second: i, points: points)
-                }
-                // Scanning in tie-break order makes equal scores stable. A
-                // variant can replace its species pair only for a better score.
-                if finalists.count == 10, let last = finalists.last, points <= last.points { continue }
-                if let match = finalists.firstIndex(where: { $0.matches(pair, in: picks) }) {
-                    guard points > finalists[match].points else { continue }
-                    finalists.remove(at: match)
-                }
-                let position = finalists.firstIndex { points > $0.points } ?? finalists.endIndex
-                finalists.insert(pair, at: position)
-                if finalists.count > 10 { finalists.removeLast() }
-            }
-        }
-
-        func preview(_ pair: RankedPair) throws -> TwoPickPlan {
-            try Task.checkCancellation()
-            let plan = try materialize(request, first: picks[pair.first], second: picks[pair.second],
-                                       comparison: comparison, catalog: catalog)
-            guard plan.quarterPoints == pair.points else { throw RecommendationFailure.noLongerEligible }
-            return plan
-        }
-        report.ranked = try finalists.map(preview)
-        report.greedy = try greedy.map(preview)
+        report.evaluatedPairs = counts.evaluated
+        report.speciesPairs = counts.species.count
+        report.reasons = counts.rejected
         if report.ranked.isEmpty {
-            // Check pairs crossing the collection boundary too. Releasing this
-            // one filter allows catalog + saved as well as two hidden builds.
-            let hidden: [CompiledCandidate]
-            switch scope {
-            case .all: hidden = []
-            case .catalog: hidden = try saved()
-            case .saved: hidden = pool.candidates
-            }
-            var expanded = picks
-            for candidate in hidden {
-                let pick = try prepare(candidate)
-                for previous in expanded {
-                    try Task.checkCancellation()
-                    if pick.rejection(with: previous) == nil {
-                        report.reject([scope == .catalog ? .catalogOnly : .savedOnly])
-                    }
-                }
-                expanded.append(pick)
-            }
-            if request.options.pinnedSet != nil || builds.isEmpty {
-                report.message = emptyMessage(request, candidates: builds, hidden: hidden)
-            } else {
-                report.message = "No pair meets these requirements. Allow two different species with eligible builds."
-            }
-        } else if let best = report.ranked.first, best.quarterPoints <= 0 {
-            report.message = "No eligible pair raises the score under these preferences. Review the trade-offs before adding both."
+            try report.diagnose(pool: pool, goals: goals, catalog: catalog)
+        } else {
+            try report.rankAndIndex()
         }
         try Task.checkCancellation()
         return report
     }
 
-    /// Re-resolve both sources and reproduce the exact preview before writing.
-    /// A later draft edit, changed saved build or stale filter session fails as
-    /// a unit. The original members, including their locks, remain untouched.
-    public static func apply(_ plan: TwoPickPlan, currentRequest request: RecommendationRequest,
-                             team: inout Team, catalog: Catalog) throws -> UndoChange {
-        guard request.id == plan.requestID, team == request.team,
-              team.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
-        let comparison = Comparison(request, catalog: catalog)
-        guard request.mode == .add, (1...4).contains(team.members.count),
-              comparison.readiness.canEvaluate(.add) else { throw RecommendationFailure.noLongerEligible }
-        let scoring = TwoPickScoring(before: comparison.baseline, evidence: comparison.readiness.evidence,
-                                     profile: request.options.profile)
-        let scope = request.options.scope
-        let saved = scope == .catalog ? [] : savedCandidates(request, catalog: catalog)
-        func resolve(_ source: CatalogSet) throws -> Pick {
-            let fromSaved = source.id.hasPrefix("saved/")
-            let records = fromSaved ? saved : catalog.sets
-            guard scope == .all || scope == (fromSaved ? .saved : .catalog),
-                  let current = records.first(where: { $0.id == source.id }), current == source else {
-                throw RecommendationFailure.noLongerEligible
+    private struct Assignment {
+        let candidate: CompletionCandidate
+        let fifth, sixth: CompletionBuild?
+
+        init(_ candidate: CompletionCandidate, constraints: CompletionConstraints) {
+            self.candidate = candidate
+            let a = candidate.build(for: constraints.fifth)
+            let b = candidate.build(for: constraints.sixth)
+            fifth = constraints.fifth.accepts(a.source) ? a : nil
+            sixth = constraints.sixth.accepts(b.source) ? b : nil
+        }
+    }
+
+    struct Totals {
+        var evaluated = 0, eligible = 0
+        var species: Set<SpeciesPair> = []
+        var rejected: [String: Int] = [:]
+    }
+
+    /// Every incoming source has passed the single-add validator against the
+    /// original members. The only new cross-member conflicts in TeamValidator
+    /// are Species Clause and duplicate nicknames. No original slot is edited.
+    /// Preview and Apply repeat the full local checks for the actual six.
+    static func enumerate(_ candidates: [CompletionCandidate], goals: CompletionGoals, pair: Bool,
+                          accept: (CompletionBuild?, CompletionBuild, Bool) -> Void) throws -> Totals {
+        var totals = Totals()
+        let slots = try candidates.map { candidate in
+            try Task.checkCancellation()
+            return Assignment(candidate, constraints: goals.constraints)
+        }
+        func consider(_ a: Assignment?, _ b: Assignment) {
+            totals.evaluated += 1
+            let first: CompletionBuild?, second: CompletionBuild, reversible: Bool
+            if let a {
+                if a.candidate.number == b.candidate.number {
+                    totals.rejected["Species Clause", default: 0] += 1
+                    return
+                }
+                let nickname = a.candidate.sources[0].record.set.nickname
+                if let nickname, !nickname.isEmpty, nickname == b.candidate.sources[0].record.set.nickname {
+                    totals.rejected["Duplicate nickname", default: 0] += 1
+                    return
+                }
+                if let fifth = a.fifth, let sixth = b.sixth {
+                    first = fifth
+                    second = sixth
+                    reversible = b.fifth != nil && a.sixth != nil
+                } else if let fifth = b.fifth, let sixth = a.sixth {
+                    first = fifth
+                    second = sixth
+                    reversible = false
+                } else {
+                    totals.rejected["Fifth or sixth slot requirements", default: 0] += 1
+                    return
+                }
+            } else if let sixth = b.sixth {
+                first = nil
+                second = sixth
+                reversible = false
+            } else {
+                totals.rejected["Sixth slot requirements", default: 0] += 1
+                return
             }
-            return Pick(CompiledCandidate(current, catalog: catalog), request: request,
-                        comparison: comparison, catalog: catalog, scoring: scoring)
+            if let reason = goals.failure(first?.candidate.goals, second.candidate.goals) {
+                totals.rejected[reason, default: 0] += 1
+                return
+            }
+            totals.eligible += 1
+            totals.species.insert(SpeciesPair(first?.candidate.number, second.candidate.number))
+            accept(first, second, reversible)
         }
-        let first = try resolve(plan.first), second = try resolve(plan.second)
-        guard first.rejection(with: second) == nil,
-              try materialize(request, first: first, second: second, comparison: comparison, catalog: catalog) == plan else {
-            throw RecommendationFailure.noLongerEligible
+        for (offset, candidate) in slots.enumerated() {
+            try Task.checkCancellation()
+            if pair {
+                for partner in slots.dropFirst(offset + 1) {
+                    try Task.checkCancellation()
+                    consider(candidate, partner)
+                }
+            } else {
+                consider(nil, candidate)
+            }
         }
-        var applied = proposedPair(request, first: first, second: second)
-        applied.editRevision += 1
-        let undo = UndoChange(before: team, applied: applied, incomingID: request.secondIncomingID, outgoingID: nil)
-        team = applied
-        return undo
-    }
-
-    private static func proposedPair(_ request: RecommendationRequest, first: Pick, second: Pick) -> Team {
-        var result = request.team
-        result.members.append(Member(id: request.incomingID, set: first.candidate.record.set))
-        result.members.append(Member(id: request.secondIncomingID, set: second.candidate.record.set))
-        return result
-    }
-
-    private static func materialize(_ request: RecommendationRequest, first: Pick, second: Pick,
-                                    comparison: Comparison, catalog: Catalog) throws -> TwoPickPlan {
-        let team = proposedPair(request, first: first, second: second)
-        let readiness = comparison.readiness
-        for issue in TeamValidator.issues(team, catalog: catalog) where issue.severity != .warning {
-            guard issue.memberID != request.secondIncomingID, readiness.permits(issue, incomingID: request.incomingID)
-            else { throw RecommendationFailure.noLongerEligible }
-        }
-        var roster = comparison.roster
-        roster.append((request.incomingID, first.candidate.features))
-        let intermediate = TeamAnalyzer.analyze(roster)
-        roster.append((request.secondIncomingID, second.candidate.features))
-        let after = TeamAnalyzer.analyze(roster)
-        func compare(_ before: TeamSnapshot, _ after: TeamSnapshot) -> ScoreBreakdown {
-            TeamScorer.compare(before: before, after: after, profile: request.options.profile, evidence: readiness.evidence)
-        }
-        let firstScore = compare(comparison.baseline, intermediate)
-        let validation: ValidationStatus = readiness.pending.isEmpty ? .local : .draft
-        let choice = first.qualifiesAlone ? Recommendation(requestID: request.id, incoming: first.candidate.record,
-            speciesID: first.candidate.speciesID, outgoingID: nil, before: comparison.baseline, after: intermediate,
-            score: firstScore, validation: validation) : nil
-        return TwoPickPlan(requestID: request.id, first: first.candidate.record, second: second.candidate.record,
-                           firstID: request.incomingID, secondID: request.secondIncomingID, before: comparison.baseline,
-                           intermediate: intermediate, after: after, firstScore: firstScore,
-                           secondScore: compare(intermediate, after), score: compare(comparison.baseline, after),
-                           validation: validation, firstChoice: choice)
+        return totals
     }
 }
 
-private struct RankedPair {
-    let first, second, points: Int
-
-    func matches(_ other: RankedPair, in picks: [Pick]) -> Bool {
-        let a = picks[first].number, b = picks[second].number
-        let x = picks[other.first].number, y = picks[other.second].number
-        return (a == x && b == y) || (a == y && b == x)
+struct SpeciesPair: Hashable {
+    let low, high: Int
+    init(_ first: Int?, _ second: Int) {
+        low = min(first ?? second, second)
+        high = max(first ?? second, second)
     }
 }
 
-private struct Pick {
-    let candidate: CompiledCandidate
-    let addition: TwoPickScoring.Addition
-    let number: Int?
-    let points: Int
-    private var fixed = Set<Rejection>()
-    private var shared = Set<Rejection>()
-    private var identity = Set<Rejection>()
-    var qualifiesAlone: Bool { fixed.isEmpty && shared.isEmpty && identity.isEmpty }
-
-    init(_ candidate: CompiledCandidate, request: RecommendationRequest, comparison: RecommendationEngine.Comparison,
-         catalog: Catalog, scoring: TwoPickScoring) {
-        self.candidate = candidate
-        number = catalog.species[candidate.speciesID]?.num
-        addition = TwoPickScoring.Addition(candidate.features)
-        points = scoring.points(addition)
-        if case .rejected(let reasons) = RecommendationEngine.eligibility(request, candidate: candidate, slot: nil,
-                                                                          comparison: comparison, catalog: catalog) {
-            for reason in reasons {
-                switch reason {
-                case .name, .pin, .species: identity.insert(reason)
-                case .coverage, .teamRole, .candidateRole, .resistance, .fewerWeaknesses: shared.insert(reason)
-                default: fixed.insert(reason)
+private extension CompletionReport {
+    mutating func rankAndIndex() throws {
+        // Neither Add action can lose a sole provider. All ties on score and
+        // losses therefore use only canonical species and catalog identities.
+        try ranked.sort { a, b in
+            try Task.checkCancellation()
+            if a.quarterPoints != b.quarterPoints { return a.quarterPoints > b.quarterPoints }
+            let left = (a.fifth?.candidate.species ?? "", a.sixth.candidate.species,
+                        a.fifth?.candidate.key ?? "", a.sixth.candidate.key)
+            let right = (b.fifth?.candidate.species ?? "", b.sixth.candidate.species,
+                         b.fifth?.candidate.key ?? "", b.sixth.candidate.key)
+            return left < right
+        }
+        var numbers = [String: Set<Int>]()
+        for (index, row) in ranked.enumerated() {
+            try Task.checkCancellation()
+            let partner = row.sixth.candidate
+            if let fifth = row.fifth?.candidate {
+                partnerRows[fifth.key, default: []].append(index)
+                numbers[fifth.key, default: []].insert(partner.number)
+                if row.reversible {
+                    partnerRows[partner.key, default: []].append(index)
+                    numbers[partner.key, default: []].insert(fifth.number)
                 }
             }
         }
+        speciesCounts = numbers.mapValues(\.count)
+        try selectFeatured()
     }
 
-    static func precedes(_ lhs: Pick, _ rhs: Pick) -> Bool {
-        if lhs.points != rhs.points { return lhs.points > rhs.points }
-        if lhs.candidate.speciesID != rhs.candidate.speciesID { return lhs.candidate.speciesID < rhs.candidate.speciesID }
-        return lhs.candidate.record.id < rhs.candidate.record.id
+    private enum Benefit: Hashable {
+        case role(UtilityRole), coverage(PokeType), defense(PokeType)
     }
 
-    /// Each build was already checked against the draft. Only Species Clause
-    /// and nickname uniqueness can newly fail when the additions meet. Team
-    /// coverage and roles are unions. A raw weakness count can never shrink
-    /// by adding members, so a fewer-weaknesses request always fails both.
-    func rejection(with other: Pick) -> (failures: Set<Rejection>, repairs: Set<Rejection>)? {
-        if let number, number == other.number {
-            return ([.team("Species Clause allows only one member with species number \(number).")], [])
+    /// Lead with the score winner. Prefer a different way of providing the two
+    /// requested moves, then a new benefit actually absent from the other cards.
+    /// Flexibility counts, item names and saved-source IDs never break ties.
+    mutating func selectFeatured() throws {
+        guard let best = ranked.first else { return }
+        func species(_ pair: CompletionPair) -> SpeciesPair {
+            SpeciesPair(pair.fifth?.candidate.number, pair.sixth.candidate.number)
         }
-        if let nickname = candidate.record.set.nickname, !nickname.isEmpty, nickname == other.candidate.record.set.nickname {
-            return ([.team("Each nickname must be unique.")], [])
+        func compressed(_ pair: CompletionPair) -> Bool {
+            pair.fifth?.candidate.goals.moves == 3 || pair.sixth.candidate.goals.moves == 3
         }
-        var failures = fixed.union(other.fixed)
-        failures.formUnion(shared.intersection(other.shared))
-        // A pin, species choice and name search must describe the same set.
-        // Two different relaxations can each restore a pair, e.g. clearing a
-        // query for one partner or releasing a pin on the other.
-        if !identity.isEmpty && !other.identity.isEmpty {
-            var repairs = Set<Rejection>()
-            if failures.isEmpty {
-                if identity.count == 1 { repairs.formUnion(identity) }
-                if other.identity.count == 1 { repairs.formUnion(other.identity) }
+        featured = [best]
+        var shown: Set<SpeciesPair> = [species(best)]
+        if moveIDs.count == 2, best.fifth != nil {
+            let together = compressed(best)
+            for pair in ranked.dropFirst() {
+                try Task.checkCancellation()
+                guard compressed(pair) != together, !shown.contains(species(pair)) else { continue }
+                featured.append(pair)
+                shown.insert(species(pair))
+                break
             }
-            failures.formUnion(identity)
-            failures.formUnion(other.identity)
-            return (failures, repairs)
         }
-        return failures.isEmpty ? nil : (failures, [])
+        var included = Set(featured.flatMap { benefits(of: $0) })
+        for pair in ranked.dropFirst() {
+            try Task.checkCancellation()
+            guard !shown.contains(species(pair)) else { continue }
+            let gains = benefits(of: pair)
+            guard !gains.isSubset(of: included) else { continue }
+            included.formUnion(gains)
+            shown.insert(species(pair))
+            featured.append(pair)
+            if featured.count == 3 { break }
+        }
+    }
+
+    private func benefits(of row: CompletionPair) -> Set<Benefit> {
+        var gains = Set<Benefit>()
+        for pick in [row.fifth, row.sixth].compactMap({ $0 }) {
+            let features = pick.source.features
+            if readiness.evidence != .typesOnly {
+                for role in features.utility.keys where baseline.roles[role] == nil {
+                    gains.insert(.role(role))
+                }
+                for type in features.coverage.keys where baseline.offense[type]?.count == 0 {
+                    gains.insert(.coverage(type))
+                }
+            }
+            for (type, value) in features.incoming where value < 1 {
+                if let old = baseline.defense[type], old.weak > 0, old.immune + old.resistant == 0 {
+                    gains.insert(.defense(type))
+                }
+            }
+        }
+        return gains
     }
 }

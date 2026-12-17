@@ -8,36 +8,138 @@ final class PlanningTests: XCTestCase {
     private func workspace(writer: @escaping TeamLibraryStore.Writer = { try $0.save() }) throws -> Workspace {
         let store = try ModelContainer(for: LocalTeamRecord.self, configurations:
             ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
-        return try Workspace(catalog: Catalog.bundled(), context: store.mainContext, writer: writer)
-    }
-
-    func testStalePlansCannotOverwriteDraftOrBypassFilters() async throws {
-        let workspace = try workspace()
-        workspace.add(.init(species: "kingambit"))
+        let workspace = try Workspace(catalog: Catalog.bundled(), context: store.mainContext, writer: writer)
+        workspace.add(.init(species: "dragonite"))
         let member = try XCTUnwrap(workspace.selection)
         try workspace.beginPlan(memberID: member)
         let plan = try BuildAroundPlan(team: workspace.team, anchor: XCTUnwrap(workspace.anchor),
-                                       choice: .current, catalog: workspace.catalog)
-        let session = PlanningSession(team: workspace.team)
-        let model = TwoPickModel()
-        await model.refresh(session, in: workspace)
-        let prior = try XCTUnwrap(model.report?.ranked.first)
-        model.options.query = "Dragonite"
-        model.options.query = ""
-        XCTAssertNil(model.currentReport(session, in: workspace))
-        await model.refresh(session, in: workspace)
-        XCTAssertThrowsError(try model.apply(prior, session: session, in: workspace))
-        let pair = try XCTUnwrap(model.report?.ranked.first)
-        workspace.update(member) { $0.set.moves = ["ironhead"] }
-        XCTAssertNil(model.currentReport(session, in: workspace))
-        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
-        XCTAssertThrowsError(try workspace.apply(plan))
-        XCTAssertEqual(workspace.team.members.count, 1)
-        XCTAssertEqual(workspace.selectedMember?.set.moves, ["ironhead"])
-        XCTAssertEqual(workspace.selectedMember?.locked, false)
+                                       choice: .strategy(.dance), catalog: workspace.catalog)
+        try workspace.apply(plan)
+        XCTAssertEqual(workspace.team.members.map(\.set.species), ["dragonite", "primarina", "kingambit", "dragapult"])
+        XCTAssertFalse(workspace.team.members[0].locked, "Planner protection is independent of manual locks.")
+        return workspace
     }
 
-    func testNewerRequestWinsWhenSearchFinishesOutOfOrder() async throws {
+    private var goals: CompletionConstraints {
+        var result = CompletionConstraints()
+        result.moves = ["stealthrock", "rapidspin"]
+        result.fifth.pinnedSet = "greattusk-offensive"
+        result.sixth.pinnedSet = "clefable-rocks"
+        return result
+    }
+
+    func testPairWriteRollbackUndoRetryAndRelaunch() async throws {
+        final class Writer { var fails = false; var saves = 0 }
+        let writer = Writer()
+        let workspace = try workspace { context in
+            if writer.fails { throw CocoaError(.fileWriteOutOfSpace) }
+            try context.save()
+            writer.saves += 1
+        }
+        workspace.update(workspace.team.members[2].id) { $0.locked = true }
+        workspace.select(workspace.team.members[1].id)
+        let original = workspace.team
+        let draft = try XCTUnwrap(workspace.store.state.active)
+        let writes = writer.saves
+        let session = PlanningSession(team: original)
+        let model = TwoPickModel(goals: goals)
+        await model.refresh(session, in: workspace)
+        let pair = try XCTUnwrap(model.report?.ranked.first)
+        let request = try XCTUnwrap(model.request)
+        XCTAssertEqual(workspace.team, original)
+        XCTAssertEqual(writer.saves, writes)
+        writer.fails = true
+        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
+        XCTAssertEqual(workspace.team, original)
+        XCTAssertEqual(workspace.dirty, draft.dirty)
+        XCTAssertEqual(workspace.selection, draft.selection)
+        XCTAssertEqual(workspace.store.state.active, draft)
+        writer.fails = false
+        try model.apply(pair, session: session, in: workspace)
+        XCTAssertEqual(writer.saves, writes + 1)
+        XCTAssertEqual(workspace.team.editRevision, original.editRevision + 1)
+        XCTAssertEqual(Array(workspace.team.members.prefix(4)), original.members)
+        XCTAssertEqual(workspace.team.members[4].id, request.fifthID)
+        XCTAssertEqual(workspace.selection, request.sixthID)
+        XCTAssertEqual(workspace.team.members[5].id, request.sixthID)
+        XCTAssertNil(model.report)
+        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
+        let reopened = try Workspace(catalog: workspace.catalog, store: workspace.store)
+        XCTAssertEqual(reopened.team, workspace.team)
+        XCTAssertEqual(reopened.selection, request.sixthID)
+        let applied = workspace.store.state.active
+        writer.fails = true
+        workspace.undo()
+        XCTAssertEqual(workspace.store.state.active, applied)
+        XCTAssertEqual(workspace.team, reopened.team)
+        XCTAssertEqual(workspace.selection, request.sixthID)
+        XCTAssertTrue(workspace.canUndo)
+        writer.fails = false
+        workspace.undo()
+        XCTAssertEqual(workspace.selection, draft.selection)
+        XCTAssertTrue(workspace.team.hasSameContent(as: original))
+        XCTAssertEqual(workspace.team.editRevision, original.editRevision + 2)
+    }
+
+    func testFifthAloneKeepsGoalsAndRecomputesTheLastSlot() async throws {
+        let workspace = try workspace()
+        let session = PlanningSession(team: workspace.team)
+        let model = TwoPickModel(goals: goals)
+        await model.refresh(session, in: workspace)
+        let pair = try XCTUnwrap(model.report?.ranked.first)
+        let id = try XCTUnwrap(model.request?.fifthID)
+        try model.apply(pair, firstOnly: true, session: session, in: workspace)
+        XCTAssertEqual(workspace.team.members.count, 5)
+        XCTAssertEqual(workspace.selection, id)
+        XCTAssertEqual(workspace.team.members.last?.set, pair.first?.set)
+        let retained = try XCTUnwrap(workspace.finishGoals)
+        XCTAssertEqual(retained.moves, goals.moves)
+        XCTAssertNil(retained.fifth.pinnedSet)
+        let final = TwoPickModel(goals: retained)
+        let five = PlanningSession(team: workspace.team)
+        await final.refresh(five, in: workspace)
+        let sixth = try XCTUnwrap(final.report?.ranked.first)
+        XCTAssertNil(sixth.first)
+        XCTAssertEqual(sixth.second.id, "clefable-rocks")
+        try final.apply(sixth, session: five, in: workspace)
+        XCTAssertEqual(workspace.team.members.count, 6)
+        workspace.undo()
+        XCTAssertEqual(workspace.team.members, five.original.members)
+        workspace.undo()
+        XCTAssertEqual(workspace.team.members, session.original.members)
+    }
+
+    func testStaleGoalsAnchorSavedPoolAndDraftNeverCommit() async throws {
+        let workspace = try workspace()
+        let member = workspace.team.members[0].id
+        let session = PlanningSession(team: workspace.team)
+        var options = goals
+        options.scope = .all
+        let model = TwoPickModel(goals: options)
+        func snapshot() async throws -> CompletionPair {
+            await model.refresh(session, in: workspace)
+            return try XCTUnwrap(model.report?.ranked.first)
+        }
+        let prior = try await snapshot()
+        model.goals.differentProviders.toggle()
+        model.goals.differentProviders.toggle()
+        XCTAssertNil(model.currentReport(session, in: workspace))
+        let oldPolicy = try await snapshot()
+        XCTAssertThrowsError(try model.apply(prior, session: session, in: workspace))
+        try workspace.beginPlan(memberID: workspace.team.members[1].id)
+        XCTAssertThrowsError(try model.apply(oldPolicy, session: session, in: workspace))
+        let oldPool = try await snapshot()
+        XCTAssertTrue(workspace.save())
+        XCTAssertThrowsError(try model.apply(oldPool, session: session, in: workspace))
+        let pair = try await snapshot()
+        workspace.update(member) { $0.set.moves = ["roost"] }
+        XCTAssertNil(model.currentReport(session, in: workspace))
+        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
+        XCTAssertEqual(workspace.team.members.count, 4)
+        XCTAssertEqual(workspace.team.members[0].set.moves, ["roost"])
+    }
+
+    func testDelayedSearchCannotPublishOverNewerGoalsOrRoster() async throws {
         actor Gate {
             private var first = true
             func shouldPause() -> Bool {
@@ -45,28 +147,37 @@ final class PlanningTests: XCTestCase {
                 return first
             }
         }
-        let gate = Gate()
-        let entered = AsyncStream<Void>.makeStream()
-        let release = AsyncStream<Void>.makeStream()
-        let workspace = try workspace()
-        workspace.add(.init(species: "kingambit"))
-        let session = PlanningSession(team: workspace.team)
-        let model = TwoPickModel { request, catalog, index in
-            if await gate.shouldPause() {
-                entered.continuation.finish()
-                for await _ in release.stream {}
+        for changeRoster in [true, false] {
+            let gate = Gate()
+            let entered = AsyncStream<Void>.makeStream()
+            let release = AsyncStream<Void>.makeStream()
+            let workspace = try workspace()
+            let session = PlanningSession(team: workspace.team)
+            let model = TwoPickModel(goals: goals) { request, catalog, index in
+                let report = try await CompletionEngine.search(request, catalog: catalog, index: index)
+                if await gate.shouldPause() {
+                    entered.continuation.finish()
+                    for await _ in release.stream {}
+                }
+                return report
             }
-            return try await RecommendationEngine.lookahead(request, catalog: catalog, index: index)
+            let old = Task { await model.refresh(session, in: workspace) }
+            for await _ in entered.stream {}
+            if changeRoster {
+                workspace.update(workspace.team.members[1].id) { $0.locked = true }
+            } else {
+                model.goals.fifth.pinnedSet = "greattusk-bulky"
+                await model.refresh(session, in: workspace)
+            }
+            let latest = model.report?.requestID
+            release.continuation.finish()
+            await old.value
+            XCTAssertEqual(model.report?.requestID, latest)
+            if changeRoster {
+                XCTAssertNil(model.report)
+            } else {
+                XCTAssertEqual(model.report?.ranked.first?.first?.id, "greattusk-bulky")
+            }
         }
-        let old = Task { await model.refresh(session, in: workspace) }
-        for await _ in entered.stream {}
-        model.options.pinnedSet = "dragonite-band"
-        await model.refresh(session, in: workspace)
-        let latest = try XCTUnwrap(model.report)
-        XCTAssertFalse(latest.ranked.isEmpty)
-        XCTAssertTrue(latest.ranked.allSatisfy { [$0.first.id, $0.second.id].contains("dragonite-band") })
-        release.continuation.finish()
-        await old.value
-        XCTAssertEqual(model.report?.requestID, latest.requestID)
     }
 }

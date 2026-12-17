@@ -6,18 +6,22 @@ import XCTest
 final class TwoPickTests: XCTestCase {
     private struct Fixture {
         let catalog: Catalog
-        init() throws { catalog = try Catalog.bundled() }
+        let team: Team
+        let goals: CompletionConstraints
+        init() throws {
+            let reference = try Catalog.bundled()
+            catalog = reference
+            let ids = ["dragonite-dance", "primarina-pivot", "kingambit-endgame", "dragapult-specs"]
+            team = Team(catalogRevision: reference.revision, members: try ids.map { id in
+                Member(set: try XCTUnwrap(reference.sets.first { $0.id == id }?.set))
+            })
+            var goals = CompletionConstraints()
+            goals.moves = ["Stealth Rock", "Rapid Spin"]
+            self.goals = goals
+        }
 
         func record(_ id: String) throws -> CatalogSet {
             try XCTUnwrap(catalog.sets.first { $0.id == id }, id)
-        }
-
-        func team(_ ids: [String]) throws -> Team {
-            Team(catalogRevision: catalog.revision, members: try ids.map { Member(set: try record($0).set) })
-        }
-
-        func draft(_ species: String = "kingambit") -> Team {
-            Team(catalogRevision: catalog.revision, members: [Member(set: PokemonSet(species: species), locked: true)])
         }
 
         func pool(_ builds: [CatalogSet]) -> Catalog {
@@ -27,333 +31,457 @@ final class TwoPickTests: XCTestCase {
         }
     }
 
-    func testEveryBundledBuildPairAndFrozenEvidence() async throws {
-        let fixture = try Fixture(), catalog = fixture.catalog
-        let index = RecommendationIndex(catalog: catalog)
-        var team = fixture.draft()
-        for evidence: RecommendationEvidence in [.typesOnly, .knownMoves, .complete] {
-            var options = SearchOptions()
-            if evidence == .knownMoves {
-                team.members[0].set.moves = ["ironhead"]
-                options.requiredRoles = [.hazards, .hazardRemoval]
-            } else if evidence == .complete {
-                team = try fixture.team(["dragonite-dance", "grimmsnarl-screens", "irontreads-support", "gholdengo-scarf"])
-            }
-            let request = RecommendationRequest(team: team, options: options)
-            let report = try await RecommendationEngine.lookahead(request, catalog: catalog, index: index)
-            let single = try await RecommendationEngine.search(request, catalog: catalog, index: index)
-            XCTAssertEqual(report.requestID, request.id)
-            XCTAssertEqual(report.bestSingle, single.ranked.first)
-            XCTAssertEqual(report.greedy?.firstChoice, report.bestSingle)
-            XCTAssertEqual(report.readiness, single.readiness)
-            XCTAssertEqual(report.readiness.evidence, evidence)
-            XCTAssertEqual(report.evaluatedPairs, 7_626)
-            XCTAssertEqual(report.ranked.count, 10)
-            let winner = try XCTUnwrap(report.ranked.first)
-            let greedy = try XCTUnwrap(report.greedy)
-            switch evidence {
-            case .typesOnly:
-                XCTAssertEqual(report.eligiblePairs, 7_331)
-                XCTAssertEqual(winner.quarterPoints, 8)
-                XCTAssertNil(winner.score.quarterPoints(for: .coverage))
-                XCTAssertNil(winner.secondScore.quarterPoints(for: .role))
-            case .knownMoves:
-                XCTAssertEqual(report.eligiblePairs, 833)
-                XCTAssertEqual(winner.quarterPoints, 90)
-                XCTAssertEqual(winner.score.quarterPoints(for: .role), 28)
-            case .complete:
-                XCTAssertEqual(report.eligiblePairs, 6_510)
-                XCTAssertEqual(winner.id, "corviknight-press|rotomwash-pivot")
-                XCTAssertEqual(winner.quarterPoints, 16)
-                XCTAssertEqual(greedy.quarterPoints, 11)
-            default: XCTFail("Unexpected evidence")
-            }
-            var pairs = Set<Set<Int>>()
-            for plan in report.ranked {
-                let numbers = [plan.first, plan.second].compactMap { catalog.effectiveSpecies(for: $0.set)?.num }
-                XCTAssertEqual(Set(numbers).count, 2)
-                XCTAssertTrue(pairs.insert(Set(numbers)).inserted)
-                XCTAssertEqual(plan.validation, evidence == .complete ? .local : .draft)
-                XCTAssertEqual(plan.before, single.baseline)
-                XCTAssertEqual(plan.evidence, evidence)
-                XCTAssertEqual(plan.firstScore.evidence, evidence)
-                XCTAssertEqual(plan.secondScore.evidence, evidence)
-                XCTAssertEqual(plan.firstScore.quarterPoints + plan.secondScore.quarterPoints, plan.quarterPoints)
-                XCTAssertTrue(options.requiredRoles.allSatisfy { plan.after.roles[$0]?.isEmpty == false })
-                var copy = team
-                copy.members.append(Member(id: plan.firstID, set: plan.first.set))
-                XCTAssertEqual(plan.intermediate, TeamAnalyzer.analyze(copy, catalog: catalog))
-                copy.members.append(Member(id: plan.secondID, set: plan.second.set))
-                XCTAssertEqual(plan.after, TeamAnalyzer.analyze(copy, catalog: catalog))
-                XCTAssertEqual(plan.score, TeamScorer.compare(before: single.baseline, after: plan.after,
-                                                             profile: options.profile, evidence: evidence))
+    /// A separate structural oracle for the four Dance members. Read only
+    /// catalog facts and raw canonical move names. No production filters,
+    /// goal matching, score or grouping code participate in this enumeration.
+    private func oracle(_ fixture: Fixture, moves: Bool, split: Bool) throws -> (Set<Set<String>>, Set<Set<Int>>) {
+        let catalog = fixture.catalog
+        let core = Set(try fixture.team.members.map { try XCTUnwrap(catalog.species[$0.set.species]?.num) })
+        let builds = catalog.sets.filter { $0.validated && !core.contains(catalog.species[$0.set.species]?.num ?? -1) }
+        var pairs = Set<Set<String>>(), species = Set<Set<Int>>()
+        for (i, a) in builds.enumerated() {
+            let first = try XCTUnwrap(catalog.species[a.set.species]?.num)
+            for b in builds.dropFirst(i + 1) {
+                let second = try XCTUnwrap(catalog.species[b.set.species]?.num)
+                guard first != second else { continue }
+                let rockA = a.set.moves.contains("stealthrock"), spinA = a.set.moves.contains("rapidspin")
+                let rockB = b.set.moves.contains("stealthrock"), spinB = b.set.moves.contains("rapidspin")
+                if moves && !((rockA || rockB) && (spinA || spinB)) { continue }
+                if split && !((rockA && spinB) || (spinA && rockB)) { continue }
+                pairs.insert([a.id, b.id])
+                species.insert([first, second])
             }
         }
+        return (pairs, species)
     }
 
-    /// A deliberately small independent reference: validate full teams, derive
-    /// snapshots afresh and score every pair. No compact counts or index here.
-    func testIndependentEnumerationVersusGreedy() async throws {
-        let fixture = try Fixture()
-        let team = try fixture.team(["dragonite-dance", "grimmsnarl-screens", "irontreads-support", "gholdengo-scarf"])
-        let builds = try ["corviknight-press", "corviknight-pivot", "rotomwash-pivot", "rotomwash-scarf",
-                          "pelipper-specs", "dragapult-specs", "greattusk-bulky", "ironvaliant-mixed",
-                          "primarina-pivot", "meowscarada-scarf", "rillaboom-band", "scizor-band",
-                          "thundurustherian-plot", "azumarill-drum", "porygon2-room"].map(fixture.record)
-        let catalog = fixture.pool(builds)
-        let before = TeamAnalyzer.analyze(team, catalog: catalog)
-        for profile in [ScoringProfile(), ScoringProfile(typeWeights: [.ground: 3, .fire: 0], roleWeights: [.hazards: 9])] {
-            var options = SearchOptions()
-            options.profile = profile
-            let request = RecommendationRequest(team: team, options: options)
-            let report = try await RecommendationEngine.lookahead(request, catalog: catalog)
-            func points(_ additions: [CatalogSet]) -> Int? {
-                var copy = team
-                copy.members += additions.map { Member(set: $0.set) }
-                guard TeamValidator.issues(copy, catalog: catalog).allSatisfy({ $0.severity == .warning }) else { return nil }
-                let after = TeamAnalyzer.analyze(copy, catalog: catalog)
-                return TeamScorer.compare(before: before, after: after, profile: profile).quarterPoints
+    func testAllReferenceIdentitiesAndPartnerCounts() async throws {
+        let fixture = try Fixture(), catalog = fixture.catalog
+        let reference = catalog.revision.hasSuffix("10a37449d4ee78445987a9139a31455fb5e2841540e65c7b2ca639a20914d775")
+        let index = RecommendationIndex(catalog: catalog)
+        for (goals, split, count, species) in [(false, false, 6_510, 2_415), (true, false, 499, 306), (true, true, 124, 102)] {
+            let expected = try oracle(fixture, moves: goals, split: split)
+            if reference {
+                XCTAssertEqual(expected.0.count, count)
+                XCTAssertEqual(expected.1.count, species)
             }
-            let singles = try builds.map { ($0, try XCTUnwrap(points([$0]))) }.sorted {
-                if $0.1 != $1.1 { return $0.1 > $1.1 }
-                return ($0.0.set.species, $0.0.id) < ($1.0.set.species, $1.0.id)
+            var constraints = goals ? fixture.goals : CompletionConstraints()
+            constraints.differentProviders = split
+            let request = CompletionRequest(team: fixture.team, constraints: constraints)
+            let result = try await CompletionEngine.search(request, catalog: catalog, index: index)
+            XCTAssertEqual(result.eligiblePairs, expected.0.count)
+            XCTAssertEqual(result.speciesPairs, expected.1.count)
+            XCTAssertEqual(result.ranked.count, expected.0.count)
+            let ids = try result.ranked.map { Set([try XCTUnwrap($0.first?.id), $0.second.id]) }
+            XCTAssertEqual(Set(ids), expected.0)
+            XCTAssertEqual(result.ranked.map(\.quarterPoints), result.ranked.map(\.quarterPoints).sorted(by: >))
+            XCTAssertEqual(result.featured.first?.id, result.ranked.first?.id)
+            guard reference else { continue }
+            XCTAssertEqual(result.fifths.count, 115)
+            XCTAssertEqual(result.featured.count, 3)
+            let selected = try result.featured.map { pair in
+                Set([try XCTUnwrap(pair.first?.set.species), pair.second.set.species])
             }
-            var scores = [Set<String>: Int]()
-            var best = [Set<String>: Int]()
-            for (i, a) in singles.enumerated() {
-                for b in singles.dropFirst(i + 1) {
-                    guard let total = points([a.0, b.0]) else { continue }
-                    scores[[a.0.id, b.0.id]] = total
-                    let species: Set<String> = [a.0.set.species, b.0.set.species]
-                    best[species] = max(best[species] ?? Int.min, total)
+            XCTAssertEqual(Set(selected).count, 3)
+            if goals && !split {
+                let compression = result.featured.map { pair in
+                    [pair.first, pair.second].compactMap { $0 }.contains { build in
+                        build.set.moves.contains("stealthrock") && build.set.moves.contains("rapidspin")
+                    }
+                }
+                XCTAssertEqual(Set(compression), [true, false])
+            }
+            guard goals else { continue }
+            for (id, nums, builds) in [("greattusk-bulky", split ? 18 : 69, split ? 19 : 113),
+                                       ("greattusk-offensive", 15, 16), ("clefable-rocks", 7, 8),
+                                       ("rotomwash-pivot", split ? 0 : 4, split ? 0 : 4)] {
+                let partners = result.partners(for: id)
+                XCTAssertEqual(result.speciesCount(for: id), nums, id)
+                XCTAssertEqual(partners.count, builds, id)
+                XCTAssertTrue(partners.allSatisfy { $0.first?.id == id })
+                var pinned = constraints
+                pinned.fifth.pinnedSet = id
+                let search = CompletionRequest(team: fixture.team, constraints: pinned)
+                let fixed = try await CompletionEngine.search(search, catalog: catalog, index: index)
+                XCTAssertEqual(fixed.speciesPairs, nums)
+                XCTAssertEqual(fixed.eligiblePairs, builds)
+                XCTAssertEqual(Set(fixed.ranked.map(\.id)), Set(partners.map(\.id)))
+                if id == "rotomwash-pivot", !split {
+                    XCTAssertEqual(Set(partners.map(\.second.id)),
+                                   ["irontreads-support", "greattusk-bulky", "torkoal-sun", "excadrill-spin"])
+                } else if id == "rotomwash-pivot" {
+                    let repair = try XCTUnwrap(fixed.repairs.first { !$0.constraints.differentProviders && $0.constraints.moves.count == 2 })
+                    XCTAssertEqual(repair.speciesCount, 4)
+                    XCTAssertEqual(repair.count, 4)
                 }
             }
-            let first = try XCTUnwrap(singles.first?.0)
-            let greedy = try XCTUnwrap(report.greedy)
-            XCTAssertEqual(report.eligiblePairs, scores.count)
-            XCTAssertEqual(report.ranked.map(\.quarterPoints), Array(best.values.sorted(by: >).prefix(10)))
-            for pair in report.ranked {
-                XCTAssertEqual(pair.quarterPoints, scores[[pair.first.id, pair.second.id]])
-            }
-            XCTAssertEqual(greedy.first, first)
-            XCTAssertEqual(greedy.quarterPoints, scores.filter { $0.key.contains(first.id) }.values.max())
-            if profile == ScoringProfile() {
-                XCTAssertLessThan(greedy.quarterPoints, try XCTUnwrap(report.ranked.first?.quarterPoints), first.id)
-            }
-            let reordered = try await RecommendationEngine.lookahead(request, catalog: fixture.pool(builds.reversed()))
-            XCTAssertEqual(report.ranked, reordered.ranked)
         }
     }
 
-    func testPairCanSatisfyRequirementsNeitherBuildMeetsAlone() async throws {
-        let fixture = try Fixture()
-        let catalog = try fixture.pool(["corviknight-pivot", "clefable-rocks"].map(fixture.record))
-        var options = SearchOptions()
-        options.requiredRoles = [.hazards, .hazardRemoval]
-        options.candidateRoles = [.hazards, .hazardRemoval]
-        options.keepCoverage = [.normal, .dragon]
-        options.resist = [.dark, .ground]
-        var team = fixture.draft()
-        let request = RecommendationRequest(team: team, options: options)
-        let report = try await RecommendationEngine.lookahead(request, catalog: catalog)
-        let plan = try XCTUnwrap(report.ranked.first, report.message ?? "")
-        XCTAssertEqual(report.evaluatedPairs, 1)
-        XCTAssertEqual(report.eligiblePairs, 1)
-        XCTAssertNil(report.bestSingle)
-        XCTAssertNil(report.greedy)
-        XCTAssertNil(plan.firstChoice)
-        XCTAssertEqual(plan.evidence, .typesOnly)
-        XCTAssertNil(plan.score.quarterPoints(for: .role))
-        _ = try RecommendationEngine.apply(plan, currentRequest: request, team: &team, catalog: catalog)
-        XCTAssertEqual(team.members.count, 3)
-        XCTAssertTrue(team.members[0].locked)
-    }
+    func testFifthThenSixthUsesTheSameGoalsAndAtomicPairApply() async throws {
+        let fixture = try Fixture(), catalog = fixture.catalog
+        var constraints = fixture.goals
+        constraints.fifth.pinnedSet = "greattusk-offensive"
+        constraints.sixth.pinnedSet = "clefable-rocks"
+        let request = CompletionRequest(team: fixture.team, constraints: constraints)
+        let result = try await CompletionEngine.search(request, catalog: catalog)
+        let pair = try XCTUnwrap(result.ranked.first)
+        XCTAssertEqual(result.ranked.count, 1)
+        let preview = try result.preview(pair)
+        XCTAssertEqual(preview.moveProviders["rapidspin"], [request.fifthID])
+        XCTAssertEqual(preview.moveProviders["stealthrock"], [request.sixthID])
+        var copy = fixture.team
+        let selected = try result.apply(pair, currentRequest: request, team: &copy, catalog: catalog)
+        XCTAssertEqual(selected, request.sixthID)
+        XCTAssertEqual(copy.members.suffix(2).map(\.id), [request.fifthID, request.sixthID])
+        XCTAssertEqual(copy.members.suffix(2).map(\.set), [try fixture.record("greattusk-offensive").set,
+                                                         try fixture.record("clefable-rocks").set])
+        XCTAssertEqual(copy.editRevision, fixture.team.editRevision + 1)
+        XCTAssertEqual(TeamAnalyzer.analyze(copy, catalog: catalog), preview.after)
+        XCTAssertThrowsError(try result.apply(pair, currentRequest: request, team: &copy, catalog: catalog))
 
-    func testRecoveryRespectsJointFiltersAndOneMatchingIdentity() async throws {
-        let fixture = try Fixture()
-        let catalog = try fixture.pool(["corviknight-pivot", "clefable-rocks"].map(fixture.record))
-        var options = SearchOptions()
-        options.query = "clefable"
-        options.pinnedSet = "corviknight-pivot"
-        let team = fixture.draft()
-        let request = RecommendationRequest(team: team, options: options)
-        let conflict = try await RecommendationEngine.lookahead(request, catalog: catalog)
-        XCTAssertTrue(conflict.ranked.isEmpty)
-        XCTAssertEqual(conflict.restoredByRemoving, [.name: 1, .pin("corviknight-pivot"): 1])
-        let changes = conflict.filterChanges(for: request, catalog: catalog)
-        XCTAssertEqual(changes.count, 2)
-        for change in changes {
-            let next = RecommendationRequest(team: team, options: change.options)
-            let repaired = try await RecommendationEngine.lookahead(next, catalog: catalog)
-            XCTAssertEqual(repaired.eligiblePairs, change.count)
-            XCTAssertTrue(conflict.filterChanges(for: next, catalog: catalog).isEmpty)
-        }
-
-        options.query = ""
-        options.excludedSpecies = ["Clefable"]
-        func blocked(_ filters: SearchOptions) async throws -> TwoPickReport {
-            let request = RecommendationRequest(team: team, options: filters)
-            return try await RecommendationEngine.lookahead(request, catalog: catalog)
-        }
-        let excluded = try await blocked(options)
-        XCTAssertEqual(excluded.restoredByRemoving, [.excludedSpecies("clefable"): 1])
-        options.reduceWeaknesses = [.ground]
-        let twoReasons = try await blocked(options)
-        XCTAssertTrue(twoReasons.restoredByRemoving.isEmpty)
-        options.excludedSpecies.removeAll()
-        let impossible = try await blocked(options)
-        XCTAssertEqual(impossible.restoredByRemoving, [.fewerWeaknesses(.ground): 1])
+        copy = fixture.team
+        let fifth = try result.apply(pair, currentRequest: request, team: &copy, catalog: catalog, firstOnly: true)
+        XCTAssertEqual(fifth, request.fifthID)
+        XCTAssertEqual(TeamAnalyzer.analyze(copy, catalog: catalog), preview.intermediate)
+        let last = CompletionRequest(team: copy, constraints: constraints)
+        let six = try await CompletionEngine.search(last, catalog: catalog)
+        let finish = try XCTUnwrap(six.ranked.first)
+        XCTAssertNil(finish.first)
+        XCTAssertEqual(finish.second.id, "clefable-rocks")
+        _ = try six.apply(finish, currentRequest: last, team: &copy, catalog: catalog)
+        XCTAssertEqual(copy.members.count, 6)
     }
 }
 
 extension TwoPickTests {
-    func testSavedSourcesValidationProvenanceAndMixedRecovery() async throws {
+    func testStrongestSingleHasNoFinishAndBothWinnersFailAlone() async throws {
         let fixture = try Fixture()
-        let ids = ["corviknight-pivot", "clefable-rocks", "dragonite-band"]
+        let ids = ["skarmory-spikes", "greattusk-offensive", "clefable-rocks"]
         let catalog = try fixture.pool(ids.map(fixture.record))
-        var saved = try fixture.team(ids)
-        saved.members[2].set.level = 99  // Still a legal level, but no longer the proven set.
-        let team = fixture.draft("primarina")
+        var goals = fixture.goals
+        goals.differentProviders = true
+        goals.profile.roleWeights[.phasing] = 100
         var options = SearchOptions()
-        options.scope = .saved
-        let request = RecommendationRequest(team: team, options: options, savedTeams: [saved])
-        let report = try await RecommendationEngine.lookahead(request, catalog: catalog)
-        let plan = try XCTUnwrap(report.ranked.first)
-        XCTAssertEqual(report.evaluatedPairs, 3)
-        XCTAssertEqual(report.eligiblePairs, 1)
-        XCTAssertTrue(plan.first.id.hasPrefix("saved/"))
-        XCTAssertTrue(plan.second.id.hasPrefix("saved/"))
-        XCTAssertEqual(Set([plan.first.set, plan.second.set]), Set(saved.members.prefix(2).map(\.set)))
-        var copy = team
-        _ = try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: catalog)
-        XCTAssertEqual(copy.members.suffix(2).map(\.set), [plan.first.set, plan.second.set])
-
-        // A pinned saved build has exactly two eligible partners outside the
-        // collection. Do not count a same-species variant or a hidden-only pair.
-        saved.members.removeLast(2)
-        options.pinnedSet = "saved/\(saved.id.uuidString)/\(saved.members[0].id.uuidString)"
-        let pinned = RecommendationRequest(team: team, options: options, savedTeams: [saved])
-        let hidden = try await RecommendationEngine.lookahead(pinned, catalog: catalog)
-        XCTAssertEqual(hidden.evaluatedPairs, 0)
-        XCTAssertEqual(hidden.restoredByRemoving, [.savedOnly: 2])
-        let change = try XCTUnwrap(hidden.filterChanges(for: pinned, catalog: catalog).first)
-        let all = RecommendationRequest(team: team, options: change.options, savedTeams: [saved])
-        let expanded = try await RecommendationEngine.lookahead(all, catalog: catalog)
-        XCTAssertEqual(expanded.eligiblePairs, change.count)
-        XCTAssertTrue(expanded.ranked.allSatisfy { $0.first.id == options.pinnedSet || $0.second.id == options.pinnedSet })
-
-        options.scope = .catalog
-        let catalogOnly = RecommendationRequest(team: team, options: options, savedTeams: [saved])
-        let reversed = try await RecommendationEngine.lookahead(catalogOnly, catalog: catalog)
-        XCTAssertEqual(reversed.restoredByRemoving[.catalogOnly], 2)
-        XCTAssertTrue(reversed.message?.contains("outside") == true)
-    }
-
-    func testAtomicApplyAndUndoAndIndependentFirstPick() async throws {
-        let fixture = try Fixture()
-        let records = try ["corviknight-pivot", "clefable-rocks"].map(fixture.record)
-        let catalog = fixture.pool(records)
-        let before = fixture.draft()
-        let request = RecommendationRequest(team: before)
-        let report = try await RecommendationEngine.lookahead(request, catalog: catalog)
-        let plan = try XCTUnwrap(report.ranked.first)
-        var copy = before
-        let reopened = RecommendationRequest(team: before)
-        XCTAssertThrowsError(try RecommendationEngine.apply(plan, currentRequest: reopened, team: &copy, catalog: catalog))
-        let retired = fixture.pool([plan.first])
-        XCTAssertThrowsError(try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: retired))
-        XCTAssertEqual(copy, before)
-        copy.members[0].locked = false
-        let changed = copy
-        XCTAssertThrowsError(try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: catalog))
-        XCTAssertEqual(copy, changed)
-
-        var single = before
-        let first = try XCTUnwrap(plan.firstChoice)
-        _ = try RecommendationEngine.apply(first, currentRequest: request, team: &single, catalog: catalog)
-        XCTAssertEqual(TeamAnalyzer.analyze(single, catalog: catalog), plan.intermediate)
-        XCTAssertEqual(single.members.last?.id, plan.firstID)
-
-        copy = before
-        let undo = try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: catalog)
-        XCTAssertEqual(copy.members.first, before.members.first)
-        XCTAssertEqual(copy.members.suffix(2).map(\.id), [plan.firstID, plan.secondID])
-        XCTAssertEqual(copy.members.suffix(2).map(\.set), [plan.first.set, plan.second.set])
-        XCTAssertNotEqual(plan.firstID, plan.secondID)
-        XCTAssertEqual(undo.incomingID, plan.secondID)
-        XCTAssertEqual(copy.editRevision, before.editRevision + 1)
-        XCTAssertEqual(TeamAnalyzer.analyze(copy, catalog: catalog), plan.after)
-        XCTAssertThrowsError(try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: catalog))
-        var edited = copy
-        edited.members[2].locked = true
-        XCTAssertThrowsError(try undo.restore(team: &edited))
-        try undo.restore(team: &copy)
-        XCTAssertEqual(copy.members, before.members)
-        XCTAssertEqual(copy.editRevision, before.editRevision + 2)
-        XCTAssertThrowsError(try RecommendationEngine.apply(plan, currentRequest: request, team: &copy, catalog: catalog))
-    }
-
-    func testSpeciesClauseNicknameAndPendingMetadata() async throws {
-        let fixture = try Fixture()
-        func modified(_ id: String, validated: Bool = true, _ edit: (inout PokemonSet) -> Void = { _ in }) throws -> CatalogSet {
-            var set = try fixture.record(id).set
-            edit(&set)
-            return CatalogSet(id: id, purpose: "", set: set, validated: validated)
+        options.profile = goals.profile
+        let singles = try await RecommendationEngine.search(.init(team: fixture.team, options: options), catalog: catalog)
+        XCTAssertEqual(singles.ranked.first?.incoming.id, "skarmory-spikes")
+        let request = CompletionRequest(team: fixture.team, constraints: goals)
+        let result = try await CompletionEngine.search(request, catalog: catalog)
+        XCTAssertEqual(result.fifths.count, 3)
+        XCTAssertTrue(result.partners(for: "skarmory-spikes").isEmpty)
+        XCTAssertEqual(result.eligiblePairs, 1)
+        for (first, second) in [(ids[1], ids[2]), (ids[2], ids[1])] {
+            let oriented = try XCTUnwrap(result.partners(for: first).first)
+            XCTAssertEqual(oriented.first?.id, first)
+            XCTAssertEqual(oriented.second.id, second)
+            var applied = fixture.team
+            _ = try result.apply(oriented, currentRequest: request, team: &applied, catalog: catalog)
+            XCTAssertEqual(applied.members[4].set, try fixture.record(first).set)
+            XCTAssertEqual(applied.members[5].set, try fixture.record(second).set)
+            let middle = try result.preview(oriented).intermediate
+            XCTAssertTrue(middle.roles[.hazardRemoval] == nil || middle.roles[.hazards] == nil)
+            var ordered = goals
+            ordered.fifth.pinnedSet = first
+            ordered.sixth.pinnedSet = second
+            let fixed = try await CompletionEngine.search(.init(team: fixture.team, constraints: ordered), catalog: catalog)
+            XCTAssertEqual(fixed.ranked.map(\.id), [oriented.id])
+            XCTAssertTrue(fixed.partners(for: second).isEmpty)
         }
-        let builds = try [
-            modified("corviknight-pivot") { $0.nickname = "Twin" },
-            modified("clefable-rocks") { $0.nickname = "Twin" },
-            modified("clefable-wish"),
-            modified("rotomwash-pivot") { $0.nature = nil },
-            modified("dragonite-band", validated: false),
-            modified("kingambit-endgame")
-        ]
+    }
+
+    func testExactMovesExistingProvidersAndSeparateSlots() async throws {
+        let fixture = try Fixture()
+        let builds = try ["corviknight-pivot", "clefable-rocks", "rotomwash-pivot"].map(fixture.record)
         let catalog = fixture.pool(builds)
-        let request = RecommendationRequest(team: fixture.draft())
-        let report = try await RecommendationEngine.lookahead(request, catalog: catalog)
-        XCTAssertEqual(report.evaluatedPairs, 15)
-        XCTAssertEqual(report.eligiblePairs, 1)
-        let pair = try XCTUnwrap(report.ranked.first)
-        XCTAssertEqual(Set([pair.first.id, pair.second.id]), ["clefable-wish", "corviknight-pivot"])
-        XCTAssertTrue(report.restoredByRemoving.isEmpty)
-        XCTAssertEqual(report.reasons[.team("Each nickname must be unique.")], 1)
+        var goals = CompletionConstraints()
+        goals.requiredRoles = [.hazards, .hazardRemoval]
+        goals.fifth.roles = [.hazardRemoval]
+        goals.fifth.resist = [.ground]
+        goals.sixth.roles = [.hazards]
+        goals.sixth.resist = [.dark]
+        goals.keepCoverage = [.normal, .dragon]
+        let roles = try await CompletionEngine.search(.init(team: fixture.team, constraints: goals), catalog: catalog)
+        XCTAssertEqual(roles.ranked.map(\.id), ["corviknight-pivot|clefable-rocks"])
+        XCTAssertTrue(roles.partners(for: "clefable-rocks").isEmpty)
+        goals.moves = ["Rapid Spin"]
+        let exact = try await CompletionEngine.search(.init(team: fixture.team, constraints: goals), catalog: catalog)
+        XCTAssertTrue(exact.ranked.isEmpty, "Defog is removal, but never Rapid Spin.")
+        XCTAssertEqual(exact.repairs.count, 1)
+        XCTAssertEqual(exact.repairs.first?.count, 1)
+
+        var team = fixture.team
+        team.members[3] = Member(set: try fixture.record("greattusk-bulky").set, locked: true)
+        goals = fixture.goals
+        let shared = try await CompletionEngine.search(.init(team: team, constraints: goals), catalog: catalog)
+        XCTAssertEqual(shared.eligiblePairs, 3)
+        goals.differentProviders = true
+        let result = try await CompletionEngine.search(.init(team: team, constraints: goals), catalog: catalog)
+        XCTAssertEqual(result.eligiblePairs, 2)
+        for pair in result.ranked {
+            let preview = try result.preview(pair)
+            XCTAssertEqual(preview.moveProviders["rapidspin"], [team.members[3].id])
+            XCTAssertEqual(preview.moveProviders["stealthrock"]?.count, 2)
+            XCTAssertEqual(preview.score.quarterPoints(for: .role), 0, "Existing roles cannot earn another first gain.")
+        }
     }
 
-    func testOpenSlotsModeHardErrorsStaleIndexAndCancellation() async throws {
-        let fixture = try Fixture(), catalog = fixture.catalog
-        let sample = try fixture.team(["kingambit-endgame", "dragonite-band", "irontreads-support",
-                                      "clefable-rocks", "primarina-pivot", "dragapult-specs"])
-        for size in 0...6 {
-            var team = sample
-            team.members = Array(team.members.prefix(size))
-            let result = try await RecommendationEngine.lookahead(RecommendationRequest(team: team), catalog: catalog)
-            XCTAssertEqual(result.ranked.isEmpty, !(1...4).contains(size))
-            if size == 0 || size > 4 {
-                XCTAssertEqual(result.evaluatedPairs, 0)
-                XCTAssertNotNil(result.message)
+    func testSavedAliasesAreCollapsedAfterExclusionsAndPinnedExactly() async throws {
+        let fixture = try Fixture()
+        let originals = try ["greattusk-offensive", "clefable-rocks"].map(fixture.record)
+        let catalog = fixture.pool(originals)
+        let a = Member(set: originals[0].set)
+        var explicit = a.set
+        explicit.explicitEVStats = Set(Stat.allCases)
+        explicit.happiness = 255
+        let b = Member(set: explicit)
+        var edited = originals[1].set
+        edited.level = 99
+        let saved = Team(name: "Favorite builds", catalogRevision: catalog.revision,
+                         members: [a, b, Member(set: originals[1].set), Member(set: edited)])
+        let firstID = "saved/\(saved.id.uuidString)/\(a.id.uuidString)"
+        let secondID = "saved/\(saved.id.uuidString)/\(b.id.uuidString)"
+        var goals = fixture.goals
+        goals.scope = .all
+        let combined = try await CompletionEngine.search(.init(team: fixture.team, constraints: goals, savedTeams: [saved]),
+                                                         catalog: catalog)
+        XCTAssertEqual(combined.eligiblePairs, 1)
+        XCTAssertEqual(combined.sources(for: originals[0].id).count, 3)
+        XCTAssertEqual(combined.sources(for: originals[1].id).count, 2)
+        XCTAssertEqual(combined.partners(for: secondID).first?.first?.id, secondID)
+
+        goals.excludedSets = [originals[0].id, firstID]
+        goals.fifth.pinnedSet = secondID
+        let request = CompletionRequest(team: fixture.team, constraints: goals, savedTeams: [saved])
+        let result = try await CompletionEngine.search(request, catalog: catalog)
+        let pair = try XCTUnwrap(result.ranked.first)
+        XCTAssertEqual(pair.firstSources.map(\.id), [secondID])
+        XCTAssertEqual(pair.first?.id, secondID)
+        var copy = fixture.team
+        _ = try result.apply(pair, currentRequest: request, team: &copy, catalog: catalog)
+        XCTAssertEqual(copy.members[4].set, explicit)
+
+        goals.scope = .saved
+        let savedOnly = try await CompletionEngine.search(.init(team: fixture.team, constraints: goals, savedTeams: [saved]),
+                                                         catalog: catalog)
+        XCTAssertEqual(savedOnly.eligiblePairs, 1)
+        XCTAssertTrue(savedOnly.ranked[0].second.id.hasPrefix("saved/"))
+        goals.excludedSpecies = ["Great Tusk"]
+        let denied = try await CompletionEngine.search(.init(team: fixture.team, constraints: goals, savedTeams: [saved]),
+                                                      catalog: catalog)
+        XCTAssertEqual(denied.eligiblePairs, 0)
+        XCTAssertEqual(denied.repairs.count, 1)
+        XCTAssertTrue(denied.repairs[0].constraints.excludedSpecies.isEmpty)
+        XCTAssertEqual(denied.repairs[0].constraints.fifth.pinnedSet, secondID)
+    }
+
+    func testUnfinishedOriginalKeepsItsEvidenceAndUnfinishedIncomingIsBlocked() async throws {
+        let fixture = try Fixture()
+        var missing = try fixture.record("greattusk-offensive").set
+        missing.nature = nil
+        let incomplete = CatalogSet(id: "unfinished", purpose: "", set: missing, validated: true)
+        let unverified = try CatalogSet(id: "unproven", purpose: "", set: fixture.record("greattusk-bulky").set,
+                                        validated: false)
+        let catalog = try fixture.pool([incomplete, unverified, fixture.record("clefable-rocks"),
+                                        fixture.record("greattusk-offensive"), fixture.record("rotomwash-pivot")])
+        var draft = fixture.team
+        for index in draft.members.indices { draft.members[index].set = PokemonSet(species: draft.members[index].set.species) }
+        draft.members[0].locked = true
+        let favorite = draft.members[0]
+        func search(_ team: Team, _ expected: RecommendationEvidence) async throws -> CompletionReport {
+            let request = CompletionRequest(team: team)
+            let result = try await CompletionEngine.search(request, catalog: catalog)
+            XCTAssertEqual(result.readiness.evidence, expected)
+            XCTAssertEqual(result.eligiblePairs, 3)
+            XCTAssertEqual(Set(result.fifths.map(\.id)), ["greattusk-offensive", "clefable-rocks", "rotomwash-pivot"])
+            XCTAssertEqual(result.fifths, result.sixths)
+            for pair in result.ranked {
+                let preview = try result.preview(pair)
+                XCTAssertEqual(preview.firstScore?.evidence, expected)
+                XCTAssertEqual(preview.secondScore.evidence, expected)
+                XCTAssertEqual(preview.score.evidence, expected)
+                XCTAssertEqual(pair.validation, expected == .complete ? .local : .draft)
+                XCTAssertEqual(preview.score.quarterPoints(for: .role) == nil, expected == .typesOnly)
+                XCTAssertEqual(preview.score.quarterPoints(for: .coverage) == nil, expected == .typesOnly)
+                var checked = team
+                _ = try result.apply(pair, currentRequest: request, team: &checked, catalog: catalog)
+                XCTAssertEqual(Array(checked.members.prefix(4)), team.members)
+                XCTAssertEqual(TeamAnalyzer.analyze(checked, catalog: catalog), preview.after)
             }
+            return result
         }
-        let swap = RecommendationRequest(team: fixture.draft(), options: .init(mode: .swap))
-        let wrongMode = try await RecommendationEngine.lookahead(swap, catalog: catalog)
-        XCTAssertTrue(wrongMode.ranked.isEmpty)
-        var draft = fixture.draft()
-        draft.members[0].set.moves = ["unresolved"]
-        let denied = try await RecommendationEngine.lookahead(RecommendationRequest(team: draft), catalog: catalog)
-        XCTAssertEqual(denied.readiness.blocking.first?.memberID, draft.members[0].id)
-        XCTAssertEqual(denied.evaluatedPairs, 0)
-        let request = RecommendationRequest(team: fixture.draft())
-        let stale = RecommendationIndex(catalog: Catalog(revision: "old"))
+        let original = try await search(draft, .typesOnly)
+        draft.members[0].set.moves = ["earthquake"]
+        let known = try await search(draft, .knownMoves)
+        XCTAssertNotEqual(known.ranked.map(\.quarterPoints), original.ranked.map(\.quarterPoints))
+        draft.members[0].set.moves = []
+        let cleared = try await search(draft, .typesOnly)
+        XCTAssertEqual(cleared.ranked.map(\.id), original.ranked.map(\.id))
+        XCTAssertEqual(draft.members[0], favorite)
+        draft = fixture.team
+        let complete = try await search(draft, .complete)
+        draft.members[0].set.ivs.def = -1
+        let invalid = try await CompletionEngine.search(.init(team: draft), catalog: catalog)
+        XCTAssertEqual(invalid.readiness.blocking.first?.field, "IVs")
+        XCTAssertTrue(invalid.ranked.isEmpty)
+        draft.members[0].set = fixture.team.members[0].set
+        let restored = try await search(draft, .complete)
+        XCTAssertEqual(complete.ranked.map(\.id), restored.ranked.map(\.id))
+        for fifth in [true, false] {
+            var options = CompletionConstraints()
+            if fifth { options.fifth.pinnedSet = incomplete.id }
+            else { options.sixth.pinnedSet = incomplete.id }
+            let rejected = try await CompletionEngine.search(.init(team: draft, constraints: options), catalog: catalog)
+            XCTAssertTrue(rejected.ranked.isEmpty)
+        }
+    }
+}
+
+extension TwoPickTests {
+    func testEntireCompactRankingAgainstFullTeamScoringAndInputPermutation() async throws {
+        let fixture = try Fixture()
+        let ids = ["corviknight-press", "corviknight-pivot", "rotomwash-pivot", "rotomwash-scarf", "pelipper-specs",
+                   "greattusk-bulky", "ironvaliant-mixed", "meowscarada-scarf", "rillaboom-band", "scizor-band",
+                   "thundurustherian-plot", "azumarill-drum", "porygon2-room", "irontreads-support", "clefable-rocks"]
+        let builds = try ids.map(fixture.record)
+        let catalog = fixture.pool(builds)
+        var team = fixture.team
+        team.members[2].locked = true
+        let original = TeamAnalyzer.analyze(team, catalog: catalog)
+        let profiles = [ScoringProfile(), ScoringProfile(typeWeights: [.ground: 3, .fire: 0], roleWeights: [.hazards: 9])]
+        for profile in profiles {
+            var options = CompletionConstraints()
+            options.profile = profile
+            let request = CompletionRequest(team: team, constraints: options)
+            let result = try await CompletionEngine.search(request, catalog: catalog)
+            // Straightforward full reevaluation, including the roster validator.
+            var scores = [Set<String>: Int]()
+            for (index, a) in builds.enumerated() {
+                for b in builds.dropFirst(index + 1) {
+                    var full = team
+                    full.members += [Member(set: a.set), Member(set: b.set)]
+                    guard TeamValidator.issues(full, catalog: catalog).allSatisfy({ $0.severity == .warning }) else { continue }
+                    let snapshot = TeamAnalyzer.analyze(full, catalog: catalog)
+                    scores[[a.id, b.id]] = TeamScorer.compare(before: original, after: snapshot, profile: profile).quarterPoints
+                }
+            }
+            XCTAssertEqual(result.ranked.count, scores.count)
+            XCTAssertEqual(result.ranked.map(\.quarterPoints), scores.values.sorted(by: >))
+            for pair in result.ranked {
+                let first = try XCTUnwrap(pair.first)
+                let preview = try result.preview(pair)
+                XCTAssertEqual(pair.quarterPoints, scores[[first.id, pair.second.id]])
+                XCTAssertEqual(try XCTUnwrap(preview.firstScore).quarterPoints + preview.secondScore.quarterPoints,
+                               preview.score.quarterPoints)
+                XCTAssertEqual(pair.quarterPoints, preview.score.quarterPoints)
+                if Set([first.id, pair.second.id]) == ["irontreads-support", "greattusk-bulky"] {
+                    XCTAssertEqual(preview.score.quarterPoints(for: .role),
+                                   (profile.weight(for: .hazards) + profile.weight(for: .hazardRemoval)) * 4)
+                }
+            }
+            let permuted = Team(catalogRevision: catalog.revision,
+                                members: team.members.reversed().map { Member(set: $0.set, locked: $0.locked) })
+            let again = CompletionRequest(team: permuted, constraints: options)
+            let replay = try await CompletionEngine.search(again, catalog: fixture.pool(builds.reversed()))
+            XCTAssertEqual(result.ranked.map(\.id), replay.ranked.map(\.id))
+            XCTAssertEqual(result.ranked.map(\.quarterPoints), replay.ranked.map(\.quarterPoints))
+            XCTAssertEqual(result.featured.map(\.id), replay.featured.map(\.id))
+            XCTAssertEqual(result.speciesPairs, replay.speciesPairs)
+            var applied = permuted
+            _ = try replay.apply(try XCTUnwrap(replay.ranked.first), currentRequest: again, team: &applied, catalog: catalog)
+            XCTAssertEqual(Array(applied.members.prefix(4)), permuted.members)
+        }
+    }
+
+    func testFormsNicknameCrossChecksAndMalformedRequests() async throws {
+        let fixture = try Fixture()
+        let wash = try fixture.record("rotomwash-pivot")
+        var heat = wash.set
+        heat.species = "rotomheat"
+        heat.moves = ["overheat", "voltswitch", "willowisp", "painsplit"]
+        let variant = CatalogSet(id: "rotomheat-pivot", purpose: "", set: heat, validated: true)
+        let clef = try fixture.record("clefable-rocks")
+        let catalog = fixture.pool([wash, variant, clef])
+        let request = CompletionRequest(team: fixture.team)
+        let result = try await CompletionEngine.search(request, catalog: catalog)
+        XCTAssertEqual(result.fifths.count, 3)
+        XCTAssertEqual(result.speciesPairs, 1)
+        XCTAssertEqual(result.eligiblePairs, 2)
+        XCTAssertEqual(result.speciesCount(for: clef.id), 1)
+        XCTAssertEqual(result.reasons["Species Clause"], 1)
+        var options = CompletionConstraints()
+        options.excludedSpecies = ["Rotom-Wash"]
+        let filtered = try await CompletionEngine.search(.init(team: fixture.team, constraints: options), catalog: catalog)
+        XCTAssertEqual(filtered.eligiblePairs, 1)
+        XCTAssertEqual(filtered.partners(for: clef.id).first?.second.id, variant.id)
+        var itemForm = try fixture.record("ogerponwellspring-dance").set
+        itemForm.species = "ogerpon"
+        let masked = CatalogSet(id: "masked", purpose: "", set: itemForm, validated: true)
+        options.excludedSpecies = ["ogerponwellspring"]
+        let blocked = try await CompletionEngine.search(.init(team: fixture.team, constraints: options),
+                                                        catalog: fixture.pool([masked, clef]))
+        XCTAssertTrue(blocked.ranked.isEmpty)
+        XCTAssertEqual(blocked.repairs.first?.count, 1)
+        let names = [wash, clef].map { build in
+            var set = build.set
+            set.nickname = "Twin"
+            return CatalogSet(id: build.id, purpose: "", set: set, validated: true)
+        }
+        let nicknames = try await CompletionEngine.search(request, catalog: fixture.pool(names))
+        XCTAssertEqual(nicknames.reasons["Duplicate nickname"], 1)
+        XCTAssertTrue(nicknames.ranked.isEmpty)
+
+        for invalidMoves in [["unresolved"], ["Rapid Spin", "rapidspin"], ["defog", "rapidspin", "stealthrock"]] {
+            var invalid = CompletionConstraints()
+            invalid.moves = invalidMoves
+            let denied = try await CompletionEngine.search(.init(team: fixture.team, constraints: invalid), catalog: catalog)
+            XCTAssertTrue(denied.ranked.isEmpty)
+            XCTAssertNotNil(denied.message)
+        }
+        for field in ["format", "revision", "move", "duplicate", "short"] {
+            var invalid = fixture.team
+            switch field {
+            case "format": invalid.formatID = "gen9doublesou"
+            case "revision": invalid.catalogRevision = "old"
+            case "move": invalid.members[2].set.moves = ["unresolved"]
+            case "duplicate": invalid.members[2] = invalid.members[1]
+            default: invalid.members.removeLast()
+            }
+            let denied = try await CompletionEngine.search(.init(team: invalid), catalog: catalog)
+            XCTAssertTrue(denied.ranked.isEmpty)
+            XCTAssertNotNil(denied.message, field)
+        }
+    }
+
+    func testStaleInputsDoNotWriteAndCancellationDoesNotPublishPartialResults() async throws {
+        let fixture = try Fixture(), catalog = fixture.catalog
+        let team = fixture.team
+        let anchor = try BuildAnchor(team: team, memberID: team.members[0].id, policy: .exact, catalog: catalog)
+        let request = CompletionRequest(team: team, constraints: fixture.goals, anchor: anchor)
+        let report = try await CompletionEngine.search(request, catalog: catalog)
+        let pair = try XCTUnwrap(report.ranked.first)
+        var copy = team
+        let newRequest = CompletionRequest(team: team, constraints: fixture.goals, anchor: anchor)
+        XCTAssertThrowsError(try report.apply(pair, currentRequest: newRequest, team: &copy, catalog: catalog))
+        let retired = fixture.pool(catalog.sets.filter { $0.id != pair.second.id })
+        XCTAssertThrowsError(try report.apply(pair, currentRequest: request, team: &copy, catalog: retired))
+        XCTAssertEqual(copy, team)
+        copy.members[0].locked = true
+        let edited = copy
+        XCTAssertThrowsError(try report.apply(pair, currentRequest: request, team: &copy, catalog: catalog))
+        XCTAssertEqual(copy, edited)
+        let staleAnchor = try await CompletionEngine.search(.init(team: copy, anchor: anchor), catalog: catalog)
+        XCTAssertTrue(staleAnchor.ranked.isEmpty)
+        let staleIndex = RecommendationIndex(catalog: Catalog(revision: "old"))
         do {
-            _ = try await RecommendationEngine.lookahead(request, catalog: catalog, index: stale)
+            _ = try await CompletionEngine.search(request, catalog: catalog, index: staleIndex)
             XCTFail("Accepted stale index")
         } catch RecommendationFailure.stale {}
-        let task = Task {
-            try await RecommendationEngine.lookahead(request, catalog: catalog)
-        }
+        let task = Task { try await CompletionEngine.search(request, catalog: catalog) }
         task.cancel()
         do {
             _ = try await task.value
-            XCTFail("Returned a cancelled ranking")
+            XCTFail("Published cancelled results")
         } catch is CancellationError {}
     }
 }

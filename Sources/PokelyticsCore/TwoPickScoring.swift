@@ -16,11 +16,8 @@ struct TwoPickScoring {
             stab = stab || other.stab
         }
 
-        func value(defenseWeight: Int, withMoves: Bool) -> Int {
-            let risk = DefenseEvidence.risk(weak: weak, fourfold: fourfold, answers: answers)
-            let coverage = withMoves ? OffenseEvidence.quarterPoints(count: attackers, hasSTAB: stab) : 0
-            return coverage - risk * defenseWeight * 4
-        }
+        var risk: Int { DefenseEvidence.risk(weak: weak, fourfold: fourfold, answers: answers) }
+        var coverage: Int { OffenseEvidence.quarterPoints(count: attackers, hasSTAB: stab) }
     }
 
     struct Addition {
@@ -38,41 +35,45 @@ struct TwoPickScoring {
         }
     }
 
-    private let baseline: [Counts]
-    private let weights: [Int]
-    private let baselinePoints: Int
-    private let withMoves: Bool
-    private let missingRoles: [(UtilityRole, Int)]
+    fileprivate struct Row {
+        let counts: Counts
+        let risk, coverage, weight: Int
+    }
+    fileprivate let baseline: [Row]
+    fileprivate let withMoves: Bool
+    fileprivate let missingRoles: [(UtilityRole, Int)]
 
     init(before: TeamSnapshot, evidence: RecommendationEvidence, profile: ScoringProfile) {
         let includeMoves = evidence.metrics.contains(.coverage)
         withMoves = includeMoves
         missingRoles = UtilityRole.allCases.compactMap { role in
             guard includeMoves, before.roles[role]?.isEmpty != false, profile.weight(for: role) != 0 else { return nil }
-            return (role, profile.weight(for: role) * 4)
+            return (role, TeamScorer.rolePoints(before: false, after: true, weight: profile.weight(for: role)))
         }
-        var original = 0
-        weights = PokeType.allCases.map { profile.weight(for: $0) }
         baseline = PokeType.allCases.map { type in
             let defense = before.defense[type], offense = before.offense[type]
             let counts = Counts(weak: defense?.weak ?? 0, fourfold: defense?.fourfold ?? 0,
                                 answers: (defense?.immune ?? 0) + (defense?.resistant ?? 0),
                                 attackers: offense?.count ?? 0, stab: offense?.stabMoves.isEmpty == false)
-            original += counts.value(defenseWeight: profile.weight(for: type), withMoves: includeMoves)
-            return counts
+            return Row(counts: counts, risk: counts.risk, coverage: counts.coverage, weight: profile.weight(for: type))
         }
-        baselinePoints = original
     }
+}
 
-    func points(_ first: Addition, _ second: Addition? = nil) -> Int {
-        var points = -baselinePoints
-        for index in baseline.indices {
-            var counts = baseline[index]
+extension TeamScorer {
+    /// Compact specialization for one or two additions. This uses the same
+    /// risk, coverage, role and weight rules as compare(before:after:).
+    static func compare(_ original: TwoPickScoring, adding first: TwoPickScoring.Addition,
+                        and second: TwoPickScoring.Addition?) -> Int {
+        var points = 0
+        for (index, row) in original.baseline.enumerated() {
+            var counts = row.counts
             counts.add(first.counts[index])
             if let second { counts.add(second.counts[index]) }
-            points += counts.value(defenseWeight: weights[index], withMoves: withMoves)
+            points += defensePoints(before: row.risk, after: counts.risk, weight: row.weight)
+            if original.withMoves { points += counts.coverage - row.coverage }
         }
-        for (role, weight) in missingRoles where first.roles.contains(role) || second?.roles.contains(role) == true {
+        for (role, weight) in original.missingRoles where first.roles.contains(role) || second?.roles.contains(role) == true {
             points += weight
         }
         return points

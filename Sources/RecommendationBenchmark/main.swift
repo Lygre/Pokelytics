@@ -15,8 +15,8 @@ struct Benchmark {
 
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        guard arguments.isEmpty || arguments == ["--lookahead"] || arguments == ["--export-lookahead"] else {
-            throw Failure("Usage: RecommendationBenchmark [--lookahead | --export-lookahead]")
+        guard arguments.isEmpty || arguments == ["--lookahead"] else {
+            throw Failure("Usage: RecommendationBenchmark [--lookahead]")
         }
         let environment = ProcessInfo.processInfo.environment
         guard let runs = Int(environment["POKELYTICS_BENCHMARK_RUNS"] ?? "30"), runs > 0 else {
@@ -26,11 +26,6 @@ struct Benchmark {
         let catalog = try Catalog.bundled()
         let index = RecommendationIndex(catalog: catalog)
         let load = milliseconds(start.duration(to: .now))
-        if arguments == ["--export-lookahead"] {
-            let exports = try await dragoniteTeams(catalog, index, runs: 0)
-            FileHandle.standardOutput.write(try JSONEncoder().encode(exports))
-            return
-        }
         print("Desktop · \(host) · \(ProcessInfo.processInfo.operatingSystemVersionString) · \(ProcessInfo.processInfo.activeProcessorCount) CPUs")
         #if DEBUG
         print("Configuration · debug")
@@ -47,8 +42,7 @@ struct Benchmark {
             try await additions(catalog, index, runs: runs)
             try await edits(catalog, runs: runs)
         }
-        try await lookaheadDrafts(catalog, index, runs: runs)
-        _ = try await dragoniteTeams(catalog, index, runs: runs)
+        try await finishes(catalog, index, runs: runs)
         print("Peak process RSS · \(try peakRSS()) KiB")
     }
 
@@ -192,78 +186,114 @@ struct Benchmark {
         }
     }
 
-    static func lookaheadDrafts(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
-        var team = Team(catalogRevision: catalog.revision, members: [Member(set: PokemonSet(species: "kingambit"))])
-        _ = try await timePair("Kingambit", team, .init(), .typesOnly, catalog, index, runs: runs)
-        team.members[0].set.moves = ["ironhead"]
-        var options = SearchOptions()
-        options.requiredRoles = [.hazards, .hazardRemoval]
-        _ = try await timePair("Kingambit, hazards and removal", team, options, .knownMoves, catalog, index, runs: runs)
-    }
-
-    struct Completion: Encodable {
-        let revision, title, text: String
-        let ids: [String]
-    }
-
-    /// The validator consumes the actual six exported after applying the winner.
-    static func dragoniteTeams(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws -> [Completion] {
-        var exports = [Completion]()
-        for strategy in DragoniteStrategy.allCases {
-            let favorite = Member(set: .init(species: "dragonite"))
-            let empty = Team(catalogRevision: catalog.revision, members: [favorite])
-            let anchor = try BuildAnchor(team: empty, memberID: favorite.id, catalog: catalog)
-            let plan = try BuildAroundPlan(team: empty, anchor: anchor, choice: .strategy(strategy), catalog: catalog)
-            let core = try plan.checkedTeam(current: empty, catalog: catalog)
-            let (team, pair) = try await timePair(strategy.title, core, .init(), .complete, catalog, index, runs: runs)
-            exports.append(Completion(revision: catalog.sourceRevision, title: strategy.title,
-                                      text: ShowdownCodec.export(team, catalog: catalog),
-                                      ids: plan.builds.prefix(4).map(\.id) + [pair.first.id, pair.second.id]))
-        }
-        return exports
-    }
-
-    /// Exclude request construction, revalidation and independent rescoring from search time.
-    static func timePair(_ label: String, _ source: Team, _ options: SearchOptions, _ evidence: RecommendationEvidence,
-                         _ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws -> (Team, TwoPickPlan) {
-        let request = RecommendationRequest(team: source, options: options)
-        let start = ContinuousClock.now
-        let report = try await RecommendationEngine.lookahead(request, catalog: catalog, index: index)
-        let firstRun = milliseconds(start.duration(to: .now))
-        let expectedPairs = catalog.sets.count * (catalog.sets.count - 1) / 2
-        guard let pair = report.ranked.first, report.requestID == request.id, pair.evidence == evidence,
-              report.evaluatedPairs == expectedPairs, pair.quarterPoints >= (report.greedy?.quarterPoints ?? Int.min) else {
-            throw Failure("Unexpected pair search result for \(label).")
-        }
-        var team = source
-        _ = try RecommendationEngine.apply(pair, currentRequest: request, team: &team, catalog: catalog)
-        let after = TeamAnalyzer.analyze(team, catalog: catalog)
-        let score = TeamScorer.compare(before: TeamAnalyzer.analyze(source, catalog: catalog),
-                                       after: after, profile: options.profile, evidence: evidence)
-        guard team.members.starts(with: source.members), team.members.count == source.members.count + 2,
-              team.members.suffix(2).map(\.set) == [pair.first.set, pair.second.set], pair.score == score,
-              pair.firstScore.quarterPoints + pair.secondScore.quarterPoints == score.quarterPoints,
-              options.requiredRoles.allSatisfy({ after.roles[$0]?.isEmpty == false }) else {
-            throw Failure("Applied roster or score disagrees with the winning pair for \(label).")
-        }
-        guard runs > 0 else { return (team, pair) }
-        var samples = [Double]()
-        for _ in 0..<runs {
-            let next = RecommendationRequest(team: source, options: options)
+    /// Use the exact four from the authored plan for both the existing one-pick
+    /// search and the planner. The fifth-only case starts from an applied result.
+    static func finishes(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        let favorite = Member(set: .init(species: "dragonite"))
+        let draft = Team(catalogRevision: catalog.revision, members: [favorite])
+        let anchor = try BuildAnchor(team: draft, memberID: favorite.id, catalog: catalog)
+        let plan = try BuildAroundPlan(team: draft, anchor: anchor, choice: .strategy(.dance), catalog: catalog)
+        let core = plan.proposed
+        var singleTimes = [Double]()
+        var singleIDs = [String]()
+        for trial in 0...runs {
+            let request = RecommendationRequest(team: core)
             let start = ContinuousClock.now
-            let result = try await RecommendationEngine.lookahead(next, catalog: catalog, index: index)
-            samples.append(milliseconds(start.duration(to: .now)))
-            guard result.requestID == next.id, result.evaluatedPairs == report.evaluatedPairs,
-                  result.eligiblePairs == report.eligiblePairs, result.ranked.map(\.id) == report.ranked.map(\.id),
-                  result.ranked.map(\.quarterPoints) == report.ranked.map(\.quarterPoints) else {
-                throw Failure("Unstable pair ranking, scores or counts for \(label).")
+            let result = try await RecommendationEngine.search(request, catalog: catalog, index: index)
+            let duration = milliseconds(start.duration(to: .now))
+            if trial == 0 { singleIDs = result.ranked.map(\.id) }
+            else { singleTimes.append(duration) }
+            guard !singleIDs.isEmpty, result.ranked.map(\.id) == singleIDs else {
+                throw Failure("Unstable single-add baseline for Dragon Dance.")
             }
         }
-        let greedy = report.greedy.map { String($0.quarterPoints) } ?? "unavailable"
-        print("Two picks · \(label) · first run \(format(firstRun)) · warm n=\(runs) \(summary(samples)) · " +
-              "evaluated=\(report.evaluatedPairs) eligible=\(report.eligiblePairs) · " +
-              "\(pair.first.id) + \(pair.second.id) · quarter points=\(pair.quarterPoints) greedy=\(greedy)")
-        return (team, pair)
+        print("Dance · ordinary Add · warm n=\(runs) \(summary(singleTimes)) · eligible=\(singleIDs.count)")
+
+        @discardableResult
+        func measure(_ label: String, _ team: Team, _ goals: CompletionConstraints,
+                     expectRecovery: Bool = false) async throws -> (CompletionRequest, CompletionReport) {
+            let request = CompletionRequest(team: team, constraints: goals)
+            let start = ContinuousClock.now
+            let reference = try await CompletionEngine.search(request, catalog: catalog, index: index)
+            let firstRun = milliseconds(start.duration(to: .now))
+            let details: String
+            if expectRecovery {
+                var relaxed = goals
+                relaxed.differentProviders = false
+                guard reference.ranked.isEmpty, let repair = reference.repairs.first(where: { $0.constraints == relaxed }) else {
+                    throw Failure("No separate-provider recovery for \(label).")
+                }
+                details = "restored builds=\(repair.count) species=\(repair.speciesCount)"
+            } else {
+                guard let pair = reference.ranked.first else { throw Failure("No result for \(label).") }
+                let preview = try reference.preview(pair)
+                var applied = team
+                _ = try reference.apply(pair, currentRequest: request, team: &applied, catalog: catalog)
+                let after = TeamAnalyzer.analyze(applied, catalog: catalog)
+                let score = TeamScorer.compare(before: TeamAnalyzer.analyze(team, catalog: catalog),
+                                               after: after, profile: goals.profile, evidence: pair.evidence)
+                guard applied.members.count == 6, applied.members.starts(with: team.members),
+                      preview.after == after, preview.score == score, pair.quarterPoints == score.quarterPoints else {
+                    throw Failure("Applied roster or score differs from preview for \(label).")
+                }
+                let ids = [pair.first?.id, pair.second.id].compactMap { $0 }.joined(separator: " + ")
+                details = "\(ids) · quarter points=\(pair.quarterPoints)"
+            }
+
+            // Exclude the independent replay, request construction and consistency checks.
+            var samples = [Double]()
+            for _ in 0..<runs {
+                let next = CompletionRequest(team: team, constraints: goals)
+                let start = ContinuousClock.now
+                let result = try await CompletionEngine.search(next, catalog: catalog, index: index)
+                samples.append(milliseconds(start.duration(to: .now)))
+                guard result.requestID == next.id, result.evaluatedPairs == reference.evaluatedPairs,
+                      result.eligiblePairs == reference.eligiblePairs, result.speciesPairs == reference.speciesPairs,
+                      result.ranked.elementsEqual(reference.ranked, by: { $0.id == $1.id && $0.quarterPoints == $1.quarterPoints }),
+                      result.repairs.elementsEqual(reference.repairs, by: {
+                          $0.title == $1.title && $0.count == $1.count && $0.speciesCount == $1.speciesCount
+                      }) else { throw Failure("Unstable ranking, counts or recovery for \(label).") }
+            }
+            print("Finish · \(label) · first run \(format(firstRun)) · warm n=\(runs) \(summary(samples)) · " +
+                  "tested=\(reference.evaluatedPairs) eligible=\(reference.eligiblePairs) species=\(reference.speciesPairs) · " +
+                  "\(details) · peakRSS=\(try peakRSS())")
+            return (request, reference)
+        }
+
+        var goals = CompletionConstraints()
+        try await measure("unrestricted", core, goals)
+        goals.moves = ["stealthrock", "rapidspin"]
+        try await measure("Rock + Spin", core, goals)
+        goals.differentProviders = true
+        try await measure("different providers", core, goals)
+        goals.fifth.pinnedSet = "greattusk-offensive"
+        let (pinned, result) = try await measure("offensive Great Tusk fifth", core, goals)
+        goals.fifth.pinnedSet = "rotomwash-pivot"
+        try await measure("no finish for Rotom-Wash", core, goals, expectRecovery: true)
+        goals.fifth.pinnedSet = nil
+        guard let pair = result.ranked.first else { throw Failure("Missing pinned finish.") }
+        var five = core
+        _ = try result.apply(pair, currentRequest: pinned, team: &five, catalog: catalog, firstOnly: true)
+        guard five.members.count == 5 else { throw Failure("The first pick was not applied alone.") }
+        try await measure("sixth for offensive Great Tusk", five, goals)
+        try await cancelFinish(core, catalog, index, runs: runs)
+    }
+
+    static func cancelFinish(_ core: Team, _ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        var samples = [Double]()
+        // A heavily loaded host may finish the search before the timer fires.
+        // Do not report an already-completed task as a fast cancellation.
+        for _ in 0..<(runs * 2) {
+            let request = CompletionRequest(team: core)
+            let worker = Task { try await CompletionEngine.search(request, catalog: catalog, index: index) }
+            try await Task.sleep(for: .milliseconds(1))
+            let start = ContinuousClock.now
+            worker.cancel()
+            do { _ = try await worker.value }
+            catch is CancellationError { samples.append(milliseconds(start.duration(to: .now))) }
+            if samples.count == runs { break }
+        }
+        print("Finish cancellation · n=\(samples.count) \(summary(samples))")
     }
 
     /// Keep the same source revision for benchmark-only template restrictions.

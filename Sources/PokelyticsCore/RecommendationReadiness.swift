@@ -105,7 +105,11 @@ public struct RecommendationReadiness: Equatable, Sendable {
     /// The proposed team retains existing members verbatim. Only those members
     /// may still need the exact same fields, never the incoming build.
     func permits(_ issue: ValidationIssue, incomingID: UUID) -> Bool {
-        guard issue.severity == .incomplete, let id = issue.memberID, id != incomingID else { return false }
-        return pending.contains { $0.memberID == id && $0.kind == issue.kind }
+        permits(issue, incomingIDs: [incomingID])
+    }
+
+    func permits(_ issue: ValidationIssue, incomingIDs: Set<UUID>) -> Bool {
+        guard issue.severity == .incomplete, let id = issue.memberID, !incomingIDs.contains(id) else { return false }
+        return pending.contains(issue)
     }
 }
