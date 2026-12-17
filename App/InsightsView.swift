@@ -81,8 +81,11 @@ struct BuilderPicks: View {
                         if first.outgoingID != nil && first.score.quarterPoints <= 0 {
                             Text("No swap improves this score").font(.subheadline)
                         } else {
-                            Text(buildName(first.incoming, workspace.catalog) + " · " + points(first.score.quarterPoints))
-                                .font(.subheadline)
+                            HStack(spacing: 6) {
+                                PokemonSprite(workspace.catalog.species[first.speciesID], set: first.incoming.set, size: 32)
+                                Text(buildName(first.incoming, workspace.catalog) + " · " + points(first.score.quarterPoints))
+                                    .font(.subheadline)
+                            }
                         }
                     }
                 }
@@ -245,7 +248,7 @@ struct InsightsView: View {
                     Section("Typing preview") {
                         ForEach(PokeType.allCases, id: \.self) { type in
                             if let evidence = report.baseline.defense[type] {
-                                LabeledContent(type.rawValue.capitalized, value: defenseSummary(evidence))
+                                LabeledContent { Text(defenseSummary(evidence)) } label: { TypeBadge(type) }
                             }
                         }
                     }
@@ -284,26 +287,34 @@ struct InsightsView: View {
         let outgoing = workspace.team.members.first { $0.id == choice.outgoingID }?.set.species ?? "add"
         return Button { preview = choice } label: {
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(buildName(choice.incoming, workspace.catalog)).font(.headline)
-                    Spacer()
-                    if !choice.isStarter { Text(points(choice.score.quarterPoints)).monospacedDigit() }
-                }
+                BuildHeading(species: workspace.catalog.species[choice.speciesID],
+                             name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set,
+                             heldItem: workspace.catalog.heldItem(choice.incoming.set.item),
+                             score: choice.quarterPoints.map(points))
                 if let id = choice.outgoingID {
                     Text("Replace " + (choice.before.names[id] ?? "member")).font(.subheadline.bold())
                 }
-                Text(choice.incoming.purpose).font(.subheadline).foregroundStyle(.secondary)
+                Text(choice.incoming.purpose).font(.subheadline)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                if !choice.isStarter { TypingScoreSummary(score: choice.score) }
                 if let gain = choice.score.strongestGain {
-                    Label(gain.label + " " + points(gain.quarterPoints), systemImage: "plus.circle")
-                        .font(.subheadline).foregroundStyle(.primary)
+                    contribution(gain, symbol: "plus.circle")
                 }
                 if let loss = choice.score.strongestLoss {
-                    Label(loss.label + " " + points(loss.quarterPoints), systemImage: "minus.circle")
-                        .font(.subheadline).foregroundStyle(.primary)
+                    contribution(loss, symbol: "minus.circle")
                 }
             }
         }
         .accessibilityIdentifier("recommend-\(choice.incoming.id)-\(outgoing)")
+    }
+
+    private func contribution(_ item: Contribution, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            if let type = item.type { TypeIcon(type, size: 18).accessibilityHidden(true) }
+            else { Image(systemName: symbol).accessibilityHidden(true) }
+            Text(item.label + " " + points(item.quarterPoints))
+        }
+        .font(.subheadline).foregroundStyle(ScoreChangeStyle(item))
     }
 
     private var availableSets: [CatalogSet] {
@@ -375,14 +386,22 @@ struct InsightsView: View {
                     }
                     DisclosureGroup("Exclude sets") {
                         ForEach(availableSets, id: \.id) { set in
-                            Toggle(buildName(set, workspace.catalog) + " · " + set.purpose,
-                                   isOn: contains($model.options.excludedSets, set.id))
+                            Toggle(isOn: contains($model.options.excludedSets, set.id)) {
+                                HStack {
+                                    PokemonSprite(workspace.catalog.effectiveSpecies(for: set.set), set: set.set, size: 36)
+                                    Text(buildName(set, workspace.catalog) + " · " + set.purpose)
+                                }
+                            }
                         }
                     }
                     DisclosureGroup("Exclude species and forms") {
                         ForEach(candidateSpecies, id: \.self) { id in
-                            Toggle(workspace.catalog.species[id]?.name ?? id,
-                                   isOn: contains($model.options.excludedSpecies, id))
+                            Toggle(isOn: contains($model.options.excludedSpecies, id)) {
+                                HStack {
+                                    PokemonSprite(workspace.catalog.species[id], size: 36)
+                                    Text(workspace.catalog.species[id]?.name ?? id)
+                                }
+                            }
                         }
                     }
                     roleControls("Incoming roles", $model.options.candidateRoles)
@@ -396,9 +415,11 @@ struct InsightsView: View {
                 Section("Scoring preferences") {
                     DisclosureGroup("Priority types") {
                         ForEach(PokeType.allCases, id: \.self) { type in
-                            Toggle(type.rawValue.capitalized, isOn: Binding(get: {
+                            Toggle(isOn: Binding(get: {
                                 model.options.profile.weight(for: type) == 2
-                            }, set: { model.options.profile.typeWeights[type] = $0 ? 2 : 1 }))
+                            }, set: { model.options.profile.typeWeights[type] = $0 ? 2 : 1 })) {
+                                TypeBadge(type)
+                            }
                         }
                     }
                     ForEach(UtilityRole.allCases, id: \.self) { role in
@@ -417,7 +438,7 @@ struct InsightsView: View {
     private func typeControls(_ label: String, _ selection: Binding<Set<PokeType>>) -> some View {
         DisclosureGroup(label) {
             ForEach(PokeType.allCases, id: \.self) { type in
-                Toggle(type.rawValue.capitalized, isOn: contains(selection, type))
+                Toggle(isOn: contains(selection, type)) { TypeBadge(type) }
             }
         }
     }
@@ -460,6 +481,7 @@ private struct IncomingSetPicker: View {
                     dismiss()
                 } label: {
                     HStack {
+                        PokemonSprite(catalog.effectiveSpecies(for: record.set), set: record.set, size: 44)
                         Text(buildName(record, catalog) + " · " + record.purpose)
                         if record.id == selected { Image(systemName: "checkmark") }
                     }
@@ -473,10 +495,6 @@ private func buildName(_ record: CatalogSet, _ catalog: Catalog) -> String {
     catalog.effectiveSpecies(for: record.set)?.name ?? record.set.species
 }
 
-private func points(_ quarterPoints: Int) -> String {
-    String(format: "%+.2f", Double(quarterPoints) / 4)
-}
-
 private struct ChangePreview: View {
     let choice: Recommendation
     let workspace: Workspace
@@ -487,12 +505,19 @@ private struct ChangePreview: View {
         NavigationStack {
             List {
                 Section("Proposed change") {
-                    Text(buildName(choice.incoming, workspace.catalog)).font(.title2.bold())
+                    BuildHeading(species: workspace.catalog.species[choice.speciesID],
+                                 name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
+                    if let item = choice.incoming.set.item {
+                        LabeledContent("Held item") {
+                            HeldItemLabel(value: item, catalog: workspace.catalog)
+                                .foregroundStyle(Color.primary)
+                        }
+                    }
                     Text(choice.incoming.purpose)
                     if let species = workspace.catalog.species[choice.speciesID] {
                         NavigationLink("Species details") {
-                            List { SpeciesDetails(species: species, catalog: workspace.catalog) }.navigationTitle(species.name)
+                            List { SpeciesDetails(species: species, catalog: workspace.catalog, set: choice.incoming.set) }.navigationTitle(species.name)
                         }
                     }
                     Text(ShowdownCodec.export(Team(members: [Member(set: choice.incoming.set)]), catalog: workspace.catalog))
@@ -502,20 +527,33 @@ private struct ChangePreview: View {
                     Section("Change under your preferences") {
                         LabeledContent("Total", value: points(choice.score.quarterPoints))
                         ForEach(ScoreMetric.allCases, id: \.self) { metric in
-                            LabeledContent(metric.rawValue.capitalized, value: points(choice.score.quarterPoints(for: metric)))
+                            let delta = choice.score.quarterPoints(for: metric)
+                            let style = ScoreChangeStyle(metric, quarterPoints: delta)
+                            LabeledContent {
+                                Text(points(delta)).monospacedDigit().foregroundStyle(style)
+                            } label: {
+                                Text(metric.rawValue.capitalized).foregroundStyle(style)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("score-" + metric.rawValue)
                         }
                         if let gain = choice.score.strongestGain {
                             Text("Strongest gain · \(points(gain.quarterPoints)) · \(gain.explanation)")
+                                .foregroundStyle(ScoreChangeStyle(gain))
                         }
                         if let loss = choice.score.strongestLoss {
                             Text("Strongest loss · \(points(loss.quarterPoints)) · \(loss.explanation)")
+                                .foregroundStyle(ScoreChangeStyle(loss))
                         }
                     }
-                    if !choice.score.gains.isEmpty {
-                        Section("What you gain") { ForEach(choice.score.gains, id: \.self) { Text($0) } }
+                    let gains = choice.score.gainNotes
+                    if !gains.isEmpty {
+                        Section("What you gain") { ForEach(gains, id: \.text) { ScoreNoteLabel(note: $0) } }
                     }
-                    if !choice.score.warnings.isEmpty {
-                        Section("Trade-offs") { ForEach(choice.score.warnings, id: \.self) { Text($0) } }
+                    if !choice.score.warningNotes.isEmpty {
+                        Section("Trade-offs") {
+                            ForEach(choice.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
+                        }
                     }
                     Section("Team roles") {
                         ForEach(UtilityRole.allCases, id: \.self) { role in
@@ -534,14 +572,23 @@ private struct ChangePreview: View {
                     Section("Evidence") {
                         ForEach(choice.score.contributions.indices, id: \.self) { index in
                             let item = choice.score.contributions[index]
+                            let style = ScoreChangeStyle(item)
                             DisclosureGroup {
-                                Text("Before · " + details(item.before, choice.before))
-                                Text("After · " + details(item.after, choice.after))
+                                Text("Before · " + details(item.before, choice.before)).foregroundStyle(style)
+                                Text("After · " + details(item.after, choice.after)).foregroundStyle(style)
                             } label: {
                                 VStack(alignment: .leading) {
-                                    LabeledContent(item.label, value: points(item.quarterPoints))
+                                    LabeledContent {
+                                        Text(points(item.quarterPoints)).monospacedDigit().foregroundStyle(style)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if let type = item.type { TypeIcon(type).accessibilityHidden(true) }
+                                            Text(item.label)
+                                        }
+                                    }
                                     Text(item.before.summary + " → " + item.after.summary).font(.footnote)
                                 }
+                                .foregroundStyle(style)
                                 .accessibilityElement(children: .combine)
                             }
                             .accessibilityIdentifier("change-\(item.metric.rawValue)-\(item.type?.rawValue ?? item.role?.rawValue ?? "")")

@@ -59,8 +59,8 @@ struct TeamComparisonView: View {
                 let context = workspace.analysis.context(for: workspace.team.id)
                 let result = TeamComparison.diff(left.team, right.team, context: context, catalog: workspace.catalog)
                 Section("Sources") {
-                    Text("Before · \(left.label)")
-                    Text("After · \(right.label)")
+                    source("Before", left)
+                    source("After", right)
                     fields(result.metadata)
                 }
                 ForEach(result.members.indices, id: \.self) { index in
@@ -98,6 +98,13 @@ struct TeamComparisonView: View {
         .navigationTitle("Compare teams")
     }
 
+    private func source(_ label: String, _ source: ComparisonSource) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(label) · \(source.label)")
+            TeamSpriteStrip(sets: source.team.members.map(\.set), catalog: workspace.catalog)
+        }
+    }
+
     private func title(_ team: Team, _ index: Int?) -> String {
         guard let index else { return "—" }
         let set = team.members[index].set
@@ -107,7 +114,14 @@ struct TeamComparisonView: View {
     @ViewBuilder private func fields(_ values: [TeamDiff.Field]) -> some View {
         ForEach(values.indices, id: \.self) { index in
             let value = values[index]
-            LabeledContent(value.name) { Text("\(value.left) → \(value.right)").textSelection(.enabled) }
+            if value.name == "Item" {
+                LabeledContent("Held item") {
+                    HeldItemComparison(before: value.left == "—" ? nil : value.left,
+                                       after: value.right == "—" ? nil : value.right, catalog: workspace.catalog)
+                }
+            } else {
+                LabeledContent(value.name) { Text("\(value.left) → \(value.right)").textSelection(.enabled) }
+            }
         }
     }
 

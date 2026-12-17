@@ -11,6 +11,7 @@ struct MatchupGrid: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @ScaledMetric private var rowHeight: CGFloat = 34
+    @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 60
     @State private var list = false
 
     private var warningColor: Color {
@@ -24,7 +25,7 @@ struct MatchupGrid: View {
         if list || size.isAccessibilitySize || voiceOver {
             ForEach(PokeType.allCases.sorted { (report.defense[$0]?.risk ?? 0) > (report.defense[$1]?.risk ?? 0) }, id: \.self) { type in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(type.rawValue.capitalized).font(.headline)
+                    TypeBadge(type)
                     ForEach(report.team.members) { member in
                         if !hideNeutral || report.defense[type]?.multipliers[member.id] != 1 {
                             cell(type, member: member, named: true)
@@ -35,16 +36,19 @@ struct MatchupGrid: View {
         } else {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Incoming").bold().frame(height: rowHeight)
+                    Text("Incoming").bold().frame(height: max(headerHeight, 56))
                     ForEach(PokeType.allCases, id: \.self) { type in
-                        Text(type.rawValue.capitalized).frame(height: rowHeight)
+                        TypeBadge(type).frame(height: rowHeight)
                     }
                 }.fixedSize()
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 18) {
                         ForEach(report.team.members) { member in
                             VStack(spacing: 0) {
-                                Text(report.base.names[member.id] ?? member.set.species).bold().frame(height: rowHeight)
+                                VStack(spacing: 2) {
+                                    PokemonSprite(catalog.effectiveSpecies(for: member.set), set: member.set, size: 36)
+                                    Text(report.base.names[member.id] ?? member.set.species).font(.caption.bold())
+                                }.frame(height: max(headerHeight, 56))
                                 ForEach(PokeType.allCases, id: \.self) { type in
                                     cell(type, member: member, named: false).frame(height: rowHeight)
                                 }
@@ -66,7 +70,10 @@ struct MatchupGrid: View {
         let source = report.hits[type]?[member.id]?.ability.flatMap { catalog.abilities[$0]?.name }
         let spoken = "\(type.rawValue) against \(name), \(label)" + (source.map { ", " + $0 } ?? "")
         return HStack {
-            if named { Text(name); Spacer() }
+            if named {
+                AnalysisPokemonLabel(member, report: report, catalog: catalog)
+                Spacer()
+            }
             VStack(alignment: named ? .trailing : .center, spacing: 0) {
                 Text(hidden ? "" : label)
                     .monospacedDigit()
