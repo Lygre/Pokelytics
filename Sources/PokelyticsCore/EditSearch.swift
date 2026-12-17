@@ -149,7 +149,7 @@ struct EditEvaluation {
         let roles = Set(RoleEvidence.collect(set: set, base: features.utility,
                                              ability: profile.ability, catalog: catalog).keys)
         let speed = SpeedAnalyzer.line(set: set, modifiers: scenario.speed[edit.memberID] ?? .init(),
-                                       tera: scenario.withAbilities ? profile.tera : nil, catalog: catalog).effective
+                                       tera: profile.tera, withAbilities: scenario.withAbilities, catalog: catalog).effective
         func provides(_ goal: EditGoal) -> Bool {
             if let id = goal.memberID, id != edit.memberID { return false }
             switch goal.metric {

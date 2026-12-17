@@ -11,13 +11,19 @@ enum Destination: Hashable {
 final class Workspace {
     private(set) var team: Team {
         didSet {
-            if team != oldValue { activeEditID = nil }
+            if team != oldValue {
+                activeEditID = nil
+                builderSearch.invalidate()
+            }
             if team.id != oldValue.id || Set(team.members.map(\.id)) != Set(oldValue.members.map(\.id)) {
                 fixIntent = nil
             }
         }
     }
     let catalog: Catalog
+    let recommendationIndex: TeammateIndex
+    let builderSearch = InsightsModel()
+    var editorRequest: UUID?
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?
     let analysis = AnalysisModel()
@@ -25,7 +31,9 @@ final class Workspace {
     var destination: Destination = .builder
     var message: String?
     private(set) var dirty = false
-    private(set) var savedTeams: [Team] = []
+    private(set) var savedTeams: [Team] = [] {
+        didSet { if oldValue != savedTeams { builderSearch.invalidate() } }
+    }
     private var history: [ActiveDraft] = []
     private(set) var base: UUID?
     let store: TeamLibraryStore
@@ -42,6 +50,7 @@ final class Workspace {
 
     init(catalog: Catalog, store: TeamLibraryStore, transport: (any LibraryTransport)? = nil) throws {
         self.catalog = catalog
+        recommendationIndex = TeammateIndex(catalog: catalog)
         self.store = store
         self.sync = LibrarySyncCoordinator(store: store, transport: transport)
         let draft = store.state.active
@@ -88,6 +97,13 @@ final class Workspace {
         persistDraft()
     }
 
+    func editMember(_ id: UUID) {
+        guard team.members.contains(where: { $0.id == id }) else { return }
+        if selection != id { select(id) }
+        editorRequest = UUID()
+        destination = .builder
+    }
+
     private func edit(_ proposed: Team, selecting incoming: UUID?) throws -> ActiveDraft {
         guard proposed.validForStorage else { throw LibraryError.invalidRecord }
         var edited = proposed
@@ -129,12 +145,17 @@ final class Workspace {
     }
 
     func undo() {
-        guard var previous = history.popLast() else { return }
+        guard var previous = history.last else { return }
         previous.team.editRevision = team.editRevision + 1
         if previous.team.id == team.id { previous.base = base }
         previous.dirty = true
-        publish(previous)
-        persistDraft()
+        // Consume the entry only after persistence succeeds. A failed Undo
+        // leaves the same comparison and selection available for a retry.
+        do {
+            try store.transaction { $0.active = previous }
+            history.removeLast()
+            publish(previous)
+        } catch { fail(error) }
     }
 
     func update(_ id: UUID, _ change: (inout Member) -> Void) {

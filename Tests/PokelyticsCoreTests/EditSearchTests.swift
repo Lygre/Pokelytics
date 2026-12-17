@@ -120,6 +120,27 @@ final class EditSearchTests: XCTestCase {
         XCTAssertEqual(deep.progress.composed, 0)
     }
 
+    func testSwiftSwimEditOnlyMeetsRainSpeedGoalWithAbilitiesEnabled() async throws {
+        let catalog = try Catalog.bundled()
+        let kingdra = Member(set: PokemonSet(species: "kingdra", ability: "sniper", nature: "serious",
+                                             evs: Stats(spe: 252), moves: ["surf"]))
+        let team = Team(catalogRevision: catalog.revision, members: [kingdra])
+        func request(withAbilities: Bool) -> EditRequest {
+            let scenario = AnalysisScenario(withAbilities: withAbilities, speed: [kingdra.id: .init(weather: .rain)])
+            return EditRequest(team: team, goal: .init(metric: .speed(300), desired: 1),
+                               context: .init(scenario: scenario), allowed: [.ability])
+        }
+
+        let disabled = try await EditSearch.quick(request(withAbilities: false), catalog: catalog)
+        XCTAssertTrue(disabled.results.isEmpty)
+
+        let enabled = try await EditSearch.quick(request(withAbilities: true), catalog: catalog)
+        let plan = try XCTUnwrap(enabled.results.first)
+        XCTAssertEqual(plan.edits.first?.proposed.ability, "swiftswim")
+        XCTAssertEqual(plan.before.speeds[kingdra.id]?.effective, 269)
+        XCTAssertEqual(plan.after.speeds[kingdra.id]?.effective, 538)
+    }
+
     func testInvalidBoostCandidateCannotInvalidateAllResults() throws {
         let c = try Catalog.bundled()
         let team = try faultLine(c)

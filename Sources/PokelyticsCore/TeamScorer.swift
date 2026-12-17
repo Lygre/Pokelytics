@@ -57,12 +57,19 @@ public enum MetricEvidence: Equatable, Sendable {
 }
 
 public struct Contribution: Equatable, Sendable {
+    public let evidence: RecommendationEvidence
     public let metric: ScoreMetric
     public let type: PokeType?
     public let role: UtilityRole?
     public let before, after: MetricEvidence
     public let quarterPoints: Int
-    public var label: String { role?.label ?? "\(type?.rawValue.capitalized ?? "") \(metric.rawValue)" }
+    public var label: String {
+        if evidence == .knownMoves {
+            if let role { return "Confirmed " + role.label.lowercased() }
+            if metric == .coverage, let type { return "Known \(type.rawValue.capitalized) coverage" }
+        }
+        return role?.label ?? "\(type?.rawValue.capitalized ?? "") \(metric.rawValue)"
+    }
     public var explanation: String { "\(label) · \(before.summary) → \(after.summary)" }
 }
 
@@ -76,6 +83,7 @@ public struct ScoreNote: Equatable, Sendable {
 }
 
 public struct ScoreBreakdown: Equatable, Sendable {
+    public let evidence: RecommendationEvidence
     public let contributions: [Contribution]
     public let warningNotes: [ScoreNote]
     public let lostSoleProviders: Int
@@ -102,10 +110,12 @@ public struct ScoreBreakdown: Equatable, Sendable {
             case let (.coverage(before), .coverage(after)):
                 guard let type = change.type?.rawValue.capitalized else { return nil }
                 if before.count == 0, after.count > 0 {
+                    if evidence == .knownMoves { return gain("Adds confirmed super-effective coverage against \(type).") }
                     return gain("Gains super-effective coverage against \(type).")
                 }
             case let (.role(before), .role(after)):
                 if before.isEmpty, !after.isEmpty, let role = change.role {
+                    if evidence == .knownMoves { return gain("Adds confirmed \(role.label.lowercased()).") }
                     return gain("Gains \(role.label.lowercased()).")
                 }
             default: break
@@ -121,14 +131,21 @@ public struct ScoreBreakdown: Equatable, Sendable {
         contributions.lazy.filter { $0.quarterPoints < 0 }.min { $0.quarterPoints < $1.quarterPoints }
     }
 
-    public func quarterPoints(for metric: ScoreMetric) -> Int {
-        contributions.lazy.filter { $0.metric == metric }.reduce(0) { $0 + $1.quarterPoints }
+    /// Unassessed dimensions are different from assessed, unchanged dimensions.
+    public func quarterPoints(for metric: ScoreMetric) -> Int? {
+        guard evidence.metrics.contains(metric) else { return nil }
+        return contributions.lazy.filter { $0.metric == metric }.reduce(0) { $0 + $1.quarterPoints }
     }
 }
 
 public enum TeamScorer {
     public static func compare(before: TeamSnapshot, after: TeamSnapshot,
-                               profile: ScoringProfile = ScoringProfile()) -> ScoreBreakdown {
+                               profile: ScoringProfile = ScoringProfile(),
+                               evidence: RecommendationEvidence = .complete) -> ScoreBreakdown {
+        if evidence == .starter {
+            return ScoreBreakdown(evidence: evidence, contributions: [], warningNotes: [], lostSoleProviders: 0)
+        }
+        let knownMoves = evidence == .knownMoves
         var contributions: [Contribution] = [], warnings: [ScoreNote] = []
         func warn(_ metric: ScoreMetric, _ text: String) {
             warnings.append(ScoreNote(metric: metric, direction: .loss, text: text))
@@ -137,7 +154,7 @@ public enum TeamScorer {
         for type in PokeType.allCases {
             let name = type.rawValue.capitalized
             if let old = before.defense[type], let new = after.defense[type], old != new {
-                contributions.append(Contribution(metric: .defense, type: type, role: nil,
+                contributions.append(Contribution(evidence: evidence, metric: .defense, type: type, role: nil,
                     before: .defense(old), after: .defense(new),
                     quarterPoints: (old.risk - new.risk) * profile.weight(for: type) * 4))
                 if old.weak < new.weak {
@@ -151,35 +168,40 @@ public enum TeamScorer {
                     warn(.defense, "Only one resistance or immunity to \(name) remains.")
                 }
             }
-            if let old = before.offense[type], let new = after.offense[type], old != new {
-                contributions.append(Contribution(metric: .coverage, type: type, role: nil,
+            if evidence != .typesOnly, let old = before.offense[type], let new = after.offense[type], old != new {
+                contributions.append(Contribution(evidence: evidence, metric: .coverage, type: type, role: nil,
                     before: .coverage(old), after: .coverage(new),
                     quarterPoints: new.quarterPoints - old.quarterPoints))
                 if old.count > 0 && new.count == 0 {
                     soleLosses += 1
-                    warn(.coverage, "Loses the only super-effective coverage against \(name).")
+                    warn(.coverage, knownMoves ? "Loses confirmed super-effective coverage against \(name)."
+                                               : "Loses the only super-effective coverage against \(name).")
                 } else if old.count > 1 && new.count == 1 {
-                    warn(.coverage, "Loses backup coverage against \(name).")
+                    warn(.coverage, knownMoves ? "Confirmed attackers against \(name) drop from \(old.count) to 1."
+                                               : "Loses backup coverage against \(name).")
                 }
                 if !old.stabMoves.isEmpty && new.stabMoves.isEmpty {
-                    warn(.coverage, "Loses super-effective STAB against \(name).")
+                    warn(.coverage, knownMoves ? "Loses confirmed super-effective STAB against \(name)."
+                                               : "Loses super-effective STAB against \(name).")
                 }
             }
         }
-        for role in UtilityRole.allCases {
+        for role in UtilityRole.allCases where evidence != .typesOnly {
             let old = before.roles[role] ?? [:], new = after.roles[role] ?? [:]
             guard old != new else { continue }
             let presenceChange = (new.isEmpty ? 0 : 1) - (old.isEmpty ? 0 : 1)
-            contributions.append(Contribution(metric: .role, type: nil, role: role,
+            contributions.append(Contribution(evidence: evidence, metric: .role, type: nil, role: role,
                 before: .role(old), after: .role(new),
                 quarterPoints: presenceChange * profile.weight(for: role) * 4))
             if !old.isEmpty && new.isEmpty {
                 soleLosses += 1
-                warn(.role, "Loses the last provider of \(role.label.lowercased()).")
+                warn(.role, knownMoves ? "Loses confirmed \(role.label.lowercased())."
+                                       : "Loses the last provider of \(role.label.lowercased()).")
             } else if new.count < old.count {
-                warn(.role, "\(role.label) drops from \(old.count) providers to \(new.count).")
+                let label = knownMoves ? "Confirmed " + role.label.lowercased() : role.label
+                warn(.role, "\(label) drops from \(old.count) providers to \(new.count).")
             }
         }
-        return ScoreBreakdown(contributions: contributions, warningNotes: warnings, lostSoleProviders: soleLosses)
+        return ScoreBreakdown(evidence: evidence, contributions: contributions, warningNotes: warnings, lostSoleProviders: soleLosses)
     }
 }

@@ -24,6 +24,13 @@ public enum ValidationSeverity: String, Sendable, Hashable {
     case error, incomplete, warning
 }
 public struct ValidationIssue: Sendable, Hashable {
+    /// Only these explicit omissions can be carried through an Add or Swap.
+    /// Other consumers still use the original strict validation severity.
+    enum PendingField: Hashable, Sendable { case ability, nature, moves, evInvestment, level50Spread }
+    enum Kind: Hashable, Sendable {
+        case general, unresolvedSpecies, unresolvedMove, pending(PendingField)
+    }
+    let kind: Kind
     public let severity: ValidationSeverity
     public let memberID: UUID?
     public let field, message: String
@@ -35,8 +42,9 @@ public enum TeamValidator {
     public static func issues(_ team: Team, catalog: Catalog) -> [ValidationIssue] {
         var result: [ValidationIssue] = []
         func add(_ field: String, _ message: String, _ severity: ValidationSeverity = .error,
-                 member: UUID? = nil, moveIndex: Int? = nil) {
-            result.append(ValidationIssue(severity: severity, memberID: member, field: field, message: message, moveIndex: moveIndex))
+                 member: UUID? = nil, moveIndex: Int? = nil, kind: ValidationIssue.Kind = .general) {
+            result.append(ValidationIssue(kind: kind, severity: severity, memberID: member, field: field,
+                                          message: message, moveIndex: moveIndex))
         }
         if team.formatID != "gen9ou" { add("Format", "Choose Gen 9 OU singles.") }
         if team.members.isEmpty { add("Team", "Add a member to start this team.", .incomplete) }
@@ -49,8 +57,9 @@ public enum TeamValidator {
         var nicknames: Set<String> = []
         for member in team.members {
             let set = member.set
-            func issue(_ field: String, _ message: String, _ severity: ValidationSeverity = .error, moveIndex: Int? = nil) {
-                add(field, message, severity, member: member.id, moveIndex: moveIndex)
+            func issue(_ field: String, _ message: String, _ severity: ValidationSeverity = .error,
+                       moveIndex: Int? = nil, kind: ValidationIssue.Kind = .general) {
+                add(field, message, severity, member: member.id, moveIndex: moveIndex, kind: kind)
             }
             let species = catalog.effectiveSpecies(for: set)
             if let species {
@@ -60,7 +69,8 @@ public enum TeamValidator {
                 if !numbers.insert(species.num).inserted { issue("Species", "Species Clause allows only one member with species number \(species.num).") }
                 if !species.eligible { issue("Species", "\(species.name) is ineligible in Gen 9 OU.") }
             } else {
-                issue("Species", "Choose a species or form from the catalog.", set.species.isEmpty ? .incomplete : .error)
+                issue("Species", "Choose a species or form from the catalog.", set.species.isEmpty ? .incomplete : .error,
+                      kind: .unresolvedSpecies)
             }
             if let species {
                 if let required = species.requiredItems, !required.isEmpty,
@@ -101,9 +111,11 @@ public enum TeamValidator {
                 } else if set.level > 1 && total == 0 {
                     // Showdown's Gen 9 OU import safeguards reject these otherwise
                     // valid stat spreads. Preserve the exact values as editable drafts.
-                    issue("EVs", "Showdown requires at least 1 EV above level 1 in Gen 9 OU.", .incomplete)
+                    issue("EVs", "Showdown requires at least 1 EV above level 1 in Gen 9 OU.", .incomplete,
+                          kind: .pending(.evInvestment))
                 } else if set.level == 50 && total.isMultiple(of: 4) {
-                    issue("EVs", "Showdown flags level 50 with an EV total divisible by 4. Review the level and EVs for Gen 9 OU.", .incomplete)
+                    issue("EVs", "Showdown flags level 50 with an EV total divisible by 4. Review the level and EVs for Gen 9 OU.",
+                          .incomplete, kind: .pending(.level50Spread))
                 }
             } else { issue("EVs", "Each EV must be between 0 and 252.") }
             if !Stat.allCases.allSatisfy({ (0...31).contains(set.ivs[$0]) }) {
@@ -113,7 +125,7 @@ public enum TeamValidator {
             if let gender = set.gender, !["M","F","N"].contains(gender) { issue("Gender", "Choose M, F or genderless.") }
             if let nature = set.nature {
                 if catalog.natures[catalog.resolve(nature)] == nil { issue("Nature", "Choose a recognized nature.") }
-            } else { issue("Nature", "Choose a nature for this set.", .incomplete) }
+            } else { issue("Nature", "Choose a nature for this set.", .incomplete, kind: .pending(.nature)) }
             if let item = set.item {
                 if catalog.items[catalog.resolve(item)]?.eligible != true { issue("Item", "Choose an eligible item, or clear the item.") }
             }
@@ -122,9 +134,9 @@ public enum TeamValidator {
                 if catalog.abilities[id]?.eligible != true || species?.abilities.contains(id) == false {
                     issue("Ability", "Choose an eligible ability for this form.")
                 }
-            } else { issue("Ability", "Choose an ability.", .incomplete) }
+            } else { issue("Ability", "Choose an ability.", .incomplete, kind: .pending(.ability)) }
             let moveIDs = set.moves.map(catalog.resolve)
-            if moveIDs.isEmpty { issue("Moves", "Choose at least one move.", .incomplete) }
+            if moveIDs.isEmpty { issue("Moves", "Choose at least one move.", .incomplete, kind: .pending(.moves)) }
             if moveIDs.count > 4 || Set(moveIDs).count != moveIDs.count { issue("Moves", "Use at most four distinct moves.") }
             for (index, id) in moveIDs.enumerated() {
                 if let move = catalog.moves[id] {
@@ -132,7 +144,7 @@ public enum TeamValidator {
                     if let species, catalog.learnsets[species.id]?.contains(id) != true {
                         issue("Moves", "\(move.name) is absent from this form’s learnset.", moveIndex: index)
                     }
-                } else { issue("Moves", "Unknown move “\(id)”.", moveIndex: index) }
+                } else { issue("Moves", "Unknown move “\(id)”.", moveIndex: index, kind: .unresolvedMove) }
             }
             if !set.extraLines.isEmpty { issue("Details", "Additional Showdown fields are preserved but unchecked.", .warning) }
         }

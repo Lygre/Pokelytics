@@ -31,14 +31,15 @@ public enum SpeedAnalyzer {
     ]
 
     public static func line(set: PokemonSet, modifiers: SpeedModifiers = .init(), catalog: Catalog) -> SpeedLine {
-        line(set: set, modifiers: modifiers, tera: nil, catalog: catalog)
+        line(set: set, modifiers: modifiers, tera: nil, withAbilities: true, catalog: catalog)
     }
 
-    static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?, catalog: Catalog) -> SpeedLine {
+    static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
+                     withAbilities: Bool, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
-        let ability = transformed ? nil : ThreatAnalyzer.knownAbility(set, catalog: catalog)
+        let ability = withAbilities && !transformed ? ThreatAnalyzer.knownAbility(set, catalog: catalog) : nil
         let item = set.item.map(catalog.resolve)
         for raw in set.moves {
             let id = catalog.resolve(raw)
@@ -62,13 +63,13 @@ public enum SpeedAnalyzer {
         var factors: [String] = [], limits: [String] = []
         // The pinned Embody Aspect (Teal) onStart boosts Speed once. Modifiers
         // represent the stage before transformation, capped at the usual +6.
-        if species.id == "ogerpon", tera == .ordinary(.grass) {
+        if withAbilities, species.id == "ogerpon", tera == .ordinary(.grass) {
             stage = min(6, stage + 1)
             factors.append("Embody Aspect (Teal) · +1 Speed stage")
         }
         let staged = stats.spe * (2 + max(0, stage)) / (2 - min(0, stage))
         if stage != 0 { factors.append("Stage \(stage > 0 ? "+" : "")\(stage) → \(staged)") }
-        if ability == nil && !transformed { limits.append("No confirmed Speed ability.") }
+        if withAbilities, ability == nil, !transformed { limits.append("No confirmed Speed ability.") }
         if let item, catalog.items[item] == nil { return incomplete("Unknown item.", raw: stats.spe) }
 
         // Showdown's ModifySpe event chains the fixed-point multipliers first. The
@@ -81,7 +82,8 @@ public enum SpeedAnalyzer {
         if let ability, weather[ability] == modifiers.weather {
             chain(8192, "\(catalog.abilities[ability]?.name ?? ability) in \(modifiers.weather.rawValue) ×2")
         }
-        if modifiers.speedBoost {
+        // A selected trigger can outlast the abilities toggle. Ignore it until abilities are enabled again.
+        if withAbilities && modifiers.speedBoost {
             guard ability == "quarkdrive" || ability == "protosynthesis",
                   staged > max(stats.atk, stats.def, stats.spa, stats.spd) else {
                 return incomplete("For a selected Quark Drive or Protosynthesis trigger, Speed must be the highest stat after stages.", raw: stats.spe)
