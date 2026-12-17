@@ -58,15 +58,21 @@ final class JourneyTests: XCTestCase {
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
         var x: CGFloat = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
+        var startY: CGFloat = 0.77
         if pane == .exchange {
             // At the largest text size a center swipe scrolls inside the text
             // editor. Drag the margin of its enclosing form on either device.
             let editor = app.textViews["exchange-text"].firstMatch
             if editor.exists { x = max(0.06, (editor.frame.minX - 12) / app.frame.width) }
+            // A centered iPad form can end above the usual swipe origin.
+            if isWide {
+                let form = app.collectionViews.containing(.button, identifier: "import-preview").firstMatch
+                if form.exists { startY = min(startY, (form.frame.maxY - 48) / app.frame.height) }
+            }
+        } else if pane == .proposal {
+            // Keep the gesture above the pinned decision bar.
+            startY = min(startY, (app.buttons["Apply"].firstMatch.frame.minY - 48) / app.frame.height)
         }
-        // The iPad presents proposals in a centered sheet. A drag starting at
-        // 77% of screen height can land directly on its pinned decision bar.
-        let startY = pane == .proposal ? min(0.77, (app.buttons["Apply"].firstMatch.frame.minY - 48) / app.frame.height) : 0.77
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
         for _ in 0..<16 {
