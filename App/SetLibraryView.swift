@@ -262,7 +262,7 @@ private struct LibraryBuildDetail: View {
 
     private var replacements: some View {
         Section("Preview a swap") {
-            ForEach(workspace.team.members) { member in
+            ForEach(workspace.protectedTeam.members) { member in
                 let form = catalog.effectiveSpecies(for: member.set)
                 let id = form?.id ?? member.set.species
                 let name = member.set.nickname ?? form?.name ?? id
@@ -295,21 +295,23 @@ private struct LibraryBuildDetail: View {
 struct LibrarySwapComparison {
     private let selection: LibraryBuildSelection
     private let request: RecommendationRequest
+    private let anchorToken: UUID
     let report: SearchReport
     let outgoing: Member
 
     init(_ selection: LibraryBuildSelection, replacing id: UUID, in workspace: Workspace) async throws {
         try selection.validate(in: workspace)
-        guard let member = workspace.team.members.first(where: { $0.id == id }) else {
+        guard let member = workspace.protectedTeam.members.first(where: { $0.id == id }) else {
             throw RecommendationFailure.stale
         }
         self.selection = selection
+        anchorToken = workspace.anchorToken
         outgoing = member
         var options = SearchOptions(mode: .swap)
         options.pinnedSet = selection.record.id
         options.pinnedOutgoing = id
         options.scope = selection.record.validated ? .catalog : .saved
-        request = RecommendationRequest(team: workspace.team, options: options, savedTeams: workspace.savedTeams)
+        request = RecommendationRequest(team: workspace.protectedTeam, options: options, savedTeams: workspace.savedTeams)
         let index = try await workspace.recommendationIndex.value()
         report = try await RecommendationEngine.search(request, catalog: workspace.catalog, index: index)
         try Task.checkCancellation()
@@ -324,7 +326,8 @@ struct LibrarySwapComparison {
 
     func validate(in workspace: Workspace) throws {
         try selection.validate(in: workspace)
-        guard request.team == workspace.team, request.savedTeams == workspace.savedTeams else {
+        guard anchorToken == workspace.anchorToken, request.team == workspace.protectedTeam,
+              request.savedTeams == workspace.savedTeams else {
             throw RecommendationFailure.stale
         }
     }

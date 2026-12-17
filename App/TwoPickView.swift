@@ -36,7 +36,7 @@ struct TwoPickView: View {
                         Label("Constraints and preferences", systemImage: "slider.horizontal.3")
                     }.accessibilityIdentifier("pair-filters")
                     if let core = session.core,
-                       let favorite = core.proposed.members.first(where: { $0.id == core.favoriteID }) {
+                       let favorite = core.proposed.members.first(where: { $0.id == core.anchor.memberID }) {
                         let name = workspace.catalog.effectiveSpecies(for: favorite.set)?.name ?? favorite.set.species
                         Label("Building around " + name, systemImage: "lock.fill")
                             .font(.subheadline)

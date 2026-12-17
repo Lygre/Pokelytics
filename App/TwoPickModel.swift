@@ -100,10 +100,3 @@ final class TwoPickModel {
         invalidate()
     }
 }
-
-extension Workspace {
-    func apply(_ plan: BuildAroundPlan) throws {
-        let next = try plan.checkedTeam(current: team, catalog: catalog)
-        try commitAtomically(next, selecting: plan.favoriteID)
-    }
-}

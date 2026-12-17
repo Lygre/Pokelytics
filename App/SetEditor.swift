@@ -126,7 +126,7 @@ private enum EditorSheet: Identifiable {
 struct SetEditor: View {
     let workspace: Workspace
     let memberID: UUID
-    var preview: ((TeammateIntent) -> Void)?
+    var actions: BuilderActions?
     @State private var sheet: EditorSheet?
     @State private var deleteMember = false
 
@@ -146,7 +146,7 @@ struct SetEditor: View {
             if let member {
                 let set = member.set
                 Form {
-                    if let preview { BuilderPicks(workspace: workspace, preview: preview) }
+                    if let actions { BuilderPicks(workspace: workspace, actions: actions) }
                     Section {
                         if let species = catalog.effectiveSpecies(for: set) {
                             NavigationLink {
@@ -186,7 +186,7 @@ struct SetEditor: View {
                 .navigationTitle(set.nickname ?? catalog.effectiveSpecies(for: set)?.name ?? set.species)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if preview != nil && workspace.canUndo {
+                    if actions != nil && workspace.canUndo {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { workspace.undo() } label: {
                                 Label("Undo last edit", systemImage: "arrow.uturn.backward")

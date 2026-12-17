@@ -47,6 +47,7 @@ struct SearchSettings: Equatable {
             for member in team.members where member.id != dragon.id { protected[member.id] = EditField.all }
         }
         #endif
+        if let anchor = workspace.anchor { protected[anchor.memberID] = EditField.all }
     }
 
     func request(team: Team, desired: Int) -> EditRequest {
@@ -326,10 +327,10 @@ struct KeepRosterView: View {
             ForEach(team.members) { member in
                 let species = workspace.catalog.effectiveSpecies(for: member.set)
                 let name = species?.name ?? member.set.species
-                if member.locked {
+                if member.locked || member.id == workspace.anchor?.memberID {
                     HStack {
                         PokemonSprite(species, set: member.set, size: 36)
-                        Text(name + " · Locked in Builder")
+                        Text(name + (member.locked ? " · Locked in Builder" : " · Build Around favorite"))
                         Image(systemName: "lock.fill").accessibilityHidden(true)
                     }
                 } else {

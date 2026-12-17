@@ -1,118 +1,188 @@
 import Foundation
 
-/// A favorite always refers to a specific team member or catalog record. The
-/// proposed team is a value copy. Browsing strategies never edits the draft.
-public enum BuildAroundChoice: Equatable, Sendable {
-    case current(UUID)
-    case species(String)
+public enum AnchorPolicy: String, CaseIterable, Sendable {
+    case species = "Keep species"
+    case exact = "Keep exact set"
+}
+
+/// A session-only reference. The random identity prevents an old preview
+/// from becoming current again after switching policies or ending a plan.
+public struct BuildAnchor: Identifiable, Hashable, Sendable {
+    public let id = UUID()
+    public let teamID, memberID: UUID
+    public let formID, catalogRevision: String
+    public let policy: AnchorPolicy
+    public let set: PokemonSet
+    public let locked: Bool
+
+    public init(team: Team, memberID: UUID, policy: AnchorPolicy? = nil, catalog: Catalog) throws {
+        guard team.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
+        guard team.formatID == "gen9ou", let member = team.members.first(where: { $0.id == memberID }),
+              let form = catalog.effectiveSpecies(for: member.set), form.eligible else { throw BuildAroundError.unavailable }
+        guard !member.locked || policy != .species else { throw BuildAroundError.locked }
+        teamID = team.id
+        self.memberID = memberID
+        formID = form.id
+        catalogRevision = catalog.revision
+        locked = member.locked
+        set = member.set
+        let untouched = member.set == PokemonSet(species: member.set.species)
+        self.policy = policy ?? (untouched && !member.locked ? .species : .exact)
+    }
+
+    /// Even in species mode every unconfirmed change must invalidate a preview.
+    public func matches(_ team: Team, catalog: Catalog) -> Bool {
+        guard team.id == teamID, team.formatID == "gen9ou", team.catalogRevision == catalogRevision,
+              catalog.revision == catalogRevision, let member = team.members.first(where: { $0.id == memberID })
+        else { return false }
+        return member.locked == locked && set == member.set && catalog.effectiveSpecies(for: set)?.id == formID
+    }
+
+    public func alternatives(in catalog: Catalog) -> [CatalogSet] {
+        guard policy == .species, !locked, catalogRevision == catalog.revision else { return [] }
+        return catalog.sets.filter {
+            $0.validated && $0.set != set && catalog.effectiveSpecies(for: $0.set)?.id == formID
+        }.sorted { $0.id < $1.id }
+    }
+}
+
+public enum BuildAroundChoice: Hashable, Sendable {
+    case current
     case build(String)
     case strategy(DragoniteStrategy)
 }
 
 public enum BuildAroundError: LocalizedError, Equatable {
-    case unavailable, locked, full, conflict(String), invalid(String)
+    case unavailable, locked, exact, conflict(String), invalid(String)
     public var errorDescription: String? {
         switch self {
-        case .unavailable: "This favorite or build is unavailable in the current catalog."
-        case .locked: "The favorite is locked. Keep its current set or unlock it in the editor before changing strategies."
-        case .full: "There aren’t enough empty slots for this plan. Choose a smaller core or remove a member first."
-        case .conflict(let name): "Your team already includes a form of \(name). Choose another strategy or keep your current set."
+        case .unavailable: "Choose a current, eligible favorite and a verified build of the same starting form."
+        case .locked: "The favorite is locked. Unlock it in Builder to try another set."
+        case .exact: "This plan changes your favorite. Select Keep species to review a different set."
+        case .conflict(let name): "This core would replace \(name). Keep your roster and explore partners for your current set instead."
         case .invalid(let reason): reason
         }
     }
 }
 
+/// Value previews never touch the editor. A curated six can be copied
+/// independently, while in-place application uses only its first four.
 public struct BuildAroundPlan: Identifiable, Sendable {
-    public let id = UUID()
+    // Keep the option's identity stable when re-resolving the same catalog
+    // strategy. The anchor and original draft guard against stale application.
+    public var id: BuildAroundChoice { choice }
     public let original: Team
-    public let proposed: Team
-    public let favoriteID: UUID
+    public let anchor: BuildAnchor
     public let choice: BuildAroundChoice
+    public let proposed: Team
+    public let fullTeam: Team?
     public let builds: [CatalogSet]
     public let readiness: RecommendationReadiness
+    public let changes: [TeamDiff.Field]
 
-    public init(team: Team, choice: BuildAroundChoice, catalog: Catalog) throws {
-        guard team.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
-        var next = team
+    public init(team: Team, anchor: BuildAnchor, choice: BuildAroundChoice, catalog: Catalog) throws {
+        guard anchor.matches(team, catalog: catalog),
+              let slot = team.members.firstIndex(where: { $0.id == anchor.memberID }) else { throw RecommendationFailure.stale }
         let builds: [CatalogSet]
-        let favorite: Member
         switch choice {
-        case .current(let id):
-            guard let existing = team.members.first(where: { $0.id == id }) else {
-                throw BuildAroundError.unavailable
-            }
-            favorite = existing
-            builds = []
-        case .species(let id):
-            guard let species = catalog.species[catalog.resolve(id)], species.eligible else {
-                throw BuildAroundError.unavailable
-            }
-            // Some starting forms only exist with a specific mask or move.
-            let draft = PokemonSet(species: species.id, item: species.requiredItems?.first,
-                                   ability: species.requiredAbility, moves: species.requiredMove.map { [$0] } ?? [])
-            guard catalog.effectiveSpecies(for: draft)?.id == species.id else { throw BuildAroundError.unavailable }
-            favorite = Member(set: draft)
-            builds = []
+        case .current: builds = []
         case .build(let id):
-            guard let build = catalog.sets.first(where: { $0.id == id && $0.validated }) else {
+            guard let record = anchor.alternatives(in: catalog).first(where: { $0.id == id }) else {
                 throw BuildAroundError.unavailable
             }
-            builds = [build]
-            favorite = Member(set: build.set)
+            builds = [record]
         case .strategy(let strategy):
             builds = try strategy.resolve(in: catalog)
-            guard let anchor = builds.first else { throw BuildAroundError.unavailable }
-            favorite = Member(set: anchor.set)
         }
 
-        // Reuse member IDs, preserve roster order and never silently replace a
-        // partner. A different form of the same Pokédex number also conflicts.
-        var anchorID = favorite.id
-        for member in [favorite] + builds.dropFirst().map({ Member(set: $0.set) }) {
-            guard let species = catalog.effectiveSpecies(for: member.set), species.eligible else {
-                throw BuildAroundError.unavailable
-            }
-            let isFavorite = member.id == favorite.id
-            if let slot = next.members.firstIndex(where: { catalog.effectiveSpecies(for: $0.set)?.num == species.num }) {
-                let existing = next.members[slot]
-                if isFavorite { anchorID = existing.id }
-                // Preserve explicit defaults and stat formatting on a re-import.
-                if !ShowdownCodec.semanticallyEqual(existing.set, member.set, catalog: catalog) {
-                    guard isFavorite, !builds.isEmpty,
-                          catalog.effectiveSpecies(for: existing.set)?.id == species.id else {
-                        throw BuildAroundError.conflict(species.name)
-                    }
-                    guard !existing.locked else { throw BuildAroundError.locked }
-                    next.members[slot].set = member.set
-                }
-                if isFavorite { next.members[slot].locked = true }
-            } else {
-                guard next.members.count < 6 else { throw BuildAroundError.full }
-                next.members.append(Member(id: member.id, set: member.set, locked: isFavorite))
+        var next = team
+        if let first = builds.first {
+            guard catalog.effectiveSpecies(for: first.set)?.id == anchor.formID else { throw BuildAroundError.unavailable }
+            if anchor.set != first.set {
+                guard !anchor.locked else { throw BuildAroundError.locked }
+                guard anchor.policy == .species else { throw BuildAroundError.exact }
+                next.members[slot].set = first.set
             }
         }
+        var full: Team?
+        if case .strategy = choice {
+            // Only add missing partners. Preserve imported partner notation and
+            // never replace a different build, even for the same Pokédex number.
+            var needed = Array(builds[1..<4])
+            for existing in team.members where existing.id != anchor.memberID {
+                guard let i = needed.firstIndex(where: {
+                    $0.set.nickname == existing.set.nickname &&
+                    ShowdownCodec.semanticallyEqual($0.set, existing.set, catalog: catalog)
+                }) else {
+                    throw BuildAroundError.conflict(catalog.effectiveSpecies(for: existing.set)?.name ?? existing.set.species)
+                }
+                needed.remove(at: i)
+            }
+            next.members += needed.map { Member(set: $0.set) }
+            var finished = next
+            finished.members += builds.suffix(2).map { Member(set: $0.set) }
+            full = finished
+        }
+
         let roster = next.members.map { ($0.id, TeamAnalyzer.compile($0.set, catalog: catalog)) }
         let state = RecommendationReadiness(request: RecommendationRequest(team: next), catalog: catalog, roster: roster)
-        // A full, completely locked roster can still be previewed and saved.
         if let issue = state.blocking.first(where: { $0.field != "Locks" }) {
-            throw BuildAroundError.invalid(issue.message)
+            throw BuildAroundError.invalid("\(issue.field) · \(issue.message)")
+        }
+        if !builds.isEmpty && state.pending.contains(where: { $0.memberID == anchor.memberID }) {
+            throw BuildAroundError.unavailable
         }
         self.original = team
         self.proposed = next
+        self.fullTeam = full
         self.choice = choice
-        self.favoriteID = anchorID
+        self.anchor = anchor
         self.builds = builds
         self.readiness = state
+        self.changes = TeamComparison.changes(team.members[slot], next.members[slot])
     }
 
-    /// Re-resolve catalog sources at the commit boundary. Keep the exact UUIDs
-    /// shown in the preview so provider evidence and subsequent focus agree.
+    /// Re-resolve by catalog identity before committing, then retain preview UUIDs.
     public func checkedTeam(current: Team, catalog: Catalog) throws -> Team {
-        guard original == current, current.catalogRevision == catalog.revision else { throw RecommendationFailure.stale }
-        let checked = try BuildAroundPlan(team: current, choice: choice, catalog: catalog)
+        guard original == current else { throw RecommendationFailure.stale }
+        let checked = try BuildAroundPlan(team: current, anchor: anchor, choice: choice, catalog: catalog)
         guard builds == checked.builds, readiness.evidence == checked.readiness.evidence else {
             throw RecommendationFailure.stale
         }
         return proposed
+    }
+}
+
+/// Keep ranking order, but give each slot a different concrete benefit. Even
+/// an unscored move shown on a draft's card must not determine its placement.
+public struct FavoritePartner: Identifiable, Sendable {
+    public let choice: Recommendation
+    public let benefit: String
+    public var id: String { choice.id }
+
+    public static func suggestions(in report: SearchReport, for anchor: BuildAnchor) -> [FavoritePartner] {
+        var species = Set<String>(), benefits = Set<String>(), result: [FavoritePartner] = []
+        for choice in report.ranked where choice.outgoingID == nil && !species.contains(choice.speciesID) {
+            let answers = PokeType.allCases.filter { type in
+                guard let old = choice.before.defense[type], let next = choice.after.defense[type],
+                      (old.multipliers[anchor.memberID] ?? 1) >= 2 else { return false }
+                return next.resistant + next.immune > old.resistant + old.immune
+            }
+            // Use the top scored contribution first. A new resistance can help
+            // the favorite even when the defense score has already plateaued.
+            let benefit: String?
+            if let gain = choice.score.strongestGain {
+                benefit = gain.label
+            } else if let answer = answers.first {
+                benefit = "Resists or avoids " + answer.rawValue.capitalized
+            } else {
+                benefit = choice.score.gains.first
+            }
+            guard let benefit, benefits.insert(benefit).inserted else { continue }
+            species.insert(choice.speciesID)
+            result.append(FavoritePartner(choice: choice, benefit: benefit))
+            if result.count == 3 { break }
+        }
+        return result
     }
 }
