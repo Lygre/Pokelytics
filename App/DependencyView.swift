@@ -15,10 +15,11 @@ struct DependencyView: View {
                 Text("Try playing without one member. Your roster, locks and saved sets stay unchanged.")
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(workspace.team.members) { member in
-                    let name = member.set.nickname ?? catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
+                    let species = catalog.effectiveSpecies(for: member.set)
+                    let name = member.set.nickname ?? species?.name ?? member.set.species
                     Button { benched = benched == member.id ? nil : member.id } label: {
                         HStack {
-                            Text(name)
+                            AnalysisPokemonLabel(species: species, set: member.set, name: name)
                             Spacer()
                             if benched == member.id { Label("Benched", systemImage: "checkmark") }
                         }
@@ -61,7 +62,14 @@ struct DependencyView: View {
             ForEach(delta.losses.indices, id: \.self) { index in
                 let loss = delta.losses[index]
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(intentName(loss.intent, catalog: catalog)).font(.headline)
+                    HStack(spacing: 6) {
+                        switch loss.intent {
+                        case .weakness(let type), .resistance(let type):
+                            TypeIcon(type).accessibilityHidden(true)
+                        default: EmptyView()
+                        }
+                        Text(intentName(loss.intent, catalog: catalog)).font(.headline)
+                    }
                     if loss.lastProvider { Text("Last provider lost").fontWeight(.semibold) }
                     Text("Before · " + names(loss.original, report: delta.before))
                     Text("Remaining · " + names(loss.remaining, report: delta.after))
@@ -90,10 +98,14 @@ struct DependencyView: View {
                 DisclosureGroup {
                     ForEach(report.team.members) { member in
                         if let sources = providers[member.id] {
-                            Text(report.base.names[member.id] ?? member.set.species).font(.headline)
+                            AnalysisPokemonLabel(member, report: report, catalog: catalog).font(.headline)
                             ForEach(sources, id: \.self) { source in
-                                let label = source.isAbility ? catalog.abilities[source.source]?.name : catalog.moves[source.source]?.name
-                                Text((label ?? source.source) + (source.condition.map { " · " + $0 } ?? ""))
+                                let condition = source.condition.map { " · " + $0 } ?? ""
+                                if source.isAbility {
+                                    Text((catalog.abilities[source.source]?.name ?? source.source) + condition)
+                                } else {
+                                    AnalysisMoveLabel(id: source.source, catalog: catalog, suffix: condition)
+                                }
                             }
                         }
                     }
@@ -108,8 +120,11 @@ struct DependencyView: View {
         Section("Equipped attacks") {
             ForEach(report.team.members) { member in
                 if let row = report.attacks[member.id] {
-                    LabeledContent(report.base.names[member.id] ?? member.set.species,
-                                   value: "\(row.physical.count) physical · \(row.special.count) special")
+                    LabeledContent {
+                        Text("\(row.physical.count) physical · \(row.special.count) special")
+                    } label: {
+                        AnalysisPokemonLabel(member, report: report, catalog: catalog)
+                    }
                 }
             }
         }

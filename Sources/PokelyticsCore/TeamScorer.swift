@@ -66,33 +66,47 @@ public struct Contribution: Equatable, Sendable {
     public var explanation: String { "\(label) · \(before.summary) → \(after.summary)" }
 }
 
+/// A concrete benefit or trade-off can differ from the net score. Losing a
+/// backup attacker, for example, can be offset by gaining STAB on the same type.
+public struct ScoreNote: Equatable, Sendable {
+    public enum Direction: Sendable { case gain, loss }
+    public let metric: ScoreMetric
+    public let direction: Direction
+    public let text: String
+}
+
 public struct ScoreBreakdown: Equatable, Sendable {
     public let contributions: [Contribution]
-    public let warnings: [String]
+    public let warningNotes: [ScoreNote]
     public let lostSoleProviders: Int
     public var quarterPoints: Int { contributions.reduce(0) { $0 + $1.quarterPoints } }
+    public var warnings: [String] { warningNotes.map(\.text) }
+    public var gains: [String] { gainNotes.map(\.text) }
 
     /// Derive benefits from the scored evidence, including first-time roles with
     /// zero weight. Neutral provider substitutions are still visible in detail.
-    public var gains: [String] {
+    public var gainNotes: [ScoreNote] {
         contributions.compactMap { change in
+            func gain(_ text: String) -> ScoreNote {
+                ScoreNote(metric: change.metric, direction: .gain, text: text)
+            }
             switch (change.before, change.after) {
             case let (.defense(before), .defense(after)):
                 guard let type = change.type?.rawValue.capitalized else { return nil }
                 if before.weak > after.weak {
-                    return "\(type) weaknesses fall from \(before.weak) to \(after.weak)."
+                    return gain("\(type) weaknesses fall from \(before.weak) to \(after.weak).")
                 }
                 if before.resistant + before.immune == 0, after.resistant + after.immune > 0 {
-                    return "Adds the first \(after.immune > 0 ? "immunity" : "resistance") to \(type)."
+                    return gain("Adds the first \(after.immune > 0 ? "immunity" : "resistance") to \(type).")
                 }
             case let (.coverage(before), .coverage(after)):
                 guard let type = change.type?.rawValue.capitalized else { return nil }
                 if before.count == 0, after.count > 0 {
-                    return "Gains super-effective coverage against \(type)."
+                    return gain("Gains super-effective coverage against \(type).")
                 }
             case let (.role(before), .role(after)):
                 if before.isEmpty, !after.isEmpty, let role = change.role {
-                    return "Gains \(role.label.lowercased())."
+                    return gain("Gains \(role.label.lowercased()).")
                 }
             default: break
             }
@@ -115,7 +129,10 @@ public struct ScoreBreakdown: Equatable, Sendable {
 public enum TeamScorer {
     public static func compare(before: TeamSnapshot, after: TeamSnapshot,
                                profile: ScoringProfile = ScoringProfile()) -> ScoreBreakdown {
-        var contributions: [Contribution] = [], warnings: [String] = []
+        var contributions: [Contribution] = [], warnings: [ScoreNote] = []
+        func warn(_ metric: ScoreMetric, _ text: String) {
+            warnings.append(ScoreNote(metric: metric, direction: .loss, text: text))
+        }
         var soleLosses = 0
         for type in PokeType.allCases {
             let name = type.rawValue.capitalized
@@ -124,14 +141,14 @@ public enum TeamScorer {
                     before: .defense(old), after: .defense(new),
                     quarterPoints: (old.risk - new.risk) * profile.weight(for: type) * 4))
                 if old.weak < new.weak {
-                    warnings.append("\(name) weaknesses increase from \(old.weak) to \(new.weak).")
+                    warn(.defense, "\(name) weaknesses increase from \(old.weak) to \(new.weak).")
                 }
                 let oldAnswers = old.resistant + old.immune, newAnswers = new.resistant + new.immune
                 if oldAnswers > 0 && newAnswers == 0 {
                     soleLosses += 1
-                    warnings.append("Loses the last resistance or immunity to \(name).")
+                    warn(.defense, "Loses the last resistance or immunity to \(name).")
                 } else if oldAnswers > 1 && newAnswers == 1 {
-                    warnings.append("Only one resistance or immunity to \(name) remains.")
+                    warn(.defense, "Only one resistance or immunity to \(name) remains.")
                 }
             }
             if let old = before.offense[type], let new = after.offense[type], old != new {
@@ -140,12 +157,12 @@ public enum TeamScorer {
                     quarterPoints: new.quarterPoints - old.quarterPoints))
                 if old.count > 0 && new.count == 0 {
                     soleLosses += 1
-                    warnings.append("Loses the only super-effective coverage against \(name).")
+                    warn(.coverage, "Loses the only super-effective coverage against \(name).")
                 } else if old.count > 1 && new.count == 1 {
-                    warnings.append("Loses backup coverage against \(name).")
+                    warn(.coverage, "Loses backup coverage against \(name).")
                 }
                 if !old.stabMoves.isEmpty && new.stabMoves.isEmpty {
-                    warnings.append("Loses super-effective STAB against \(name).")
+                    warn(.coverage, "Loses super-effective STAB against \(name).")
                 }
             }
         }
@@ -158,11 +175,11 @@ public enum TeamScorer {
                 quarterPoints: presenceChange * profile.weight(for: role) * 4))
             if !old.isEmpty && new.isEmpty {
                 soleLosses += 1
-                warnings.append("Loses the last provider of \(role.label.lowercased()).")
+                warn(.role, "Loses the last provider of \(role.label.lowercased()).")
             } else if new.count < old.count {
-                warnings.append("\(role.label) drops from \(old.count) providers to \(new.count).")
+                warn(.role, "\(role.label) drops from \(old.count) providers to \(new.count).")
             }
         }
-        return ScoreBreakdown(contributions: contributions, warnings: warnings, lostSoleProviders: soleLosses)
+        return ScoreBreakdown(contributions: contributions, warningNotes: warnings, lostSoleProviders: soleLosses)
     }
 }

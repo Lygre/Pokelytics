@@ -99,11 +99,10 @@ struct BuilderView: View {
                         compactEditor = true
                     } label: {
                         HStack(spacing: 12) {
-                            SpeciesMark(types: workspace.catalog.effectiveSpecies(for: member.set)?.types ?? [])
-                            VStack(alignment: .leading) {
-                                Text(label(member)).font(.headline)
-                                Text(typeText(member.set)).font(.subheadline).foregroundStyle(.secondary)
-                            }
+                            BuildHeading(species: workspace.catalog.effectiveSpecies(for: member.set),
+                                         name: label(member), set: member.set,
+                                         heldItem: workspace.catalog.heldItem(member.set.item))
+                                .foregroundStyle(.primary)
                             Spacer()
                             if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
                             if width == .regular && member.id == workspace.selection {
@@ -159,42 +158,5 @@ struct BuilderView: View {
             ContentUnavailableView("Choose a member", systemImage: "person.crop.square",
                                    description: Text("Add a species, choose a starter set, or import a Showdown team."))
         }
-    }
-
-    private func typeText(_ set: PokemonSet) -> String {
-        workspace.catalog.effectiveSpecies(for: set)?.types.map { $0.rawValue.capitalized }.joined(separator: " / ") ?? "Unknown typing"
-    }
-
-
-}
-
-struct SpeciesMark: View {
-    let types: [PokeType]
-
-    private var symbol: String {
-        switch types.first {
-        case .fire: "flame.fill"
-        case .water: "drop.fill"
-        case .grass: "leaf.fill"
-        case .electric: "bolt.fill"
-        case .ice: "snowflake"
-        case .flying: "wind"
-        case .ground, .rock: "mountain.2.fill"
-        case .steel: "shield.fill"
-        case .bug: "ladybug.fill"
-        case .dark, .ghost: "moon.fill"
-        case .psychic, .fairy: "sparkles"
-        case .fighting: "figure.boxing"
-        case .poison: "drop.triangle.fill"
-        case .dragon: "hurricane"
-        default: "circle.hexagongrid.fill"
-        }
-    }
-
-    var body: some View {
-        Image(systemName: symbol).font(.title3).foregroundStyle(.tint)
-            .frame(width: 42, height: 42)
-            .background(.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityHidden(true)
     }
 }

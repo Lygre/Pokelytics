@@ -1,6 +1,14 @@
 import PokelyticsCore
 import SwiftUI
 
+extension ThreatTarget {
+    /// A species pin names an exact form. Only complete sets have equipment-driven form changes.
+    func form(in catalog: Catalog) -> SpeciesRecord? {
+        if case .species(let id) = self { return catalog.species[catalog.resolve(id)] }
+        return knownSet(catalog: catalog).flatMap { catalog.effectiveSpecies(for: $0) }
+    }
+}
+
 struct ThreatView: View {
     let workspace: Workspace
     @Environment(\.dynamicTypeSize) private var textSize
@@ -72,7 +80,7 @@ struct ThreatView: View {
             case .species:
                 Section("Eligible forms · Typing only") {
                     ForEach(species) { entry in
-                        choice(.species(entry.id), subtitle: typeText(entry.types))
+                        choice(.species(entry.id), subtitle: counts[.types(entry.types)].map { "\($0) attackers" })
                             .accessibilityIdentifier("threat-species-" + entry.id)
                     }
                 }
@@ -82,13 +90,13 @@ struct ThreatView: View {
                         guard build.validated, let form = catalog.effectiveSpecies(for: build.set) else { return false }
                         return matches(form) || build.purpose.localizedCaseInsensitiveContains(query)
                     }) { build in
-                        choice(.template(build.id), subtitle: setSummary(build.set, catalog: catalog))
+                        choice(.template(build.id), subtitle: nil, set: build.set)
                             .accessibilityIdentifier("threat-set-" + build.id)
                     }
                 }
             case .types:
                 Section("18 single types and 153 pairs") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 300 : 155), spacing: 12)],
+                    LazyVGrid(columns: [GridItem(textSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150), spacing: 12)],
                               alignment: .leading, spacing: 12) {
                         ForEach(pairs, id: \.self) { target in
                             choice(target, subtitle: counts[target].map { "\($0) confirmed attackers" } ?? "Checking")
@@ -122,25 +130,31 @@ struct ThreatView: View {
         }
     }
 
-    private func typeText(_ types: [PokeType]) -> String {
-        let label = types.map { $0.rawValue.capitalized }.joined(separator: " / ")
-        return label + (counts[.types(types)].map { " · \($0) attackers" } ?? "")
-    }
-
     private func select(_ target: ThreatTarget) {
         workspace.activeEditID = nil
         model.select(target)
         model.coveragePath.append(.threat(target))
     }
 
-    private func choice(_ target: ThreatTarget, subtitle: String) -> some View {
+    private func choice(_ target: ThreatTarget, subtitle: String?, set: PokemonSet? = nil) -> some View {
         Button { select(target) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(target.name(catalog: catalog)).font(.headline)
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                let form = target.form(in: catalog)
+                if let form { PokemonSprite(form, set: target.knownSet(catalog: catalog)) }
+                VStack(alignment: .leading, spacing: 5) {
+                    if case .types = target {
+                        TypeBadges(target.typing(catalog: catalog))
+                    } else {
+                        Text(target.name(catalog: catalog)).font(.headline)
+                        if let form { TypeBadges(form.types) }
+                    }
+                    if let set {
+                        SetSummary(set: set, catalog: catalog).font(.subheadline).foregroundStyle(.secondary)
+                    } else if let subtitle {
+                        Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -173,6 +187,12 @@ private struct OpponentPaste: View {
                     }
                     if let target = reviewed.target {
                         Section(target.name(catalog: catalog)) {
+                            if let form = target.form(in: catalog) {
+                                HStack {
+                                    PokemonSprite(form, set: target.knownSet(catalog: catalog))
+                                    TypeBadges(form.types)
+                                }
+                            }
                             Text("Local check only. Additional fields are preserved but unchecked.").font(.footnote)
                             Button("Analyze opponent") {
                                 dismiss()
@@ -187,10 +207,26 @@ private struct OpponentPaste: View {
     }
 }
 
-private func setSummary(_ set: PokemonSet, catalog: Catalog) -> String {
-    let item = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name } ?? "No item"
-    let ability = set.ability.flatMap { catalog.abilities[catalog.resolve($0)]?.name } ?? "Ability unknown"
-    return "\(item) · \(ability)\n" + set.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }.joined(separator: ", ")
+private struct SetSummary: View {
+    let set: PokemonSet
+    let catalog: Catalog
+
+    var body: some View {
+        let ability = set.ability.flatMap { catalog.abilities[catalog.resolve($0)]?.name } ?? "Ability unknown"
+        VStack(alignment: .leading, spacing: 3) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    HeldItemLabel(value: set.item, catalog: catalog)
+                    Text("· " + ability)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HeldItemLabel(value: set.item, catalog: catalog)
+                    Text(ability)
+                }
+            }
+            Text(set.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }.joined(separator: ", "))
+        }
+    }
 }
 
 struct ThreatDetail: View {
@@ -206,7 +242,15 @@ struct ThreatDetail: View {
         List {
             if let report = AnalysisInput(workspace).current(model), let threat = report.threats[target] {
                 Section {
-                    Text(threat.types.map { $0.rawValue.capitalized }.joined(separator: " / ")).foregroundStyle(.secondary)
+                    if threat.available {
+                        HStack(spacing: 12) {
+                            if let form = target.form(in: catalog) {
+                                PokemonSprite(form, set: threat.set, size: 64)
+                            }
+                            // Use the preview's defensive typing, which can differ from the starting form.
+                            TypeBadges(threat.types)
+                        }
+                    }
                     Text("\(threat.attackerIDs.count) of \(team.members.count) attackers")
                         .font(.title2.bold()).accessibilityIdentifier("threat-attackers")
                     if !threat.unknownIDs.isEmpty { Text("\(threat.unknownIDs.count) unresolved") }
@@ -236,12 +280,17 @@ struct ThreatDetail: View {
                         DisclosureGroup {
                             ForEach(member.set.moves.indices, id: \.self) { index in
                                 let id = catalog.resolve(member.set.moves[index])
-                                if let hit = moves[id] { hitRow(catalog.moves[id]?.name ?? id, hit) }
+                                if let hit = moves[id] {
+                                    hitRow(hit) { AnalysisMoveLabel(id: id, catalog: catalog) }
+                                }
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                LabeledContent(report.base.names[member.id] ?? member.set.species,
-                                               value: multiplierText(threat.best(member.id)))
+                                LabeledContent {
+                                    Text(multiplierText(threat.best(member.id)))
+                                } label: {
+                                    AnalysisPokemonLabel(member, report: report, catalog: catalog)
+                                }
                                 let providers = moves.keys.filter { (moves[$0]?.effective ?? 0) > 1 }.sorted()
                                 if !providers.isEmpty {
                                     Text(providers.map { catalog.moves[$0]?.name ?? $0 }.joined(separator: ", "))
@@ -254,12 +303,14 @@ struct ThreatDetail: View {
                 if !threat.incoming.isEmpty {
                     Section("Opposing moves") {
                         ForEach(threat.incoming.keys.sorted(), id: \.self) { id in
-                            DisclosureGroup(catalog.moves[id]?.name ?? id) {
+                            DisclosureGroup {
                                 ForEach(team.members) { member in
                                     if let hit = threat.incoming[id]?[member.id] {
-                                        hitRow(report.base.names[member.id] ?? member.set.species, hit)
+                                        hitRow(hit) { AnalysisPokemonLabel(member, report: report, catalog: catalog) }
                                     }
                                 }
+                            } label: {
+                                AnalysisMoveLabel(id: id, catalog: catalog)
                             }
                         }
                     }
@@ -275,7 +326,7 @@ struct ThreatDetail: View {
                                 } label: {
                                     VStack(alignment: .leading) {
                                         Text(build.purpose)
-                                        Text(setSummary(build.set, catalog: catalog)).font(.footnote).foregroundStyle(.secondary)
+                                        SetSummary(set: build.set, catalog: catalog).font(.footnote).foregroundStyle(Color(uiColor: .secondaryLabel))
                                     }
                                 }
                                 .accessibilityIdentifier("threat-variant-" + build.id)
@@ -297,26 +348,29 @@ struct ThreatDetail: View {
             if case .template(let id) = target, let build = catalog.sets.first(where: { $0.id == id }) {
                 Text("Individually validated · \(build.source)").font(.footnote)
             } else { Text("Pasted opponent · Local checks only").font(.footnote) }
-            Text(setSummary(set, catalog: catalog))
+            SetSummary(set: set, catalog: catalog)
             DisclosureGroup("Show full set") {
                 Text(ShowdownCodec.export(set, catalog: catalog)).font(.system(.footnote, design: .monospaced))
             }
             Picker("Preview opposing Tera", selection: $model.opposingTera) {
                 Text("Off").tag(nil as TeraKind?)
-                ForEach(teraChoices(set, catalog: catalog), id: \.self) { type in Text(type.label).tag(Optional(type)) }
+                ForEach(teraChoices(set, catalog: catalog), id: \.self) { type in
+                    TypeMenuLabel(tera: type).tag(Optional(type))
+                }
             }
             let speed = report.opponentSpeeds[target]?.effective.map(String.init) ?? "Unknown"
             NavigationLink("Compare Speed · \(speed)", value: AnalysisRoute.speed)
         }
     }
 
-    private func hitRow(_ title: String, _ hit: HitEvidence) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            LabeledContent(title, value: multiplierText(hit.effective))
+    private func hitRow<Title: View>(_ hit: HitEvidence, @ViewBuilder label: () -> Title) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            LabeledContent { Text(multiplierText(hit.effective)) } label: { label() }
             if !hit.components.isEmpty {
-                Text(hit.components.keys.sorted { $0.rawValue < $1.rawValue }.map {
-                    $0.rawValue.capitalized + " " + multiplierText(hit.components[$0])
-                }.joined(separator: " · ")).font(.caption)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { hitComponents(hit) }
+                    VStack(alignment: .leading, spacing: 4) { hitComponents(hit) }
+                }
             }
             if let stab = hit.stab, stab > 1 { Text("STAB ×\(stab.formatted()) · Separate from typing").font(.footnote) }
             if let source = hit.stabSource { Text(catalog.abilities[source]?.name ?? source).font(.caption) }
@@ -325,6 +379,15 @@ struct ThreatDetail: View {
             }
             if let bypass = hit.bypass { Text("Bypass · \(catalog.abilities[bypass]?.name ?? bypass)") }
             ForEach(hit.limitations, id: \.self) { Text($0).font(.footnote) }
+        }
+    }
+
+    private func hitComponents(_ hit: HitEvidence) -> some View {
+        ForEach(hit.components.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { type in
+            HStack(spacing: 4) {
+                TypeBadge(type)
+                Text(multiplierText(hit.components[type])).font(.caption)
+            }.accessibilityElement(children: .combine)
         }
     }
 }

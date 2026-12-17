@@ -14,6 +14,9 @@ struct DraftLibraryView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(draft.team?.name ?? "Draft").font(.headline)
+                            if let team = draft.team {
+                                TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
+                            }
                             Text("\(draft.device) · \(draft.team?.members.count ?? 0) members")
                             Text(draft.date.formatted()).foregroundStyle(.secondary)
                             if draft.id.source == workspace.store.state.installation {
@@ -44,6 +47,7 @@ private struct DraftPreview: View {
             if let team = source.team {
                 Section(team.name) {
                     Text("\(source.device) · \(source.date.formatted())")
+                    TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
                     ForEach(team.members) { member in
                         if member.locked {
                             Label("\(member.set.species) locked", systemImage: "lock")

@@ -11,6 +11,7 @@ struct TeamImpactEvidence: View {
     private struct Change: Identifiable {
         let id, title: String
         let lines: [String]
+        var typeChanges: [(PokeType, String)] = []
     }
 
     var body: some View {
@@ -18,6 +19,13 @@ struct TeamImpactEvidence: View {
         ForEach(changes) { change in
             VStack(alignment: .leading, spacing: 4) {
                 Text(change.title).font(.subheadline.weight(.semibold))
+                ForEach(change.typeChanges.indices, id: \.self) { index in
+                    let (type, detail) = change.typeChanges[index]
+                    HStack(spacing: 6) {
+                        TypeBadge(type)
+                        Text(detail).font(.footnote)
+                    }
+                }
                 ForEach(change.lines.indices, id: \.self) { index in
                     Text(change.lines[index]).font(.footnote)
                 }
@@ -75,9 +83,10 @@ struct TeamImpactEvidence: View {
             guard before.base.names[id] != nil else { continue }
             let name = after.base.names[id] ?? member.set.species
             var lines: [String] = []
+            var typeChanges: [(PokeType, String)] = []
             for type in PokeType.allCases {
                 guard let old = before.hits[type]?[id], let new = after.hits[type]?[id], old != new else { continue }
-                lines.append(type.rawValue.capitalized + " · " + hit(old) + " → " + hit(new))
+                typeChanges.append((type, hit(old) + " → " + hit(new)))
             }
             if let old = before.speeds[id], let new = after.speeds[id] {
                 if old.factors != new.factors || old.limitations != new.limitations {
@@ -92,8 +101,8 @@ struct TeamImpactEvidence: View {
                     lines.append("\(label) priority · " + priority(first) + " → " + priority(second))
                 }
             }
-            guard !lines.isEmpty else { continue }
-            rows.append(Change(id: id.uuidString, title: "\(name) · Active effects", lines: lines))
+            guard !lines.isEmpty || !typeChanges.isEmpty else { continue }
+            rows.append(Change(id: id.uuidString, title: "\(name) · Active effects", lines: lines, typeChanges: typeChanges))
         }
         return rows
     }

@@ -24,10 +24,18 @@ struct EditPlanPreview: View {
                     }
                 }
                 ForEach(plan.edits, id: \.memberID) { edit in
-                    Section(plan.before.base.names[edit.memberID] ?? edit.original.species) {
+                    Section {
                         ForEach(edit.fields.sorted { $0.index < $1.index }, id: \.self) { field in
-                            comparison(field.title, field.value(in: edit.original, catalog: workspace.catalog),
-                                       field.value(in: edit.proposed, catalog: workspace.catalog))
+                            if field == .item {
+                                Text("Held item").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                HeldItemComparison(before: edit.original.item, after: edit.proposed.item,
+                                                   catalog: workspace.catalog)
+                            } else {
+                                comparison(field.title, field.value(in: edit.original, catalog: workspace.catalog),
+                                           field.value(in: edit.proposed, catalog: workspace.catalog),
+                                           oldType: field.moveType(in: edit.original, catalog: workspace.catalog),
+                                           newType: field.moveType(in: edit.proposed, catalog: workspace.catalog))
+                            }
                         }
                         if let old = plan.before.speeds[edit.memberID]?.effective,
                            let new = plan.after.speeds[edit.memberID]?.effective, old != new {
@@ -41,6 +49,11 @@ struct EditPlanPreview: View {
                         }
                         if let id = edit.projectedTemplateID { Text("Adapted from \(id). Other fields stay as entered.") }
                         if let id = edit.exactTemplateID { Text("Matches individually validated build \(id).") }
+                    } header: {
+                        HStack {
+                            PokemonSprite(workspace.catalog.effectiveSpecies(for: edit.original), set: edit.original, size: 36)
+                            Text(plan.before.base.names[edit.memberID] ?? edit.original.species)
+                        }
                     }
                 }
                 Section("Team effects") {
@@ -58,9 +71,11 @@ struct EditPlanPreview: View {
                             }
                         }
                     }
-                    DisclosureGroup("Base typing score change · " + String(format: "%+.2f", Double(plan.score.quarterPoints) / 4)) {
-                        ForEach(plan.score.contributions.indices, id: \.self) { Text(plan.score.contributions[$0].explanation) }
-                        ForEach(plan.score.warnings, id: \.self) { Text($0) }
+                    DisclosureGroup("Base typing score change · " + points(plan.score.quarterPoints)) {
+                        ForEach(plan.score.contributions.indices, id: \.self) {
+                            ScoreExplanation(change: plan.score.contributions[$0])
+                        }
+                        ForEach(plan.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
                     }
                     Text("One Undo restores every change. Matchups do not predict a knockout or a safe switch.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -91,20 +106,38 @@ struct EditPlanPreview: View {
         return StatCalculator.calculate(set: set, species: species, nature: set.nature.flatMap { workspace.catalog.natures[$0] })
     }
 
-    @ViewBuilder private func comparison(_ label: String, _ old: String, _ new: String) -> some View {
+    private func comparison(_ label: String, _ old: String, _ new: String,
+                            oldType: PokeType? = nil, newType: PokeType? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             if width == .regular && !textSize.isAccessibilitySize {
-                HStack { Text(old); Image(systemName: "arrow.right"); Text(new).bold() }
+                HStack {
+                    editValue(old, type: oldType)
+                    Image(systemName: "arrow.right")
+                    editValue(new, type: newType).bold()
+                }
             } else {
-                Text("Before · \(old)")
-                Text("After · \(new)").bold()
+                editValue("Before · \(old)", type: oldType)
+                editValue("After · \(new)", type: newType).bold()
             }
         }.accessibilityElement(children: .combine)
     }
 }
 
+@MainActor
+private func editValue(_ name: String, type: PokeType?) -> some View {
+    HStack(spacing: 6) {
+        if let type { TypeIcon(type) }
+        Text(name)
+    }
+}
+
 extension EditField {
+    func moveType(in set: PokemonSet, catalog: Catalog) -> PokeType? {
+        guard case let .move(slot) = self, set.moves.indices.contains(slot) else { return nil }
+        return catalog.moves[catalog.resolve(set.moves[slot])]?.type
+    }
+
     var title: String {
         switch self {
         case .move(let i): "Move \(i + 1)"
@@ -120,6 +153,8 @@ struct MoveImpact: Identifiable {
     let id = UUID()
     let before, after: TeamReport
     let oldName, newName: String
+    let oldType: PokeType?
+    let newType: PokeType
     let issues: [ValidationIssue]
     let score: ScoreBreakdown
 
@@ -135,6 +170,8 @@ struct MoveImpact: Identifiable {
               !set.moves.map(catalog.resolve).contains(move) else {
             throw EditError.invalid("Choose a different available move.")
         }
+        oldType = EditField.move(slot).moveType(in: set, catalog: catalog)
+        newType = record.type
         if slot < set.moves.count {
             oldName = catalog.moves[catalog.resolve(set.moves[slot])]?.name ?? set.moves[slot]
             team.members[index].set.moves[slot] = move
@@ -168,8 +205,8 @@ struct MoveImpactPreview: View {
         NavigationStack {
             List {
                 Section("Move change") {
-                    Text("Before · " + preview.oldName)
-                    Text("After · " + preview.newName).bold()
+                    editValue("Before · " + preview.oldName, type: preview.oldType)
+                    editValue("After · " + preview.newName, type: preview.newType).bold()
                     Text("Manual draft edit. Only local checks are available.")
                     ForEach(preview.issues.indices, id: \.self) { Text(preview.issues[$0].message) }
                 }
@@ -180,9 +217,11 @@ struct MoveImpactPreview: View {
                             Text(target.name(catalog: workspace.catalog) + " · Attackers \(a.attackerIDs.count) → \(b.attackerIDs.count)")
                         }
                     }
-                    ForEach(preview.score.warnings, id: \.self) { Text($0) }
-                    DisclosureGroup("Base typing score change · " + String(format: "%+.2f", Double(preview.score.quarterPoints) / 4)) {
-                        ForEach(preview.score.contributions.indices, id: \.self) { Text(preview.score.contributions[$0].explanation) }
+                    ForEach(preview.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
+                    DisclosureGroup("Base typing score change · " + points(preview.score.quarterPoints)) {
+                        ForEach(preview.score.contributions.indices, id: \.self) {
+                            ScoreExplanation(change: preview.score.contributions[$0])
+                        }
                     }
                 }
             }

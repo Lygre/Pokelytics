@@ -18,12 +18,22 @@ private extension Stat {
 struct SpeciesDetails: View {
     let species: SpeciesRecord
     let catalog: Catalog
+    var set: PokemonSet? = nil
+    @State private var shinyPreview: Bool?
 
     var body: some View {
-        Section("Species") {
-            Label(species.name, systemImage: "person.crop.square")
-            LabeledContent("Types", value: species.types.map { $0.rawValue.capitalized }.joined(separator: " / "))
-            LabeledContent("Pokédex", value: "#\(species.num)")
+        Section {
+            VStack(spacing: 10) {
+                PokemonSprite(species, set: previewSet, size: 124)
+                TypeBadges(species.types)
+                Text("Pokédex #\(species.num)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            Toggle("Preview shiny sprite", isOn: Binding(
+                get: { previewSet.shiny == true },
+                set: { shinyPreview = $0 }
+            ))
             LabeledContent("Format eligibility", value: species.eligible ? "Available" : "Restricted")
         }
         Section("Base stats") {
@@ -40,6 +50,17 @@ struct SpeciesDetails: View {
                 }
             }
         }
+        Section {
+            Text("Pokémon artwork © Nintendo, Creatures, GAME FREAK and The Pokémon Company. Sprites sourced from Smogon and Pokémon Showdown.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    // Viewing the alternate palette never edits a set or changes its Showdown export.
+    private var previewSet: PokemonSet {
+        var preview = set ?? PokemonSet(species: species.id)
+        preview.shiny = shinyPreview ?? set?.shiny
+        return preview
     }
 }
 
@@ -72,15 +93,8 @@ struct SpeciesBrowser: View {
                         }
                         .navigationTitle(species.name)
                     } label: {
-                        HStack {
-                            SpeciesMark(types: species.types)
-                            VStack(alignment: .leading) {
-                                Text(species.name)
-                                Text(species.types.map { $0.rawValue.capitalized }.joined(separator: " / "))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+                        BuildHeading(species: species, name: species.name)
+                    }.accessibilityIdentifier("species-\(species.id)")
                 }
                 if rows.isEmpty { Text("No species match this search.") }
             }
@@ -134,16 +148,9 @@ struct SetEditor: View {
                     Section {
                         if let species = catalog.effectiveSpecies(for: set) {
                             NavigationLink {
-                                List { SpeciesDetails(species: species, catalog: catalog) }.navigationTitle(species.name)
+                                List { SpeciesDetails(species: species, catalog: catalog, set: set) }.navigationTitle(species.name)
                             } label: {
-                                HStack {
-                                    SpeciesMark(types: species.types)
-                                    VStack(alignment: .leading) {
-                                        Text(species.name).font(.headline)
-                                        Text(species.types.map { $0.rawValue.capitalized }.joined(separator: " / "))
-                                            .font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                }
+                                BuildHeading(species: species, name: species.name, set: set, large: true)
                             }
                         }
                         Button("Change species or form") { sheet = .species }
@@ -187,8 +194,12 @@ struct SetEditor: View {
                 LabeledContent("Ability", value: set.ability.flatMap { catalog.abilities[$0]?.name ?? $0 } ?? "Choose")
             }
             Button { sheet = .item } label: {
-                LabeledContent("Held item", value: set.item.flatMap { catalog.items[$0]?.name ?? $0 } ?? "None")
+                LabeledContent("Held item") {
+                    HeldItemLabel(value: set.item, catalog: catalog, empty: "None")
+                        .foregroundStyle(Color.primary)
+                }
             }
+            .accessibilityIdentifier("held-item")
             Picker("Nature", selection: field(\.nature, fallback: nil)) {
                 Text("Unspecified").tag(String?.none)
                 ForEach(catalog.natures.values.sorted { $0.id < $1.id }, id: \.id) { nature in
@@ -204,8 +215,8 @@ struct SetEditor: View {
                 update { $0.teraType = PokeType(rawValue: type); $0.stellarTera = type == "stellar" ? true : nil }
             })) {
                 Text("Unspecified").tag("")
-                ForEach(PokeType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0.rawValue) }
-                Text("Stellar").tag("stellar")
+                ForEach(PokeType.allCases, id: \.self) { TypeMenuLabel($0).tag($0.rawValue) }
+                TypeMenuLabel.stellar.tag("stellar")
             }
         }
     }
@@ -254,8 +265,7 @@ struct SetEditor: View {
                         VStack(alignment: .leading) {
                             Text(move?.name ?? set.moves[i])
                             if let move {
-                                Text("\(move.type.rawValue.capitalized) · \(move.category.rawValue.capitalized)")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                MoveKind(move: move)
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -319,11 +329,11 @@ struct SetEditor: View {
             let selected = catalog.species[set.species]?.abilities ?? []
             let effective = catalog.effectiveSpecies(for: set)?.abilities ?? []
             let ids = Set(selected + effective)
-            EffectPicker(title: "Ability", records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible), acceptsNone: false) { choice in
+            EffectPicker(kind: .ability, records: ids.compactMap { catalog.abilities[$0] }.filter(\.eligible)) { choice in
                 update { $0.ability = choice }; sheet = nil
             }
         case .item:
-            EffectPicker(title: "Held item", records: catalog.items.values.filter(\.eligible), acceptsNone: true) { choice in
+            EffectPicker(kind: .item, records: catalog.items.values.filter(\.eligible)) { choice in
                 update { $0.item = choice }; sheet = nil
             }
         case .nickname:
@@ -382,7 +392,8 @@ struct SetEditor: View {
         return NavigationStack {
             List {
                 Section("Proposed species") {
-                    Text(catalog.species[species]?.name ?? species)
+                    let form = catalog.effectiveSpecies(for: revised)
+                    BuildHeading(species: form, name: form?.name ?? species, set: revised)
                     Text("Your item, ability, moves and training carry over. You can correct flagged fields in the editor.")
                 }
                 Section("Local checks") {
@@ -497,9 +508,9 @@ private struct ExactNumber: View {
 }
 
 private struct EffectPicker: View {
-    let title: String
+    enum Kind: String { case ability = "Ability", item = "Held item" }
+    let kind: Kind
     let records: [EffectRecord]
-    let acceptsNone: Bool
     let choose: (String?) -> Void
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
@@ -507,20 +518,47 @@ private struct EffectPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                if acceptsNone { Button("No item") { choose(nil) } }
+                if kind == .item {
+                    Button("No item") { choose(nil) }.accessibilityIdentifier("item-none")
+                }
                 ForEach(records.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
                     .sorted { $0.name < $1.name }, id: \.id) { row in
                     Button { choose(row.id) } label: {
-                        VStack(alignment: .leading) {
-                            Text(row.name)
-                            Text(row.effect.isEmpty ? "Effect unavailable" : row.effect).font(.subheadline).foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 10) {
+                            if kind == .item { HeldItemIcon(id: row.id, size: 38) }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.name).fontWeight(.medium)
+                                Text(row.effect.isEmpty ? "Effect unavailable" : row.effect)
+                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityIdentifier((kind == .item ? "item-" : "ability-") + row.id)
                 }
             }
-            .navigationTitle(title).searchable(text: $query)
+            .navigationTitle(kind.rawValue).searchable(text: $query)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
+    }
+}
+
+private struct MoveKind: View {
+    let move: MoveRecord
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { labels }
+            VStack(alignment: .leading, spacing: 4) { labels }
+        }
+    }
+
+    @ViewBuilder private var labels: some View {
+        TypeBadge(move.type)
+        Text(move.category.rawValue.capitalized)
+            .font(.caption)
+            .foregroundStyle(Color(uiColor: .secondaryLabel))
     }
 }
 
@@ -568,7 +606,7 @@ private struct MovePicker: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(move.name).font(.headline)
-                            Text("\(move.type.rawValue.capitalized) · \(move.category.rawValue.capitalized)")
+                            MoveKind(move: move)
                             Text("Power \(move.power.map(String.init) ?? "—") · Accuracy \(move.accuracy.map { "\($0)%" } ?? "—")")
                             Text(move.effect.isEmpty ? "Effect unavailable" : move.effect).foregroundStyle(.secondary)
                         }

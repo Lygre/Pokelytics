@@ -226,8 +226,14 @@ struct KeepRosterView: View {
             if settings.context.scenario != .base {
                 let scenario = settings.context.scenario
                 Text(scenario.withAbilities ? "With known abilities" : "Base typing")
-                if let tera = scenario.tera { Text("Tera · \(baseline?.base.names[tera.memberID] ?? "Member") · \(tera.type.label)") }
-                if let tera = scenario.opposingTera { Text("Opponent Tera · \(tera.label)") }
+                if let tera = scenario.tera {
+                    LabeledContent("Tera · \(baseline?.base.names[tera.memberID] ?? "Member")") {
+                        TypeBadge(tera: tera.type)
+                    }
+                }
+                if let tera = scenario.opposingTera {
+                    LabeledContent("Opponent Tera") { TypeBadge(tera: tera) }
+                }
                 if scenario.trickRoom { Text("Trick Room · earlier at equal priority") }
                 ForEach(team.members) { member in
                     if let line = baseline?.speeds[member.id], !line.factors.isEmpty {
@@ -275,9 +281,15 @@ struct KeepRosterView: View {
             ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                 Button { preview = plan } label: {
                     VStack(alignment: .leading, spacing: 5) {
+                        TeamSpriteStrip(sets: plan.edits.map(\.original), catalog: workspace.catalog)
+                            .accessibilityHidden(true)
                         Text(plan.edits.compactMap { plan.before.base.names[$0.memberID] }.joined(separator: " + ")).bold()
                         Text("\(plan.beforeCount) → \(plan.afterCount) · \(plan.fieldCount) field changes")
-                        if let cost = plan.warnings.first ?? plan.score.warnings.first { Text(cost).font(.footnote) }
+                        if let cost = plan.warnings.first {
+                            Text(cost).font(.footnote)
+                        } else if let note = plan.score.warningNotes.first {
+                            ScoreNoteLabel(note: note).font(.footnote)
+                        }
                     }
                 }.accessibilityIdentifier("\(prefix)-plan-\(index)")
             }
@@ -312,23 +324,46 @@ struct KeepRosterView: View {
         }
         Section("Protect members and fields") {
             ForEach(team.members) { member in
-                let name = workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
+                let species = workspace.catalog.effectiveSpecies(for: member.set)
+                let name = species?.name ?? member.set.species
                 if member.locked {
-                    Label(name + " · Locked in Builder", systemImage: "lock.fill")
+                    HStack {
+                        PokemonSprite(species, set: member.set, size: 36)
+                        Text(name + " · Locked in Builder")
+                        Image(systemName: "lock.fill").accessibilityHidden(true)
+                    }
                 } else {
-                    DisclosureGroup(name) {
+                    DisclosureGroup {
                         Toggle("Protect all", isOn: Binding(get: { settings.protected[member.id] == EditField.all },
                             set: { settings.protected[member.id] = $0 ? EditField.all : [] }))
                         ForEach(EditField.all.sorted { $0.index < $1.index }, id: \.self) { field in
-                            Toggle(field.title + " · " + field.value(in: member.set, catalog: workspace.catalog), isOn: Binding(
-                                get: { settings.protected[member.id]?.contains(field) == true },
-                                set: { on in
-                                    if on { settings.protected[member.id, default: []].insert(field) }
-                                    else { settings.protected[member.id]?.remove(field) }
-                                }))
+                            fieldToggle(field, member: member)
+                        }
+                    } label: {
+                        HStack {
+                            PokemonSprite(species, set: member.set, size: 36)
+                            Text(name)
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func fieldToggle(_ field: EditField, member: Member) -> some View {
+        let protected = Binding(
+            get: { settings.protected[member.id]?.contains(field) == true },
+            set: { on in
+                if on { settings.protected[member.id, default: []].insert(field) }
+                else { settings.protected[member.id]?.remove(field) }
+            })
+        return Toggle(isOn: protected) {
+            HStack(spacing: 6) {
+                if let type = field.moveType(in: member.set, catalog: workspace.catalog) { TypeIcon(type) }
+                if field == .item, let item = workspace.catalog.heldItem(member.set.item) {
+                    HeldItemIcon(id: item.id)
+                }
+                Text(field.title + " · " + field.value(in: member.set, catalog: workspace.catalog))
             }
         }
     }
@@ -353,20 +388,29 @@ private struct GoalPicker: View {
             }
             Menu("Attackers against type") {
                 ForEach(PokeType.allCases, id: \.self) { type in
-                    Button(type.rawValue.capitalized) { metric = .attackers(.types([type])) }
+                    Button { metric = .attackers(.types([type])) } label: { TypeMenuLabel(type) }
                 }
             }
             Menu("Add resistance or immunity") {
-                ForEach(PokeType.allCases, id: \.self) { type in Button(type.rawValue.capitalized) { metric = .resistance(type) } }
+                ForEach(PokeType.allCases, id: \.self) { type in
+                    Button { metric = .resistance(type) } label: { TypeMenuLabel(type) }
+                }
             }
             Menu("Reduce weaknesses") {
-                ForEach(PokeType.allCases, id: \.self) { type in Button(type.rawValue.capitalized) { metric = .weakness(type) } }
+                ForEach(PokeType.allCases, id: \.self) { type in
+                    Button { metric = .weakness(type) } label: { TypeMenuLabel(type) }
+                }
             }
             Menu("Add role") {
                 ForEach(TeamRole.allCases, id: \.self) { role in Button(role.label) { metric = .role(role) } }
             }
             Button("Speed benchmark") { metric = .speed(context.benchmark ?? speed) }
-        } label: { Label(label, systemImage: "scope") }
+        } label: {
+            HStack {
+                goalIcon.accessibilityHidden(true)
+                Text(label)
+            }
+        }
         if case .speed(let number) = metric {
             LabeledContent("Speed benchmark") {
                 TextField("Speed", value: Binding(get: { number }, set: { speed = $0; metric = .speed($0) }), format: .number)
@@ -382,6 +426,25 @@ private struct GoalPicker: View {
         }
         if context.targets.isEmpty {
             Text("Pin an opponent in Coverage to request a specific matchup.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var goalIcon: some View {
+        let catalog = workspace.catalog
+        switch metric {
+        case .resistance(let type), .weakness(let type):
+            TypeIcon(type)
+        case .attackers(let target):
+            switch target {
+            case .types:
+                HStack(spacing: 3) {
+                    ForEach(target.typing(catalog: catalog), id: \.self) { TypeIcon($0) }
+                }
+            case .species, .template, .set:
+                PokemonSprite(target.form(in: catalog), set: target.knownSet(catalog: catalog), size: 36)
+            }
+        case .role, .speed:
+            Image(systemName: "scope")
         }
     }
 }

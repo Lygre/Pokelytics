@@ -33,6 +33,7 @@ struct TeamHistoryView: View {
                                 VStack(alignment: .leading) {
                                     Text(team.name)
                                     Text(version.label).font(.footnote).foregroundStyle(.secondary)
+                                    TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
                                     if heads.contains(version.id) { Text("Current").font(.caption.bold()) }
                                 }
                             }
@@ -58,6 +59,7 @@ struct TeamHistoryView: View {
                     workspace: workspace, leftID: version.id.uuidString, rightID: other.uuidString))
             }
             if let team = version.team {
+                TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
                 Text(ShowdownCodec.export(team, catalog: workspace.catalog))
                     .font(.system(.caption, design: .monospaced))
             }
@@ -90,6 +92,7 @@ private struct VersionPreview: View {
         List {
             Section(version.label) {
                 NavigationLink("Compare", destination: TeamComparisonView(workspace: workspace, rightID: version.id.uuidString))
+                TeamSpriteStrip(sets: team.members.map(\.set), catalog: workspace.catalog)
                 Text(ShowdownCodec.export(team, catalog: workspace.catalog))
                     .font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
             }
