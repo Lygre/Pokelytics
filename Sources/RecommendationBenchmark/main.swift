@@ -210,13 +210,15 @@ struct Benchmark {
     static func dragoniteTeams(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws -> [Completion] {
         var exports = [Completion]()
         for strategy in DragoniteStrategy.allCases {
-            let empty = Team(catalogRevision: catalog.revision)
-            let plan = try BuildAroundPlan(team: empty, choice: .strategy(strategy), catalog: catalog)
+            let favorite = Member(set: .init(species: "dragonite"))
+            let empty = Team(catalogRevision: catalog.revision, members: [favorite])
+            let anchor = try BuildAnchor(team: empty, memberID: favorite.id, catalog: catalog)
+            let plan = try BuildAroundPlan(team: empty, anchor: anchor, choice: .strategy(strategy), catalog: catalog)
             let core = try plan.checkedTeam(current: empty, catalog: catalog)
             let (team, pair) = try await timePair(strategy.title, core, .init(), .complete, catalog, index, runs: runs)
             exports.append(Completion(revision: catalog.sourceRevision, title: strategy.title,
                                       text: ShowdownCodec.export(team, catalog: catalog),
-                                      ids: plan.builds.map(\.id) + [pair.first.id, pair.second.id]))
+                                      ids: plan.builds.prefix(4).map(\.id) + [pair.first.id, pair.second.id]))
         }
         return exports
     }

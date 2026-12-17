@@ -2,7 +2,7 @@ import PokelyticsCore
 import SwiftUI
 
 private enum BuilderSheet: String, Identifiable {
-    case add, exchange, library, starters, name, buildAround
+    case add, exchange, library, starters, name, favorite
     var id: Self { self }
 }
 
@@ -15,6 +15,12 @@ struct BuilderView: View {
     @State private var deletion: Member?
     @State private var proposedName = ""
     @State private var comparison: TeammateIntent?
+    @State private var planning: PlanningSession?
+
+    private var actions: BuilderActions {
+        BuilderActions(preview: { comparison = $0 }, showFavorite: { route = .favorite },
+                       showFinish: { planning = PlanningSession(team: workspace.team) })
+    }
 
     var body: some View {
         Group {
@@ -44,9 +50,14 @@ struct BuilderView: View {
         .sheet(item: $comparison) { intent in
             BuilderComparison(workspace: workspace, intent: intent)
         }
+        .fullScreenCover(item: $planning) { session in
+            NavigationStack {
+                TwoPickView(workspace: workspace, session: session) { planning = nil }
+            }
+        }
         .sheet(item: $route) { sheet in
             switch sheet {
-            case .buildAround: BuildAroundView(workspace: workspace)
+            case .favorite: BuildAroundView(workspace: workspace)
             case .add:
                 SpeciesBrowser(workspace: workspace) { species in
                     workspace.add(PokemonSet(species: species.id))
@@ -95,9 +106,6 @@ struct BuilderView: View {
                     HStack { Text(workspace.team.name).font(.title2.bold()); Spacer(); Image(systemName: "pencil") }
                 }
                 LabeledContent("Gen 9 OU singles", value: "\(workspace.team.members.count) / 6")
-                Button { route = .buildAround } label: {
-                    Label("Build Around", systemImage: "star.circle")
-                }.accessibilityIdentifier("build-around")
                 if workspace.needsCatalogReview {
                     VStack(alignment: .leading) {
                         Text("This team uses an earlier catalog. Review its sets and local validation.")
@@ -107,7 +115,7 @@ struct BuilderView: View {
             }
 
             if width != .regular && !workspace.team.members.isEmpty {
-                BuilderPicks(workspace: workspace) { comparison = $0 }
+                BuilderPicks(workspace: workspace, actions: actions)
             }
 
             OverviewSummary(workspace: workspace)
@@ -124,6 +132,9 @@ struct BuilderView: View {
                                          heldItem: workspace.catalog.heldItem(member.set.item))
                                 .foregroundStyle(.primary)
                             Spacer()
+                            if member.id == workspace.anchor?.memberID {
+                                Image(systemName: "star.fill").accessibilityLabel("Favorite")
+                            }
                             if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
                             if width == .regular && member.id == workspace.selection {
                                 Image(systemName: "checkmark").accessibilityLabel("Selected")
@@ -170,7 +181,7 @@ struct BuilderView: View {
 
     @ViewBuilder private var editor: some View {
         if let member = workspace.selectedMember {
-            SetEditor(workspace: workspace, memberID: member.id, preview: { comparison = $0 })
+            SetEditor(workspace: workspace, memberID: member.id, actions: actions)
                 .id(member.id)
         } else {
             ContentUnavailableView("Choose a member", systemImage: "person.crop.square",

@@ -1,11 +1,18 @@
 import PokelyticsCore
 import SwiftUI
 
+/// The outer Builder presents all sheets so they survive List row recycling
+/// and selection changes when a plan is applied in the set editor.
+struct BuilderActions {
+    let preview: (TeammateIntent) -> Void
+    let showFavorite: () -> Void
+    let showFinish: () -> Void
+}
+
 /// Both locations read the same live result. Neither lazy row starts a search.
 struct BuilderPicks: View {
     let workspace: Workspace
-    let preview: (TeammateIntent) -> Void
-    @State private var planning: PlanningSession?
+    let actions: BuilderActions
     private var model: InsightsModel { workspace.builderSearch }
 
     var body: some View {
@@ -13,17 +20,6 @@ struct BuilderPicks: View {
             if let choice = report.ranked.first {
                 Section {
                     suggestion(choice, request: request, canKeep: report.readiness.blocking.isEmpty)
-                    if request.team.members.count <= 4 {
-                        Button { planning = PlanningSession(team: request.team) } label: {
-                            Label("Two-pick lookahead", systemImage: "person.2.badge.plus")
-                        }
-                        .accessibilityIdentifier("builder-lookahead")
-                        .sheet(item: $planning) { session in
-                            NavigationStack {
-                                TwoPickView(workspace: workspace, session: session) { planning = nil }
-                            }
-                        }
-                    }
                 } header: {
                     let action = request.mode == .add ? "Add" : "Swap"
                     Text("\(action) · \(request.team.members.count)/6 · \(choice.evidence.label)")
@@ -41,7 +37,8 @@ struct BuilderPicks: View {
                     } else if let id = report.firstRepairID {
                         Button("Edit " + (report.baseline.names[id] ?? "member")) { workspace.editMember(id) }
                     } else if request.mode == .swap && request.team.members.allSatisfy(\.locked) {
-                        Text("Unlock a member in the set editor to compare swaps.").font(.footnote)
+                        Text(workspace.anchor == nil ? "Unlock a member in the set editor to compare swaps."
+                             : "End Build Around or unlock a member to compare swaps.").font(.footnote)
                     } else {
                         Button("Review in Insights") { workspace.destination = .insights }
                     }
@@ -55,6 +52,7 @@ struct BuilderPicks: View {
         } else {
             ProgressView("Comparing teammates…")
         }
+        PlannerEntry(workspace: workspace, actions: actions)
     }
 
     private func suggestion(_ choice: Recommendation, request: RecommendationRequest, canKeep: Bool) -> some View {
@@ -70,7 +68,7 @@ struct BuilderPicks: View {
         let keep = canKeep && request.mode == .swap && choice.score.quarterPoints <= 0
         return Button {
             workspace.fixIntent = nil
-            preview(TeammateIntent(choice, request: request))
+            actions.preview(TeammateIntent(choice, request: request))
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 if keep {
@@ -123,6 +121,39 @@ struct BuilderComparison: View {
                 Text("The team or available sets changed. Review the latest suggestion before applying.")
             } actions: {
                 Button("Review latest suggestion") { dismiss() }
+            }
+        }
+    }
+}
+
+private struct PlannerEntry: View {
+    let workspace: Workspace
+    let actions: BuilderActions
+
+    private var favorite: Member? {
+        guard let anchor = workspace.anchor else { return workspace.selectedMember }
+        return workspace.team.members.first { $0.id == anchor.memberID }
+    }
+
+    var body: some View {
+        Section {
+            if let favorite, let species = workspace.catalog.effectiveSpecies(for: favorite.set), species.eligible,
+               !workspace.needsCatalogReview {
+                Button {
+                    do {
+                        if workspace.anchor == nil { try workspace.beginPlan(memberID: favorite.id) }
+                        actions.showFavorite()
+                    } catch { workspace.message = error.localizedDescription }
+                } label: {
+                    Label("Build around \(species.name)", systemImage: workspace.anchor == nil ? "star" : "star.fill")
+                }
+                .accessibilityIdentifier("build-around")
+            }
+            if workspace.team.members.count == 4 {
+                Button(action: actions.showFinish) {
+                    Label("Finish the Six", systemImage: "person.2.badge.plus")
+                }
+                .accessibilityIdentifier("builder-lookahead")
             }
         }
     }

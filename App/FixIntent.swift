@@ -16,12 +16,13 @@ struct SearchScope: Hashable {
     let members: Set<UUID>
     let pins: [ThreatTarget]
     let intent: UUID?
+    let anchor: UUID?
 }
 
 extension Workspace {
     var searchScope: SearchScope {
         SearchScope(team: team.id, members: Set(team.members.map(\.id)),
-                    pins: analysis.pins(for: team.id), intent: fixIntent?.id)
+                    pins: analysis.pins(for: team.id), intent: fixIntent?.id, anchor: anchor?.id)
     }
 
     func requestFix(_ intent: AnalysisIntent, context: AnalysisContext, protecting: Set<UUID> = []) {
@@ -43,6 +44,7 @@ extension Workspace {
     func applyPlan(_ plan: EditPlan, current: EditRequest) throws {
         guard activeEditID == current.id else { throw EditError.stale }
         let proposed = try EditSearch.proposedTeam(for: plan, current: current, team: team, catalog: catalog)
+        if let anchor, !anchor.matches(proposed, catalog: catalog) { throw EditError.stale }
         try commitAtomically(proposed)
         activeEditID = nil
     }

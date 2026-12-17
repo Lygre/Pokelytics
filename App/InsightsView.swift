@@ -7,6 +7,7 @@ private struct SearchIdentity: Hashable {
     let savedTeams: [Team]
     let catalogRevision: String
     let keep: Bool
+    let anchorToken: UUID
 }
 
 private struct TeammateSearch: ViewModifier {
@@ -92,10 +93,10 @@ struct InsightsView: View {
         }
         .sheet(isPresented: $library) { SetLibraryView(workspace: workspace) }
         .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams,
-                                 catalogRevision: workspace.catalog.revision, keep: keep)) {
+                                 catalogRevision: workspace.catalog.revision, keep: keep, anchorToken: workspace.anchorToken)) {
             guard action.wrappedValue != .keep else { return }
-            await model.refresh(team: workspace.team, catalog: workspace.catalog, savedTeams: workspace.savedTeams,
-                                index: workspace.recommendationIndex)
+            await model.refresh(team: workspace.protectedTeam, catalog: workspace.catalog, savedTeams: workspace.savedTeams,
+                                index: workspace.recommendationIndex, anchorToken: workspace.anchorToken)
         }
         .sheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
         .sheet(item: $planning) { session in
@@ -347,7 +348,7 @@ struct TeammateFilters: View {
                             if let id = options.pinnedOutgoing, !workspace.team.members.contains(where: { $0.id == id }) {
                                 Text("Previous member is no longer on the team").tag(Optional(id))
                             }
-                            ForEach(workspace.team.members) { member in
+                            ForEach(workspace.protectedTeam.members) { member in
                                 let name = member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
                                 Text(member.locked ? name + " (locked)" : name)
                                     .tag(Optional(member.id))

@@ -33,6 +33,7 @@ final class InsightsModel {
         didSet { invalidate() }
     }
     private(set) var token = UUID()
+    private var anchorToken: UUID?
     private(set) var request: RecommendationRequest?
     private(set) var report: SearchReport?
     private(set) var failure: String?
@@ -47,13 +48,14 @@ final class InsightsModel {
     }
 
     func currentReport(in workspace: Workspace) -> SearchReport? {
-        guard let request, request.team == workspace.team, request.savedTeams == workspace.savedTeams,
+        guard let request, request.team == workspace.protectedTeam, request.savedTeams == workspace.savedTeams,
+              anchorToken == nil || anchorToken == workspace.anchorToken,
               report?.requestID == request.id else { return nil }
         return report
     }
 
     func choose(_ change: FilterChange, from source: RecommendationRequest, workspace: Workspace) {
-        guard request?.id == source.id, source.team == workspace.team, source.savedTeams == workspace.savedTeams else {
+        guard currentReport(in: workspace)?.requestID == source.id else {
             invalidate()
             return
         }
@@ -65,8 +67,9 @@ final class InsightsModel {
         options = next
     }
 
-    func refresh(team: Team, catalog: Catalog, savedTeams: [Team], index: TeammateIndex) async {
+    func refresh(team: Team, catalog: Catalog, savedTeams: [Team], index: TeammateIndex, anchorToken: UUID? = nil) async {
         guard !Task.isCancelled else { return }
+        self.anchorToken = anchorToken
         var effective = options
         if team.members.isEmpty { effective.mode = .add }
         if team.members.count == 6 { effective.mode = .swap }
@@ -125,7 +128,8 @@ struct TeammateIntent: Identifiable {
 extension Workspace {
     func refreshBuilder() async {
         guard !team.members.isEmpty else { return }
-        await builderSearch.refresh(team: team, catalog: catalog, savedTeams: savedTeams, index: recommendationIndex)
+        await builderSearch.refresh(team: protectedTeam, catalog: catalog, savedTeams: savedTeams,
+                                    index: recommendationIndex, anchorToken: anchorToken)
     }
 
     func apply(_ intent: TeammateIntent) throws {
@@ -137,8 +141,15 @@ extension Workspace {
 
     func apply(_ choice: Recommendation, currentRequest request: RecommendationRequest) throws {
         guard request.savedTeams == savedTeams else { throw RecommendationFailure.stale }
-        var next = team
+        var next = protectedTeam
         let edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: catalog)
+        if let anchor {
+            guard let slot = next.members.firstIndex(where: { $0.id == anchor.memberID }) else {
+                throw RecommendationFailure.stale
+            }
+            next.members[slot].locked = anchor.locked
+            guard anchor.matches(next, catalog: catalog) else { throw RecommendationFailure.stale }
+        }
         try commitAtomically(next, selecting: edit.incomingID)
     }
 }

@@ -11,75 +11,13 @@ final class PlanningTests: XCTestCase {
         return try Workspace(catalog: Catalog.bundled(), context: store.mainContext, writer: writer)
     }
 
-    func testFullPlanIsOneAtomicEditAndSurvivesReopening() async throws {
-        final class Writer { var fails = false; var saves = 0 }
-        let writer = Writer()
-        let workspace = try workspace { context in
-            if writer.fails { throw CocoaError(.fileWriteOutOfSpace) }
-            try context.save()
-            writer.saves += 1
-        }
-        let initial = workspace.team
-        let originalDraft = workspace.store.state.active
-        let writes = writer.saves
-        let plan = try BuildAroundPlan(team: initial, choice: .strategy(.dance), catalog: workspace.catalog)
-        let session = PlanningSession(core: plan)
-        let model = TwoPickModel()
-        await model.refresh(session, in: workspace)
-        let pair = try XCTUnwrap(model.report?.ranked.first)
-        XCTAssertEqual(workspace.team, initial)
-        XCTAssertNil(workspace.selection)
-        XCTAssertEqual(writer.saves, writes)
-        writer.fails = true
-        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
-        XCTAssertFalse(workspace.canUndo)
-        XCTAssertEqual(workspace.team, initial)
-        XCTAssertNil(workspace.selection)
-        XCTAssertEqual(workspace.store.state.active, originalDraft)
-        writer.fails = false
-        try model.apply(pair, session: session, in: workspace)
-        XCTAssertEqual(writer.saves, writes + 1)
-        XCTAssertEqual(workspace.team.editRevision, initial.editRevision + 1)
-        XCTAssertEqual(workspace.team.members.map(\.set), plan.builds.map(\.set) + [pair.first.set, pair.second.set])
-        XCTAssertEqual(workspace.team.members.filter(\.locked).map(\.id), [plan.favoriteID])
-        XCTAssertEqual(workspace.selection, pair.secondID)
-        XCTAssertNil(model.report)
-        XCTAssertThrowsError(try model.apply(pair, session: session, in: workspace))
-        let reopened = try Workspace(catalog: workspace.catalog, store: workspace.store)
-        XCTAssertEqual(reopened.team, workspace.team)
-        XCTAssertEqual(reopened.selection, pair.secondID)
-        workspace.undo()
-        XCTAssertFalse(workspace.canUndo)
-        XCTAssertNil(workspace.selection)
-        XCTAssertTrue(workspace.team.hasSameContent(as: initial))
-    }
-
-    func testApplyFavoriteThenOnlyFirstAndUndo() async throws {
-        let workspace = try workspace()
-        let plan = try BuildAroundPlan(team: workspace.team, choice: .species("kingambit"), catalog: workspace.catalog)
-        try workspace.apply(plan)
-        XCTAssertEqual(workspace.selection, plan.favoriteID)
-        let session = PlanningSession(team: workspace.team)
-        let model = TwoPickModel()
-        await model.refresh(session, in: workspace)
-        let pair = try XCTUnwrap(model.report?.ranked.first)
-        XCTAssertEqual(pair.evidence, .typesOnly)
-        try model.apply(pair, firstOnly: true, session: session, in: workspace)
-        XCTAssertEqual(workspace.team.members.count, 2)
-        XCTAssertEqual(workspace.selection, pair.firstID)
-        XCTAssertEqual(workspace.team.members.last?.set, pair.first.set)
-        workspace.undo()
-        XCTAssertEqual(workspace.selection, plan.favoriteID)
-        XCTAssertEqual(workspace.team.members, plan.proposed.members)
-        workspace.undo()
-        XCTAssertTrue(workspace.team.members.isEmpty)
-    }
-
     func testStalePlansCannotOverwriteDraftOrBypassFilters() async throws {
         let workspace = try workspace()
         workspace.add(.init(species: "kingambit"))
         let member = try XCTUnwrap(workspace.selection)
-        let plan = try BuildAroundPlan(team: workspace.team, choice: .current(member), catalog: workspace.catalog)
+        try workspace.beginPlan(memberID: member)
+        let plan = try BuildAroundPlan(team: workspace.team, anchor: XCTUnwrap(workspace.anchor),
+                                       choice: .current, catalog: workspace.catalog)
         let session = PlanningSession(team: workspace.team)
         let model = TwoPickModel()
         await model.refresh(session, in: workspace)

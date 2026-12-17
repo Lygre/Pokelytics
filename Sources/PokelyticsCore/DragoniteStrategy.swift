@@ -1,5 +1,5 @@
-/// Authored starting points. The last two slots are deliberately open for
-/// lookahead, and the strategy text has no influence on numerical scoring.
+/// Curated examples reference the current catalog. The order defines a core of
+/// four, followed by two optional teammates. Nothing here changes the ranker.
 public enum DragoniteStrategy: String, CaseIterable, Identifiable, Sendable {
     case dance, band, encore
 
@@ -7,58 +7,76 @@ public enum DragoniteStrategy: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .dance: "Dragon Dance"
-        case .band: "Choice Band"
-        case .encore: "Encore"
+        case .dance: "Dragon Dance · Clean up late"
+        case .band: "Choice Band · Attack immediately"
+        case .encore: "Encore · Create a setup turn"
         }
     }
 
     public var plan: String {
         switch self {
         case .dance:
-            "Save Dragonite for a late sweep. Use Grimmsnarl’s screens and Parting Shot to buy a turn for Dragon Dance."
+            "Bring Dragonite in with Primarina’s Flip Turn. Kingambit pressures the Ghost types that can block Extreme Speed."
         case .band:
-            "Attack immediately. Bring Dragonite in with Chilly Reception or Flip Turn as Galarian Slowking’s Future Sight lands."
+            "Bring Dragonite in with Slowking-Galar’s Chilly Reception or Meowscarada’s U-turn. Iron Treads can both set Stealth Rock and clear hazards with Rapid Spin."
         case .encore:
-            "Catch a support move with Encore, then bring in Kingambit to use Swords Dance. Heatran’s Stealth Rock punishes switches."
+            "Use Encore on a support move to give Gholdengo a turn for Nasty Plot. Samurott-Hisui and Heatran can punish switches with Spikes and Stealth Rock."
         }
     }
 
     public var tradeOff: String {
         switch self {
         case .dance:
-            "Iron Treads and Gholdengo both fear Fire attacks. Taking those hits with Dragonite early can cost it Multiscale."
+            "Chip damage breaks Multiscale. This Dragonite has no Roost to heal itself."
         case .band:
-            "Stealth Rock breaks Multiscale on entry. Clear it with Great Tusk and watch for Ghost types switching into Extreme Speed."
+            "Choice Band gives immediate power but locks Dragonite into an attack. Without Heavy-Duty Boots, Stealth Rock can break Multiscale on entry."
         case .encore:
-            "Earthquake is Dragonite’s only attack. Rotom-Wash can pressure Flying types, but these four lack hazard removal."
+            "Earthquake is Dragonite’s only attack. It misses ordinary Flying targets."
         }
     }
 
-    /// Reference the catalog so previews, applied sets and exported builds
-    /// all use the same item, moves and stat spread. Dragonite is first.
     public var buildIDs: [String] {
         switch self {
-        case .dance: ["dragonite-dance", "grimmsnarl-screens", "irontreads-support", "gholdengo-scarf"]
-        case .band: ["dragonite-band", "slowkinggalar-pivot", "greattusk-bulky", "primarina-pivot"]
-        case .encore: ["dragonite-encore", "kingambit-endgame", "heatran-trap", "rotomwash-pivot"]
+        case .dance: ["dragonite-dance", "primarina-pivot", "kingambit-endgame", "dragapult-specs",
+                      "greattusk-offensive", "clefable-rocks"]
+        case .band: ["dragonite-band", "slowkinggalar-pivot", "meowscarada-scarf", "gholdengo-setup",
+                     "irontreads-support", "rotomwash-pivot"]
+        case .encore: ["dragonite-encore", "gholdengo-setup", "samurotthisui-lead", "ironvaliant-mixed",
+                       "heatran-trap", "greattusk-offensive"]
         }
     }
 
-    /// Fail the entire template if any build has been retired or the four
-    /// builds can no longer be used together under the current rules.
     public func resolve(in catalog: Catalog) throws -> [CatalogSet] {
         let records = try buildIDs.map { id in
             guard let record = catalog.sets.first(where: { $0.id == id }), record.validated,
-                  let species = catalog.effectiveSpecies(for: record.set),
+                  let species = catalog.effectiveSpecies(for: record.set), species.eligible,
                   id.hasPrefix(species.id + "-") else {
-                throw EditError.invalid("The \(title) core needs a verified \(id) build. Choose another strategy.")
+                throw BuildAroundError.invalid("This example needs the verified \(id) build.")
             }
             return record
         }
         let team = Team(catalogRevision: catalog.revision, members: records.map { Member(set: $0.set) })
         if let issue = TeamValidator.issues(team, catalog: catalog).first(where: { $0.severity != .warning }) {
-            throw EditError.invalid(issue.message)
+            throw BuildAroundError.invalid("\(issue.field) · \(issue.message)")
+        }
+
+        // Guard the facts in the copy, even if a later catalog reuses an ID.
+        let dragon = records[0].set
+        let moves = records.map { Set($0.set.moves.map(catalog.resolve)) }
+        let supported = switch self {
+        case .dance:
+            dragon.ability == "multiscale" && moves[0].isSuperset(of: ["dragondance", "extremespeed"])
+                && !moves[0].contains("roost") && moves[1].contains("flipturn") && moves[2].contains("kowtowcleave")
+                && moves[4].contains("rapidspin") && moves[5].contains("stealthrock")
+        case .band:
+            dragon.item == "choiceband" && dragon.ability == "multiscale" && moves[1].contains("chillyreception")
+                && moves[2].contains("uturn") && moves[4].isSuperset(of: ["stealthrock", "rapidspin"])
+        case .encore:
+            moves[0].contains("encore") && moves[0].filter { catalog.moves[$0]?.category != .status } == ["earthquake"]
+                && moves[1].contains("nastyplot") && moves[2].contains("ceaselessedge") && moves[4].contains("stealthrock")
+        }
+        guard supported else {
+            throw BuildAroundError.invalid("The current builds no longer support this strategy.")
         }
         return records
     }

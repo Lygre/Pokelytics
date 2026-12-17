@@ -14,6 +14,23 @@ final class Workspace {
             if team != oldValue {
                 activeEditID = nil
                 builderSearch.invalidate()
+                freshPicks = freshPicks.filter { id in
+                    guard team.id == oldValue.id, let old = oldValue.members.first(where: { $0.id == id })
+                    else { return false }
+                    return team.members.contains(old)
+                }
+                if let current = anchor, !current.matches(team, catalog: catalog) {
+                    // Deliberate manual edits and Undo rebase to the exact
+                    // current set. A new form or roster slot ends protection.
+                    if current.teamID == team.id, current.catalogRevision == team.catalogRevision,
+                       let replacement = try? BuildAnchor(team: team, memberID: current.memberID,
+                                                          policy: .exact, catalog: catalog),
+                       replacement.formID == current.formID {
+                        anchor = replacement
+                    } else {
+                        anchor = nil
+                    }
+                }
             }
             if team.id != oldValue.id || Set(team.members.map(\.id)) != Set(oldValue.members.map(\.id)) {
                 fixIntent = nil
@@ -23,6 +40,18 @@ final class Workspace {
     let catalog: Catalog
     let recommendationIndex: TeammateIndex
     let builderSearch = InsightsModel()
+    // A name-only import can look identical to a new, blank species pick.
+    // Only this session's untouched picker entries default to species mode.
+    private var freshPicks: Set<UUID> = []
+    private(set) var anchorToken = UUID()
+    private(set) var anchor: BuildAnchor? {
+        didSet {
+            guard anchor != oldValue else { return }
+            anchorToken = UUID()
+            builderSearch.invalidate()
+            activeEditID = nil
+        }
+    }
     var editorRequest: UUID?
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?
@@ -31,8 +60,13 @@ final class Workspace {
     var destination: Destination = .builder
     var message: String?
     private(set) var dirty = false
+    private(set) var savedTeamsToken = UUID()
     private(set) var savedTeams: [Team] = [] {
-        didSet { if oldValue != savedTeams { builderSearch.invalidate() } }
+        didSet {
+            guard oldValue != savedTeams else { return }
+            savedTeamsToken = UUID()
+            builderSearch.invalidate()
+        }
     }
     private var history: [ActiveDraft] = []
     private(set) var base: UUID?
@@ -86,6 +120,44 @@ final class Workspace {
     var canUndo: Bool { !history.isEmpty }
     var selectedMember: Member? { team.members.first { $0.id == selection } }
     var needsCatalogReview: Bool { team.catalogRevision != catalog.revision }
+
+    /// Let existing single-pick search treat a favorite like a protected
+    /// outgoing slot. Only this transient search input gains a lock.
+    var protectedTeam: Team {
+        guard let anchor, let slot = team.members.firstIndex(where: { $0.id == anchor.memberID }) else {
+            return team
+        }
+        var protected = team
+        protected.members[slot].locked = true
+        return protected
+    }
+
+    func beginPlan(memberID: UUID, policy: AnchorPolicy? = nil) throws {
+        let preference = policy ?? (freshPicks.contains(memberID) ? .species : .exact)
+        anchor = try BuildAnchor(team: team, memberID: memberID, policy: preference, catalog: catalog)
+    }
+
+    func endPlan() { anchor = nil }
+
+    func apply(_ plan: BuildAroundPlan) throws {
+        guard plan.anchor == anchor else { throw RecommendationFailure.stale }
+        let proposed = try plan.checkedTeam(current: team, catalog: catalog)
+        try commitAtomically(proposed, selecting: plan.anchor.memberID)
+    }
+
+    /// No active draft transition. This appends an independent saved version
+    /// without changing the editor's selection, session, base or undo history.
+    @discardableResult
+    func savePlanCopy(_ plan: BuildAroundPlan) throws -> Team {
+        guard anchor == plan.anchor, case .strategy(let strategy) = plan.choice,
+              let full = plan.fullTeam else { throw RecommendationFailure.stale }
+        _ = try plan.checkedTeam(current: team, catalog: catalog)
+        let copy = full.independentCopy(name: "Dragonite · " + strategy.title)
+        try store.transaction { next in
+            try next.append(TeamVersion(team: copy, operation: .copied))
+        }
+        return copy
+    }
 
     private func repairSelection() {
         if !team.members.contains(where: { $0.id == selection }) { selection = team.members.first?.id }
@@ -178,6 +250,9 @@ final class Workspace {
         let member = Member(set: set)
         edited.members.append(member)
         commit(edited, selecting: member.id)
+        if set == PokemonSet(species: set.species), team.members.contains(member) {
+            freshPicks.insert(member.id)
+        }
     }
 
     func renameDraft(_ name: String) {

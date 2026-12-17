@@ -119,7 +119,7 @@ public enum TeamComparison {
         return StatCalculator.calculate(set: set, species: species, nature: nature)
     }
 
-    private static func changes(_ lhs: Member, _ rhs: Member) -> [Field] {
+    static func changes(_ lhs: Member, _ rhs: Member) -> [TeamDiff.Field] {
         let a = lhs.set, b = rhs.set
         var fields: [Field] = []
         func compare<T: Equatable>(_ name: String, _ left: T?, _ right: T?) {
