@@ -78,6 +78,11 @@ final class TeraPreviewTests: AnalysisTestCase {
         XCTAssertEqual(line?.effective, 525)
         XCTAssertEqual(report.opponentSpeeds[target]?.effective, 525)
         XCTAssertTrue(line?.factors.joined().contains("Embody Aspect") == true)
+
+        let disabled = AnalysisScenario(withAbilities: false, tera: scenario.tera, opposingTera: type, opponent: target)
+        let base = TeamReport.make(team: team, context: .init(scenario: disabled, targets: [target]), catalog: catalog)
+        XCTAssertEqual(base.speeds[member.id]?.effective, 350)
+        XCTAssertEqual(base.opponentSpeeds[target]?.effective, 350)
     }
 
     func testRequiredFormAndTransformation() throws {
