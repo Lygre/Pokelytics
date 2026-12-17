@@ -2,17 +2,49 @@
 
 **Version 1.2 (5)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
-## Build Around and two-pick lookahead
+## Build Around and Finish the Six
 
-In **Builder → Build Around**, search for a favorite or pick a member already on your roster. Keep your own set, start an unfinished set, or choose a verified strategy. An unfinished form starts with its required mask or move when applicable. The favorite’s lock prevents suggested replacements and set edits. You can edit the set manually or release the lock in Builder.
+Select any eligible Pokémon in Builder and choose **Build around** beside its normal suggestion. **Keep species** lets you review a field-by-field change to the same starting form. **Keep exact set** preserves every field, including empty slots, move order and imported lines. Imported, edited and locked favorites default to exact protection. Changing the editor selection leaves the favorite in place. Use **Change favorite** or **End Build Around** to change that protection. The planner is local to this session and leaves manual locks intact.
 
-**Try Dragonite on an empty draft.** Dragon Dance sets up a late sweep behind screens. Choice Band uses pivots to bring Dragonite in for immediate pressure. Encore creates setup opportunities for Kingambit. Each plan previews four exact catalog builds and leaves two slots open. Go back to compare a different plan, apply the core alone, or choose **Explore two picks**. A preview never removes existing members. A conflicting partner or a locked favorite with a different set blocks that plan.
+**Use my set** shows support ideas from the same ranking as Builder. Blank favorites start with defensive typing. Equipped moves add known coverage and role evidence. A catalog set’s description is advice, separate from the matchup score. Dragonite also has three curated six-member examples. Set the launch environment variable `POKELYTICS_DRAGONITE_EXAMPLES=0` to disable only those examples. They are on by default, including in tests.
 
-**Compare pairs.** With one through four members, open **Two-pick lookahead** in Builder or **Insights → Add**. Insights copies its current constraints into a separate search. Name, species and pin must match the same incoming set. The partners can split resistances and incoming roles. Both respect exclusions. Required roles and coverage count the entire resulting team. An incoming pair cannot reduce the number already weak to a type. A saved build needs the same validation evidence as a single addition.
+| Dragonite’s job | Other members of the first four | Proposed finish |
+| --- | --- | --- |
+| Dragon Dance · Clean up late | Primarina, Kingambit, Dragapult | Offensive Great Tusk, Clefable |
+| Choice Band · Attack immediately | Slowking-Galar, Meowscarada, Gholdengo | Iron Treads, Rotom-Wash |
+| Encore · Create a setup turn | Gholdengo, Samurott-Hisui, Iron Valiant | Heatran, offensive Great Tusk |
 
-The engine checks each unordered pair once, including all 7,626 combinations in the bundled 124-build catalog. The list contains up to ten different species pairs, with the best build combination for each. It ranks the final roster against the starting team using the original evidence level throughout. Ties favor stronger immediate picks, then canonical species and build IDs. Opening a pair shows the first change, the second change relative to the first, and the total. Only a first pick that qualifies alone can be applied on its own.
+From **Builder** or **Insights → Add**, open **Finish the Six** with any four or five teammates. Its goals are independent of single-pick filters. You can pin either open slot, specify a resistance or role for that slot, exclude builds, and require up to two exact moves on the final six. A second member carrying either move is enough to split duties with a teammate carrying both. Only confirmed equipped moves qualify. Rapid Spin must hit to remove hazards. Defog can satisfy a removal role but cannot fulfill a Rapid Spin goal.
 
-On the Dragon Dance core with default weights, Corviknight and Rotom-Wash score **+4.00** together. Taking the highest-ranked single build first and then its best partner scores **+2.75**. Both figures measure changes in the app’s matchup and role score. Review the new weaknesses before committing. **Apply team** accepts the pending core and both additions together. **Undo last edit** restores the original draft and selection in one step.
+The solver checks every unordered pair of eligible builds and both slot assignments where applicable. It compares the completed lineup with the original draft at the same evidence level. It shows up to three distinct finishes and keeps the complete sorted list available. **Try as fifth** counts compatible sixth species and builds in this collection. Those counts never affect scores. Saved sets require matching catalog proof. Eligible aliases count once. A result is a draft or a locally checked roster until the exact export passes separate Showdown validation.
+
+### TestFlight walkthrough for the next build
+
+1. Add Dragonite with no moves. Confirm that the typing suggestion remains visible. Open **Build around Dragonite**, preview Choice Band, cancel, then use **Save full plan as copy** for Band and Encore. Inspect the original before opening either copy in **Saved teams**. Choose **Keep as draft** when switching and use **Unfinished teams** to resume a copy.
+2. On a fresh Dragonite choose Dragon Dance, review the set differences and tap **Use first four**. Open **Finish the Six** and require Stealth Rock + Rapid Spin. Try Rotom-Wash fifth. Turning on **Use different teammates for these moves** leaves no confirmed sixth. Allowing one provider restores four species.
+3. Switch the fifth between bulky and offensive Great Tusk. Choose offensive Great Tusk and pin Clefable with Stealth Rock sixth. Review both sets and the combined score, tap **Apply both**, then **Undo last edit** once. Reapply, save, relaunch and export. **Add fifth only** instead carries your goals into a new one-slot comparison.
+4. Repeat with an unrelated imported four via **Insights → Add**. Check the normal single-add suggestion at five, then Swap and Keep My Six at six. Repeat in dark appearance, with larger text, VoiceOver and a hardware keyboard, and in narrow iPad Split View.
+
+The planned study asks six players to create, explain and reopen two different Dragonite teams within five minutes. It has not been run.
+
+### Completion reference
+
+For the Dragon Dance four, the pinned catalog leaves 115 builds after removing the four existing species. The engine tests 6,555 pairs, of which 45 repeat a national number. The independent oracle checks pair identities as well as totals. The current catalog has no additional legality losses at this stage.
+
+| Goals | Build pairs | Species pairs |
+| --- | ---: | ---: |
+| None | 6,510 | 2,415 |
+| Stealth Rock + Rapid Spin | 499 | 306 |
+| Different providers | 124 | 102 |
+
+| Fifth pick | Either provider arrangement, species / builds | Different providers, species / builds |
+| --- | ---: | ---: |
+| Bulky Great Tusk | 69 / 113 | 18 / 19 |
+| Offensive Great Tusk | 15 / 16 | 15 / 16 |
+| Clefable with Stealth Rock | 7 / 8 | 7 / 8 |
+| Rotom-Wash pivot | 4 / 4 | 0 / 0 |
+
+Iron Treads, bulky Great Tusk, Torkoal and Excadrill each carry both moves and can finish the Rotom-Wash team. The reference applies to digest `10a37449d4ee78445987a9139a31455fb5e2841540e65c7b2ca639a20914d775`.
 
 ## New in 1.2
 
@@ -62,9 +94,8 @@ swift build -c release --product PokelyticsCodecCheck
 node Tools/check-exchange.cjs .upstream/pokemon-showdown \
   .build/release/PokelyticsCodecCheck Sources/PokelyticsCore/Resources/catalog.sqlite
 swift run -c release RecommendationBenchmark
-# To measure only the two-pick scenarios and validate all three completed Dragonite teams
+# Optional focused benchmark for the same four and their possible finishes
 swift run -c release RecommendationBenchmark --lookahead
-node Tools/check-lookahead.cjs .upstream/pokemon-showdown .build/release/RecommendationBenchmark
 # On macOS with the pinned validator prepared:
 Tools/test-simulator.sh iPhone
 Tools/test-simulator.sh iPad
@@ -145,6 +176,12 @@ Local verification on 13 December 2026 used Xcode 27.3 and Swift 6.4.4. A clean 
 
 On iOS 27.3, the iPhone Duo and iPad mini (A20 Pro) each passed 53 app tests and 11 UI journeys across the full runs and targeted reruns. Earlier runs exposed compact navigation controls, a disappearing swap toolbar and swipes that landed inside a text editor or on the action bar. The corrected tests reached Cancel and Apply after scrolling, exercised manual preview and undo, and captured the largest text size in dark landscape mode. The pinned validator accepted the actual swap, six-member and paired exports for both simulators, including the exact move order. These results combine the latest successful run of each case. The complete suite was not repeated as a single run after the last UI test adjustment.
 
+#### Build Around and Finish the Six verification
+
+On 16 December 2026, all 125 Swift package tests and 10 Python tests passed. The bundled catalog passed its integrity check. Xcode 27.3 built the unsigned Release simulator app from the committed sources with the original project settings. Node 24.22.3 and the pinned Showdown validator accepted all 124 individual builds and the four new six-member exports. The exchange checks compare packed sets before and after round-trip, including roster and move order, and reject duplicate species.
+
+The iPad mini (A20 Pro) simulator on iPadOS 27.3 passed all 73 app tests and 22 UI journeys in one run. The iPhone 16 Pro simulator on iOS 18.1 passed 73 app tests and 18 of 22 UI journeys. All four remaining journeys passed on iPhone Air with iOS 27.0 after test layout issues and XCTest hierarchy failures on the older runtime. All seven actual exports per device family passed Showdown validation. The [planning journeys](UITests/PlanningJourneyTests.swift) cover independent copies, a protected unfinished favorite, a two-member edit and Undo, and a fifth-only edit with a retained sixth-slot goal.
+
 #### Search measurements
 
 On 13 December 2026 the Release benchmark ran on an Apple M1 Mac mini, macOS 27.3 build 26C60, with catalog `10a37449d4ee` and analysis `gen9ou-context-1`. A cold SQLite load and feature compilation took 57.5 ms. Each row below is in milliseconds. The first run is excluded from the 30 warm trials. Discovery is when the engine found a complete solution. Completion includes ordering and constructing the returned plans. The UI publishes a finished section, so discovery alone cannot measure when a player sees it.
@@ -167,6 +204,25 @@ On 13 December 2026 the Release benchmark ran on an Apple M1 Mac mini, macOS 27.
 Quick generated 1,582 choices, shortlisted 72 for pairing, evaluated 3,742 plans and cut 1,510 choices from pairing. Deep generated 6,215 choices, shortlisted 144, evaluated 5,206 plans and recorded 16,937 cutoffs across 12,195 combination steps on the original six. Deep cancellation p95 was 0.45 ms. Peak process RSS across the benchmark was 78,304 KiB. The benchmark prints per-workload counts and depths. The same-member and six-member workloads have tightly restricted choices.
 
 The exact search comparisons covered three Quick pools and three Deep pools with pruning. All six reached the goal, recovered the exact first choice and matched all 30 top-five choices in order. Separate tests exercise a three-member hazard handoff, all depths from one to six, rejection of a double role loss, no change, a locked near miss and deterministic cutoffs. These controlled pools establish regression coverage only. The general search is bounded.
+
+#### Finish the Six measurements
+
+The 16 December 2026 Release run used an M1 Mac mini (Macmini9,1), macOS 27.3 (26C60), and the completion reference above. Cold SQLite load plus index compilation took 73.75 ms. Peak resident memory across the full benchmark was 62,704 KiB. Each row uses 30 warm samples. These desktop measurements are diagnostic. The simulator was active during this run.
+
+| Dance workload | Tested | Eligible builds or pairs | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary single Add | 124 | 115 | 22.60 | 52.46 |
+| Unrestricted pair | 6,555 | 6,510 | 18.78 | 27.07 |
+| Stealth Rock + Rapid Spin | 6,555 | 499 | 5.65 | 5.83 |
+| Different providers | 6,555 | 124 | 4.82 | 5.04 |
+| Different providers with offensive Great Tusk fifth | 6,555 | 16 | 4.29 | 4.42 |
+| Different providers with Rotom-Wash fifth, including recovery | 6,555 | 0 | 19.21 | 38.92 |
+| Sixth after adding offensive Great Tusk | 113 | 16 | 9.89 | 15.07 |
+| Cancel unrestricted search | — | — | 0.10 | 0.97 |
+
+The original one-, three- and five-member Add workloads kept their winners and counts. Warm p95 times were 4.84, 8.04 and 9.45 ms, compared with 4.49, 7.48 and 9.14 ms on the earlier run. The six-member swap workload retained 693 qualifying actions. The exchange check uses independent expected rosters for all three curated teams and the first four members of Fault Line plus offensive Great Tusk and Clefable. The UI verifier checks those four exports alongside the original three scenarios.
+
+To qualify the device targets, install a signed Release configuration on an older supported iPhone and iPad. Profile the completion search on the four-member Dance core in Instruments. Measure from request creation to the published results, then from cancelling an in-progress search to task completion, separately from presentation. Collect at least 30 warm trials of each after one cold launch. Check full-result p95 below one second and cancellation p95 below 150 ms on each device.
 
 #### Pending release evidence
 
