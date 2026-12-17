@@ -73,8 +73,8 @@ public struct TeamReport: Equatable, Sendable {
             distribution[id] = AttackDistribution(physical: moves.filter { $0.category == .physical }.map(\.id),
                                                    special: moves.filter { $0.category == .special }.map(\.id))
             let modifiers = scenario.speed[id] ?? .init()
-            let line = SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: scenario.withAbilities ? profile.tera : nil,
-                                          catalog: catalog)
+            let line = SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: profile.tera,
+                                          withAbilities: scenario.withAbilities, catalog: catalog)
             speeds[id] = line
             if modifiers != .init(), line.effective == nil { blocked += line.limitations }
         }
@@ -87,9 +87,9 @@ public struct TeamReport: Equatable, Sendable {
             if !threat.available { blocked.append("Review the unavailable target \(threat.name).") }
             if let set = threat.set {
                 let modifiers = scenario.opponent == target ? scenario.opponentSpeed : .init()
-                let active = scenario.withAbilities && (scenario.opponent == target || scenario.opponent == nil)
+                let active = scenario.opponent == target || scenario.opponent == nil
                 let line = SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: active ? scenario.opposingTera : nil,
-                                              catalog: catalog)
+                                              withAbilities: scenario.withAbilities, catalog: catalog)
                 opponentSpeeds[target] = line
                 if modifiers != .init(), line.effective == nil { blocked += line.limitations }
             }
