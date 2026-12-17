@@ -14,6 +14,10 @@ struct Benchmark {
     }
 
     static func main() async throws {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        guard arguments.isEmpty || arguments == ["--lookahead"] || arguments == ["--export-lookahead"] else {
+            throw Failure("Usage: RecommendationBenchmark [--lookahead | --export-lookahead]")
+        }
         let environment = ProcessInfo.processInfo.environment
         guard let runs = Int(environment["POKELYTICS_BENCHMARK_RUNS"] ?? "30"), runs > 0 else {
             throw Failure("POKELYTICS_BENCHMARK_RUNS must be a positive integer.")
@@ -22,6 +26,11 @@ struct Benchmark {
         let catalog = try Catalog.bundled()
         let index = RecommendationIndex(catalog: catalog)
         let load = milliseconds(start.duration(to: .now))
+        if arguments == ["--export-lookahead"] {
+            let exports = try await dragoniteTeams(catalog, index, runs: 0)
+            FileHandle.standardOutput.write(try JSONEncoder().encode(exports))
+            return
+        }
         print("Desktop · \(host) · \(ProcessInfo.processInfo.operatingSystemVersionString) · \(ProcessInfo.processInfo.activeProcessorCount) CPUs")
         #if DEBUG
         print("Configuration · debug")
@@ -31,11 +40,15 @@ struct Benchmark {
         print("Revision · \(catalog.revision) · \(AnalysisContext.version)")
         print("Cold SQLite load and feature compilation · \(format(load)) ms")
         print("First runs excluded from warm percentiles. Times in ms. RSS is the process high-water mark in KiB.")
-        print("First result measures engine discovery of a complete solution. Completion measures return to the caller.")
         if runs < 30 { print("Smoke run only · fewer than 30 warm trials") }
-        try await swaps(catalog, index, runs: runs)
-        try await additions(catalog, index, runs: runs)
-        try await edits(catalog, runs: runs)
+        if arguments.isEmpty {
+            print("First result measures engine discovery of a complete solution. Completion measures return to the caller.")
+            try await swaps(catalog, index, runs: runs)
+            try await additions(catalog, index, runs: runs)
+            try await edits(catalog, runs: runs)
+        }
+        try await lookaheadDrafts(catalog, index, runs: runs)
+        _ = try await dragoniteTeams(catalog, index, runs: runs)
         print("Peak process RSS · \(try peakRSS()) KiB")
     }
 
@@ -177,6 +190,78 @@ struct Benchmark {
             }
             _ = try RecommendationEngine.apply(choice, currentRequest: request, team: &team, catalog: catalog)
         }
+    }
+
+    static func lookaheadDrafts(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        var team = Team(catalogRevision: catalog.revision, members: [Member(set: PokemonSet(species: "kingambit"))])
+        _ = try await timePair("Kingambit", team, .init(), .typesOnly, catalog, index, runs: runs)
+        team.members[0].set.moves = ["ironhead"]
+        var options = SearchOptions()
+        options.requiredRoles = [.hazards, .hazardRemoval]
+        _ = try await timePair("Kingambit, hazards and removal", team, options, .knownMoves, catalog, index, runs: runs)
+    }
+
+    struct Completion: Encodable {
+        let revision, title, text: String
+        let ids: [String]
+    }
+
+    /// The validator consumes the actual six exported after applying the winner.
+    static func dragoniteTeams(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws -> [Completion] {
+        var exports = [Completion]()
+        for strategy in DragoniteStrategy.allCases {
+            let empty = Team(catalogRevision: catalog.revision)
+            let plan = try BuildAroundPlan(team: empty, choice: .strategy(strategy), catalog: catalog)
+            let core = try plan.checkedTeam(current: empty, catalog: catalog)
+            let (team, pair) = try await timePair(strategy.title, core, .init(), .complete, catalog, index, runs: runs)
+            exports.append(Completion(revision: catalog.sourceRevision, title: strategy.title,
+                                      text: ShowdownCodec.export(team, catalog: catalog),
+                                      ids: plan.builds.map(\.id) + [pair.first.id, pair.second.id]))
+        }
+        return exports
+    }
+
+    /// Exclude request construction, revalidation and independent rescoring from search time.
+    static func timePair(_ label: String, _ source: Team, _ options: SearchOptions, _ evidence: RecommendationEvidence,
+                         _ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws -> (Team, TwoPickPlan) {
+        let request = RecommendationRequest(team: source, options: options)
+        let start = ContinuousClock.now
+        let report = try await RecommendationEngine.lookahead(request, catalog: catalog, index: index)
+        let firstRun = milliseconds(start.duration(to: .now))
+        let expectedPairs = catalog.sets.count * (catalog.sets.count - 1) / 2
+        guard let pair = report.ranked.first, report.requestID == request.id, pair.evidence == evidence,
+              report.evaluatedPairs == expectedPairs, pair.quarterPoints >= (report.greedy?.quarterPoints ?? Int.min) else {
+            throw Failure("Unexpected pair search result for \(label).")
+        }
+        var team = source
+        _ = try RecommendationEngine.apply(pair, currentRequest: request, team: &team, catalog: catalog)
+        let after = TeamAnalyzer.analyze(team, catalog: catalog)
+        let score = TeamScorer.compare(before: TeamAnalyzer.analyze(source, catalog: catalog),
+                                       after: after, profile: options.profile, evidence: evidence)
+        guard team.members.starts(with: source.members), team.members.count == source.members.count + 2,
+              team.members.suffix(2).map(\.set) == [pair.first.set, pair.second.set], pair.score == score,
+              pair.firstScore.quarterPoints + pair.secondScore.quarterPoints == score.quarterPoints,
+              options.requiredRoles.allSatisfy({ after.roles[$0]?.isEmpty == false }) else {
+            throw Failure("Applied roster or score disagrees with the winning pair for \(label).")
+        }
+        guard runs > 0 else { return (team, pair) }
+        var samples = [Double]()
+        for _ in 0..<runs {
+            let next = RecommendationRequest(team: source, options: options)
+            let start = ContinuousClock.now
+            let result = try await RecommendationEngine.lookahead(next, catalog: catalog, index: index)
+            samples.append(milliseconds(start.duration(to: .now)))
+            guard result.requestID == next.id, result.evaluatedPairs == report.evaluatedPairs,
+                  result.eligiblePairs == report.eligiblePairs, result.ranked.map(\.id) == report.ranked.map(\.id),
+                  result.ranked.map(\.quarterPoints) == report.ranked.map(\.quarterPoints) else {
+                throw Failure("Unstable pair ranking, scores or counts for \(label).")
+            }
+        }
+        let greedy = report.greedy.map { String($0.quarterPoints) } ?? "unavailable"
+        print("Two picks · \(label) · first run \(format(firstRun)) · warm n=\(runs) \(summary(samples)) · " +
+              "evaluated=\(report.evaluatedPairs) eligible=\(report.eligiblePairs) · " +
+              "\(pair.first.id) + \(pair.second.id) · quarter points=\(pair.quarterPoints) greedy=\(greedy)")
+        return (team, pair)
     }
 
     /// Keep the same source revision for benchmark-only template restrictions.
