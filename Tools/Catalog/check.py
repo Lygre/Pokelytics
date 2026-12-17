@@ -4,6 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from coverage import summarize, require_coverage
 from package import RESOURCES, logical_hash
 
 REVISION = "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7"
@@ -24,17 +25,18 @@ def main():
     check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "SQLite integrity")
     meta = dict(db.execute("SELECT key,value FROM metadata"))
     check(meta.get("complete") == "true" and meta.get("revision") == REVISION, "fixture or wrong revision")
-    check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "1", "format or schema")
+    check(meta.get("formatID") == "gen9ou" and meta.get("schemaVersion") == "2", "format or schema")
     check(manifest.get("source") == "https://github.com/smogon/pokemon-showdown"
           and manifest["formatID"] == "gen9ou" and manifest["revision"] == REVISION
-          and manifest["schemaVersion"] == 1, "manifest provenance")
+          and manifest["schemaVersion"] == 2, "manifest provenance")
+    check(manifest.get("quarantined") == [], "unexpected quarantined builds")
     check(manifest.get("rules") == json.loads(meta["rules"]), "inherited rules")
     check(logical_hash(db) == meta.get("contentRevision") == manifest["contentSHA256"], "logical checksum")
     counts = dict(db.execute("SELECT kind,count(*) FROM records GROUP BY kind"))
     for table in ("learnsets", "aliases"):
         counts[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
     check(counts == manifest["counts"], "record counts")
-    floors = dict(species=800, move=600, ability=250, item=300, nature=25, set=15, aliases=900, learnsets=30000)
+    floors = dict(species=800, move=600, ability=250, item=300, nature=25, set=120, aliases=900, learnsets=30000)
     check(all(counts[kind] >= floor for kind, floor in floors.items()), "release coverage")
     ids = {}
     for kind, record_id, payload in db.execute("SELECT kind,id,payload FROM records"):
@@ -59,7 +61,10 @@ def main():
                   "unknown form trigger")
             target = ids["species"].get(rule["target"])
             check(target and target["num"] == s["num"], "invalid form target")
+    check(all(type(m.get("priority")) is int for m in ids["move"].values()), "missing move priority")
     for record in ids["set"].values():
+        check(all(record.get(field, "").strip() for field in
+                  ("role", "strategyID", "purpose", "partners", "drawback", "source")), "missing set details")
         s = record["set"]
         check(record["validated"] and record["revision"] == REVISION and record["formatID"] == meta["formatID"],
               "unvalidated candidate")
@@ -67,6 +72,9 @@ def main():
               "invalid candidate species or ability")
         check(s["nature"] in ids["nature"] and (s["item"] is None or s["item"] in ids["item"]), "candidate references")
         check(all((s["species"], m) in learnsets for m in s["moves"]), "candidate learnset mismatch")
+    report = summarize(ids["set"].values(), {key: r["num"] for key, r in ids["species"].items()})
+    require_coverage(report)
+    print("Library", json.dumps(report, sort_keys=True))
     print("Verified", counts, manifest["contentSHA256"])
 
 

@@ -24,11 +24,13 @@ jobs:
             echo "The release gate accepted a test database."
             exit 1
           fi
+          python3 -m unittest discover -s Tools/Catalog
           swift test
       - name: Rebuild pinned data and compare logical content
         run: |
           Tools/Catalog/prepare.sh
           node Tools/StatReferences.cjs
+          node Tools/MatchupReferences.cjs
           git diff --exit-code -- '*.json'
           swift test
       - name: Compare exchange and validate legality
@@ -55,6 +57,12 @@ jobs:
           python-version: '3.12'
       - name: Build the committed release snapshot
         run: xcodebuild -scheme Pokelytics -project Pokelytics.xcodeproj -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Compile the optional device transport without signing or accessing an account
+        if: matrix.family == 'iPhone'
+        run: |
+          xcodebuild -scheme Pokelytics -project Pokelytics.xcodeproj -configuration Debug \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+            POKELYTICS_CLOUDKIT=YES POKELYTICS_CONTAINER=iCloud.offline.fixture build
       - name: Prepare offline reference validator
         run: |
           Tools/Catalog/prepare.sh

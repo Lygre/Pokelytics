@@ -1,5 +1,4 @@
 import PokelyticsCore
-import SwiftData
 import SwiftUI
 
 @main
@@ -48,14 +47,18 @@ private struct AppRoot: View {
                 let catalog = try await Task.detached(priority: .userInitiated) {
                     try Catalog.bundled()
                 }.value
-                let schema = Schema([LocalTeamRecord.self])
-                let configuration = ModelConfiguration(storeName, schema: schema, cloudKitDatabase: .none)
-                let store = try ModelContainer(for: schema, configurations: [configuration])
-                workspace = try Workspace(catalog: catalog, context: store.mainContext)
+                let store = try LibraryBootstrap(legacyName: storeName).open()
+                let editor = try Workspace(catalog: catalog, store: store, transport: CloudLibraryTransport.live())
+                workspace = editor
+                await editor.sync.resumeIfEnabled()
             } catch { failure = error.localizedDescription }
         }
         .onChange(of: phase) { _, value in
-            if value != .active { workspace?.persistDraft() }
+            guard let workspace else { return }
+            if value != .active { workspace.persistDraft() }
+            if value == .background || value == .active {
+                Task { await workspace.sync.resumeIfEnabled() }
+            }
         }
     }
 }
