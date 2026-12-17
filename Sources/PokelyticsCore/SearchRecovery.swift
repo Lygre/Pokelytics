@@ -14,8 +14,14 @@ extension SearchReport {
     /// A request ID check also rejects changes from an earlier A → B → A search.
     public func filterChanges(for request: RecommendationRequest, catalog: Catalog) -> [FilterChange] {
         guard ranked.isEmpty, request.id == requestID, request.team.catalogRevision == catalog.revision else { return [] }
+        return request.filterChanges(restoredByRemoving, isPartial: isPartial, catalog: catalog)
+    }
+}
+
+extension RecommendationRequest {
+    func filterChanges(_ restoredByRemoving: [Rejection: Int], isPartial: Bool, catalog: Catalog) -> [FilterChange] {
         return restoredByRemoving.compactMap { reason, count -> FilterChange? in
-            var options = request.options
+            var options = self.options
             let title: String
             switch reason {
             case .locked, .team, .unavailable, .identical:
@@ -36,7 +42,7 @@ extension SearchReport {
                 title = "Consider every unlocked member"
                 options.pinnedOutgoing = nil
             case .excludedSet(let id):
-                title = "Allow " + request.setLabel(id, catalog: catalog)
+                title = "Allow " + setLabel(id, catalog: catalog)
                 options.excludedSets.remove(id)
             case .excludedSpecies(let id):
                 title = "Allow " + (catalog.species[id]?.name ?? id)
@@ -66,9 +72,7 @@ extension SearchReport {
             return $0.id.label < $1.id.label
         }
     }
-}
 
-extension RecommendationRequest {
     /// Keep storage UUIDs out of player-facing explanations.
     public func rejectionLabel(_ reason: Rejection, catalog: Catalog) -> String {
         switch reason {

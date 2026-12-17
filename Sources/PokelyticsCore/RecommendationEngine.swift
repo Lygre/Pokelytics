@@ -31,12 +31,14 @@ public struct RecommendationRequest: Identifiable, Sendable {
     public let profileVersion = ScoringProfile.version
     public let assumptions = TeamAnalyzer.assumptions
     // The preview and its applied member share one identity. A new request owns a new instance.
-    fileprivate let incomingID: UUID
+    let incomingID: UUID
+    let secondIncomingID: UUID
     public var mode: ActionMode { options.mode ?? (team.members.count < 6 ? .add : .swap) }
 
     public init(team: Team, options: SearchOptions = SearchOptions(), savedTeams: [Team] = []) {
         id = UUID()
         incomingID = UUID()
+        secondIncomingID = UUID()
         self.team = team
         self.options = options
         self.savedTeams = savedTeams
@@ -106,7 +108,7 @@ public enum Rejection: Hashable, Sendable {
         case .teamRole(let role): "Resulting team supplies \(role.label)"
         }
     }
-    fileprivate var relaxable: Bool {
+    var relaxable: Bool {
         switch self {
         case .team, .unavailable, .locked, .identical: false
         default: true
@@ -150,7 +152,7 @@ public struct SearchReport: Sendable {
     }
 }
 
-private struct CompiledCandidate: Sendable {
+struct CompiledCandidate: Sendable {
     let record: CatalogSet
     let features: MemberFeatures
     let speciesID: String
@@ -169,7 +171,7 @@ private struct CompiledCandidate: Sendable {
 /// Keep this value for the lifetime of one immutable catalog revision.
 public struct RecommendationIndex: Sendable {
     public let revision: String
-    fileprivate let candidates: [CompiledCandidate]
+    let candidates: [CompiledCandidate]
 
     public init(catalog: Catalog) {
         revision = catalog.revision
@@ -193,6 +195,13 @@ public struct UndoChange: Sendable {
     public let incomingID: UUID
     public let outgoingID: UUID?
 
+    init(before: Team, applied: Team, incomingID: UUID, outgoingID: UUID?) {
+        self.before = before
+        self.applied = applied
+        self.incomingID = incomingID
+        self.outgoingID = outgoingID
+    }
+
     public func restore(team: inout Team) throws {
         guard team == applied else { throw RecommendationFailure.undoConflict }
         var restored = before
@@ -204,7 +213,7 @@ public struct UndoChange: Sendable {
 public enum RecommendationEngine {
     /// Freeze the evidence once for this request. Search, recovery and Apply
     /// all pass through the same validation and scoring path.
-    private struct Comparison {
+    struct Comparison {
         let roster: [(UUID, MemberFeatures)]
         let baseline: TeamSnapshot
         let readiness: RecommendationReadiness
@@ -297,8 +306,8 @@ public enum RecommendationEngine {
         return report
     }
 
-    private static func emptyMessage(_ request: RecommendationRequest, candidates: [CompiledCandidate],
-                                     hidden: [CompiledCandidate]) -> String {
+    static func emptyMessage(_ request: RecommendationRequest, candidates: [CompiledCandidate],
+                             hidden: [CompiledCandidate]) -> String {
         if request.mode == .swap, let id = request.options.pinnedOutgoing {
             guard let outgoing = request.team.members.first(where: { $0.id == id }) else {
                 return "The pinned member is no longer on the team. Choose another member to replace."
@@ -350,7 +359,7 @@ public enum RecommendationEngine {
 
     // Reuse upstream validation only for the same complete set under this catalog revision.
     // Unknown fields and all battle-affecting data stay in the comparison key.
-    private static func savedCandidates(_ request: RecommendationRequest, catalog: Catalog) -> [CatalogSet] {
+    static func savedCandidates(_ request: RecommendationRequest, catalog: Catalog) -> [CatalogSet] {
         func validationKey(_ set: PokemonSet) -> PokemonSet {
             var key = ShowdownCodec.normalized(set, catalog: catalog)
             key.nickname = set.nickname
@@ -367,10 +376,32 @@ public enum RecommendationEngine {
         }
     }
 
-    private enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
+    enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
 
-    private static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
-                                 comparison: Comparison, catalog: Catalog) -> Evaluation {
+    static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
+                         comparison: Comparison, catalog: Catalog) -> Evaluation {
+        switch eligibility(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog) {
+        case .rejected(let failures):
+            return .rejected(failures)
+        case let .eligible(roster, validation):
+            let after = TeamAnalyzer.analyze(roster)
+            let score = TeamScorer.compare(before: comparison.baseline, after: after, profile: request.options.profile,
+                                           evidence: comparison.readiness.evidence)
+            return .success(Recommendation(requestID: request.id, incoming: candidate.record, speciesID: candidate.speciesID,
+                outgoingID: slot.map { request.team.members[$0].id }, before: comparison.baseline, after: after,
+                score: score, validation: validation))
+        }
+    }
+
+    enum Eligibility {
+        case eligible([(UUID, MemberFeatures)], ValidationStatus)
+        case rejected(Set<Rejection>)
+    }
+
+    /// Pair search reuses the full failure set for a single addition. Build the
+    /// expensive dictionaries of providers only when the caller needs a preview.
+    static func eligibility(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
+                            comparison: Comparison, catalog: Catalog) -> Eligibility {
         let options = request.options, record = candidate.record
         let baseline = comparison.baseline, readiness = comparison.readiness
         let outgoing = slot.map { request.team.members[$0] }
@@ -433,11 +464,8 @@ public enum RecommendationEngine {
             for role in options.requiredRoles where !roles.contains(role) { failures.insert(.teamRole(role)) }
         }
         guard failures.isEmpty else { return .rejected(failures) }
-        let after = TeamAnalyzer.analyze(evaluatedRoster)
-        let score = TeamScorer.compare(before: baseline, after: after, profile: options.profile, evidence: readiness.evidence)
         let exact = proposed.members.count == 1 && catalog.complete && catalog.sourceRevision == Catalog.pinnedRevision
-        return .success(Recommendation(requestID: request.id, incoming: record, speciesID: species, outgoingID: outgoing?.id,
-            before: baseline, after: after, score: score, validation: draft ? .draft : (exact ? .full : .local)))
+        return .eligible(evaluatedRoster, draft ? .draft : (exact ? .full : .local))
     }
 
     private static func identicalBuild(_ lhs: PokemonSet, _ rhs: PokemonSet, catalog: Catalog) -> Bool {
