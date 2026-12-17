@@ -69,9 +69,9 @@ struct InsightsView: View {
                     Section {
                         InsightPicker(count: workspace.team.members.count, action: action)
                         Button { filters = true } label: { Label("Constraints and preferences", systemImage: "slider.horizontal.3") }
-                        if action.wrappedValue == .add && (1...4).contains(workspace.team.members.count) {
+                        if action.wrappedValue == .add && (4...5).contains(workspace.team.members.count) {
                             Button { planning = PlanningSession(team: workspace.team) } label: {
-                                Label("Two-pick lookahead", systemImage: "person.2.badge.plus")
+                                Label("Finish the Six", systemImage: "person.2.badge.plus")
                             }.accessibilityIdentifier("insights-lookahead")
                         }
                         Button { library = true } label: { Label("Browse sets", systemImage: "list.star") }
@@ -99,9 +99,9 @@ struct InsightsView: View {
                                 index: workspace.recommendationIndex, anchorToken: workspace.anchorToken)
         }
         .sheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
-        .sheet(item: $planning) { session in
+        .fullScreenCover(item: $planning) { session in
             NavigationStack {
-                TwoPickView(workspace: workspace, session: session, options: model.options) { planning = nil }
+                TwoPickView(workspace: workspace, session: session) { planning = nil }
             }
         }
         .sheet(item: $preview) { choice in
@@ -278,25 +278,28 @@ struct InsightsView: View {
     }
 }
 
-struct TeammateFilters: View {
-    let workspace: Workspace
-    @Binding var options: SearchOptions
-    var pairs = false
-    @Environment(\.dismiss) private var dismiss
-
-    private var availableSets: [CatalogSet] {
-        let saved = workspace.savedTeams.flatMap { team in
+extension Workspace {
+    func searchSources(in scope: CandidateScope) -> [CatalogSet] {
+        let saved = savedTeams.flatMap { team in
             team.members.map { member in
                 CatalogSet(id: "saved/\(team.id.uuidString)/\(member.id.uuidString)", purpose: team.name,
                            set: member.set, validated: false, source: "Saved team")
             }
         }
-        switch options.scope {
-        case .catalog: return workspace.catalog.sets
+        switch scope {
+        case .catalog: return catalog.sets
         case .saved: return saved
-        case .all: return workspace.catalog.sets + saved
+        case .all: return catalog.sets + saved
         }
     }
+}
+
+struct TeammateFilters: View {
+    let workspace: Workspace
+    @Binding var options: SearchOptions
+    @Environment(\.dismiss) private var dismiss
+
+    private var availableSets: [CatalogSet] { workspace.searchSources(in: options.scope) }
 
     private var candidateSpecies: [String] {
         Set(availableSets.map { workspace.catalog.effectiveSpecies(for: $0.set)?.id ?? $0.set.species }).sorted()
@@ -305,13 +308,6 @@ struct TeammateFilters: View {
     var body: some View {
         NavigationStack {
             Form {
-                if pairs {
-                    Section {
-                        Text("One partner must match the search, species and pin. The two partners can split the incoming roles and resistances. Both must respect exclusions. Coverage and team roles are checked after both additions.")
-                        TextField("Search species, form or set", text: $options.query)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
-                }
                 Section("Limit search") {
                     Picker("Set collection", selection: $options.scope) {
                         Text("Catalog").tag(CandidateScope.catalog)
@@ -342,7 +338,7 @@ struct TeammateFilters: View {
                         }
                     }
                     .accessibilityIdentifier("pin-incoming")
-                    if !pairs && (options.mode == .swap || workspace.team.members.count == 6) {
+                    if options.mode == .swap || workspace.team.members.count == 6 {
                         Picker("Replace only", selection: $options.pinnedOutgoing) {
                             Text("Any unlocked member").tag(nil as UUID?)
                             if let id = options.pinnedOutgoing, !workspace.team.members.contains(where: { $0.id == id }) {
@@ -382,32 +378,11 @@ struct TeammateFilters: View {
                 }
                 Section("Requirements") {
                     typeControls("Incoming must resist", $options.resist)
-                    if !pairs {
-                        typeControls("Reduce team weaknesses", $options.reduceWeaknesses)
-                    } else if !options.reduceWeaknesses.isEmpty {
-                        let types = options.reduceWeaknesses.map { $0.rawValue.capitalized }.sorted().formatted()
-                        Text("Adding members can’t reduce the number already weak to \(types). Use Swap to replace a weak member.")
-                        Button("Clear weakness reductions for this search") { options.reduceWeaknesses.removeAll() }
-                    }
+                    typeControls("Reduce team weaknesses", $options.reduceWeaknesses)
                     typeControls("Keep attacking coverage", $options.keepCoverage)
                     roleControls("Required team roles", $options.requiredRoles)
                 }
-                Section("Scoring preferences") {
-                    DisclosureGroup("Priority types") {
-                        ForEach(PokeType.allCases, id: \.self) { type in
-                            Toggle(isOn: Binding(get: {
-                                options.profile.weight(for: type) == 2
-                            }, set: { options.profile.typeWeights[type] = $0 ? 2 : 1 })) {
-                                TypeBadge(type)
-                            }
-                        }
-                    }
-                    ForEach(UtilityRole.allCases, id: \.self) { role in
-                        Stepper("\(role.label) · \(options.profile.weight(for: role))",
-                                value: Binding(get: { options.profile.weight(for: role) },
-                                               set: { options.profile.roleWeights[role] = $0 }), in: 0...8)
-                    }
-                }
+                ScoringPreferences(profile: $options.profile)
                 Button("Reset filters and preferences") { options = SearchOptions() }
             }
             .navigationTitle("Search options")
@@ -435,6 +410,29 @@ struct TeammateFilters: View {
         Binding(get: { selection.wrappedValue.contains(value) }, set: { included in
             if included { selection.wrappedValue.insert(value) } else { selection.wrappedValue.remove(value) }
         })
+    }
+}
+
+struct ScoringPreferences: View {
+    @Binding var profile: ScoringProfile
+
+    var body: some View {
+        Section("Scoring preferences") {
+            DisclosureGroup("Priority types") {
+                ForEach(PokeType.allCases, id: \.self) { type in
+                    Toggle(isOn: Binding(get: {
+                        profile.weight(for: type) == 2
+                    }, set: { profile.typeWeights[type] = $0 ? 2 : 1 })) {
+                        TypeBadge(type)
+                    }
+                }
+            }
+            ForEach(UtilityRole.allCases, id: \.self) { role in
+                Stepper("\(role.label) · \(profile.weight(for: role))",
+                        value: Binding(get: { profile.weight(for: role) },
+                                       set: { profile.roleWeights[role] = $0 }), in: 0...8)
+            }
+        }
     }
 }
 

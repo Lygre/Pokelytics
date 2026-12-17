@@ -149,7 +149,7 @@ private struct PlannerEntry: View {
                 }
                 .accessibilityIdentifier("build-around")
             }
-            if workspace.team.members.count == 4 {
+            if (4...5).contains(workspace.team.members.count) {
                 Button(action: actions.showFinish) {
                     Label("Finish the Six", systemImage: "person.2.badge.plus")
                 }

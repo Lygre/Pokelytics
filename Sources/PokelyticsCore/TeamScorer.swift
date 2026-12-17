@@ -139,6 +139,16 @@ public struct ScoreBreakdown: Equatable, Sendable {
 }
 
 public enum TeamScorer {
+    // Keep the compact completion search and detailed comparison ledger in
+    // the same units. A utility role is worth its first provider only.
+    static func defensePoints(before: Int, after: Int, weight: Int) -> Int {
+        (before - after) * weight * 4
+    }
+
+    static func rolePoints(before: Bool, after: Bool, weight: Int) -> Int {
+        ((after ? 1 : 0) - (before ? 1 : 0)) * weight * 4
+    }
+
     public static func compare(before: TeamSnapshot, after: TeamSnapshot,
                                profile: ScoringProfile = ScoringProfile(),
                                evidence: RecommendationEvidence = .complete) -> ScoreBreakdown {
@@ -156,7 +166,7 @@ public enum TeamScorer {
             if let old = before.defense[type], let new = after.defense[type], old != new {
                 contributions.append(Contribution(evidence: evidence, metric: .defense, type: type, role: nil,
                     before: .defense(old), after: .defense(new),
-                    quarterPoints: (old.risk - new.risk) * profile.weight(for: type) * 4))
+                    quarterPoints: defensePoints(before: old.risk, after: new.risk, weight: profile.weight(for: type))))
                 if old.weak < new.weak {
                     warn(.defense, "\(name) weaknesses increase from \(old.weak) to \(new.weak).")
                 }
@@ -189,10 +199,9 @@ public enum TeamScorer {
         for role in UtilityRole.allCases where evidence != .typesOnly {
             let old = before.roles[role] ?? [:], new = after.roles[role] ?? [:]
             guard old != new else { continue }
-            let presenceChange = (new.isEmpty ? 0 : 1) - (old.isEmpty ? 0 : 1)
             contributions.append(Contribution(evidence: evidence, metric: .role, type: nil, role: role,
                 before: .role(old), after: .role(new),
-                quarterPoints: presenceChange * profile.weight(for: role) * 4))
+                quarterPoints: rolePoints(before: !old.isEmpty, after: !new.isEmpty, weight: profile.weight(for: role))))
             if !old.isEmpty && new.isEmpty {
                 soleLosses += 1
                 warn(.role, knownMoves ? "Loses confirmed \(role.label.lowercased())."

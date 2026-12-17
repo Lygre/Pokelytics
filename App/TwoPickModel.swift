@@ -2,101 +2,120 @@ import Foundation
 import Observation
 import PokelyticsCore
 
-/// Retain both the draft the player started with and the preview being scored.
-/// A Build Around preview can include several members not yet in the editor.
+/// Keep the exact draft used to open the planner. An edit elsewhere requires
+/// an explicit refresh, even if it returns the roster to the same six sets.
 struct PlanningSession: Identifiable {
     let id = UUID()
     let original: Team
-    let core: BuildAroundPlan?
-    var baseline: Team { core?.proposed ?? original }
 
-    init(team: Team) {
-        original = team
-        core = nil
-    }
-
-    init(core: BuildAroundPlan) {
-        original = core.original
-        self.core = core
-    }
-
-    @MainActor
-    func checkedTeam(in workspace: Workspace) throws -> Team {
-        guard original == workspace.team else { throw RecommendationFailure.stale }
-        return try core?.checkedTeam(current: original, catalog: workspace.catalog) ?? original
-    }
+    init(team: Team) { original = team }
 }
 
 @Observable @MainActor
 final class TwoPickModel {
-    typealias Search = @Sendable (RecommendationRequest, Catalog, RecommendationIndex) async throws -> TwoPickReport
+    typealias Search = @Sendable (CompletionRequest, Catalog, RecommendationIndex) async throws -> CompletionReport
     private let search: Search
-    private(set) var request: RecommendationRequest?
-    private(set) var report: TwoPickReport?
+    @ObservationIgnored private var work: Task<CompletionReport, Error>?
+    private var anchorToken: UUID?
+    private var savedTeamsToken: UUID?
+    private(set) var request: CompletionRequest?
+    private(set) var report: CompletionReport?
     private(set) var failure: String?
+    private(set) var cancelled = false
     private(set) var token = UUID()
-    var options: SearchOptions { didSet { invalidate() } }
+    var goals: CompletionConstraints { didSet { if goals != oldValue { invalidate() } } }
 
-    init(options: SearchOptions = .init(), search: @escaping Search = {
-        try await RecommendationEngine.lookahead($0, catalog: $1, index: $2)
+    init(goals: CompletionConstraints = .init(), search: @escaping Search = {
+        try await CompletionEngine.search($0, catalog: $1, index: $2)
     }) {
-        var effective = options
-        effective.mode = .add
-        effective.pinnedOutgoing = nil
-        self.options = effective
+        self.goals = goals
         self.search = search
     }
 
     func invalidate() {
+        work?.cancel()
+        work = nil
         request = nil
         report = nil
         failure = nil
+        cancelled = false
         token = UUID()
+    }
+
+    func cancel() {
+        work?.cancel()
+        work = nil
+        request = nil
+        report = nil
+        cancelled = true
+    }
+
+    private func matches(_ source: CompletionRequest, in workspace: Workspace) -> Bool {
+        source.id == request?.id && source.team == workspace.team && source.constraints == goals
+            && source.anchor == workspace.anchor && anchorToken == workspace.anchorToken
+            && (goals.scope == .catalog || (savedTeamsToken == workspace.savedTeamsToken
+                                            && source.savedTeams == workspace.savedTeams))
     }
 
     func refresh(_ session: PlanningSession, in workspace: Workspace) async {
         guard !Task.isCancelled, workspace.team == session.original else { return }
-        let current = RecommendationRequest(team: session.baseline, options: options, savedTeams: workspace.savedTeams)
-        request = current
+        work?.cancel()
+        let source = CompletionRequest(team: session.original, constraints: goals,
+                                       savedTeams: goals.scope == .catalog ? [] : workspace.savedTeams,
+                                       anchor: workspace.anchor)
+        anchorToken = workspace.anchorToken
+        savedTeamsToken = workspace.savedTeamsToken
+        request = source
         report = nil
         failure = nil
+        cancelled = false
+
+        // A single cancellable job owns all compilation, ranking and diagnostics.
+        // Only value snapshots and the shared index actor cross this boundary.
+        let job = Task.detached(priority: .userInitiated) {
+            [search, catalog = workspace.catalog, index = workspace.recommendationIndex] in
+            let compiled = try await index.value()
+            try Task.checkCancellation()
+            return try await search(source, catalog, compiled)
+        }
+        work = job
+        defer { if request?.id == source.id { work = nil } }
         do {
-            let index = try await workspace.recommendationIndex.value()
+            let result = try await withTaskCancellationHandler {
+                try await job.value
+            } onCancel: {
+                job.cancel()
+            }
             try Task.checkCancellation()
-            let result = try await search(current, workspace.catalog, index)
-            try Task.checkCancellation()
-            guard request?.id == current.id, result.requestID == current.id,
-                  session.original == workspace.team, current.savedTeams == workspace.savedTeams else { return }
+            guard matches(source, in: workspace), result.requestID == source.id else { return }
             report = result
         } catch {
-            guard !Task.isCancelled, request?.id == current.id else { return }
-            failure = error.localizedDescription
+            guard matches(source, in: workspace) else { return }
+            if error is CancellationError || Task.isCancelled { cancelled = true }
+            else { failure = error.localizedDescription }
         }
     }
 
-    func currentReport(_ session: PlanningSession, in workspace: Workspace) -> TwoPickReport? {
-        guard let request, request.id == report?.requestID, request.team == session.baseline,
-              session.original == workspace.team, request.savedTeams == workspace.savedTeams else { return nil }
+    func currentReport(_ session: PlanningSession, in workspace: Workspace) -> CompletionReport? {
+        guard let request, request.id == report?.requestID, session.original == request.team,
+              matches(request, in: workspace) else { return nil }
         return report
     }
 
-    /// Resolve the exact search again before writing. Even a core and its two
-    /// additions are one persistence transaction, revision and Undo entry.
-    func apply(_ plan: TwoPickPlan, firstOnly: Bool = false, session: PlanningSession,
+    /// Revalidate just this assignment. Publish once, after the write succeeds.
+    /// Failed writes keep the same report and member IDs so a retry is safe.
+    func apply(_ pair: CompletionPair, firstOnly: Bool = false, session: PlanningSession,
                in workspace: Workspace) throws {
-        guard let request, let report = currentReport(session, in: workspace),
-              plan.requestID == request.id, report.ranked.contains(plan) || report.greedy == plan else {
+        guard let request, let report = currentReport(session, in: workspace) else {
             throw RecommendationFailure.stale
         }
-        var next = try session.checkedTeam(in: workspace)
-        let edit: UndoChange
-        if firstOnly {
-            guard let choice = plan.firstChoice else { throw RecommendationFailure.noLongerEligible }
-            edit = try RecommendationEngine.apply(choice, currentRequest: request, team: &next, catalog: workspace.catalog)
-        } else {
-            edit = try RecommendationEngine.apply(plan, currentRequest: request, team: &next, catalog: workspace.catalog)
-        }
-        try workspace.commitAtomically(next, selecting: edit.incomingID)
+        var next = workspace.team
+        let selection = try report.apply(pair, currentRequest: request, team: &next,
+                                         catalog: workspace.catalog, firstOnly: firstOnly)
+        try workspace.commitAtomically(next, selecting: selection)
+        var retained = goals
+        retained.fifth = CompletionSlot()
+        workspace.finishGoals = firstOnly ? retained : nil
         invalidate()
     }
 }

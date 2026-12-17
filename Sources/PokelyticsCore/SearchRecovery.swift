@@ -14,14 +14,8 @@ extension SearchReport {
     /// A request ID check also rejects changes from an earlier A → B → A search.
     public func filterChanges(for request: RecommendationRequest, catalog: Catalog) -> [FilterChange] {
         guard ranked.isEmpty, request.id == requestID, request.team.catalogRevision == catalog.revision else { return [] }
-        return request.filterChanges(restoredByRemoving, isPartial: isPartial, catalog: catalog)
-    }
-}
-
-extension RecommendationRequest {
-    func filterChanges(_ restoredByRemoving: [Rejection: Int], isPartial: Bool, catalog: Catalog) -> [FilterChange] {
         return restoredByRemoving.compactMap { reason, count -> FilterChange? in
-            var options = self.options
+            var options = request.options
             let title: String
             switch reason {
             case .locked, .team, .unavailable, .identical:
@@ -42,7 +36,7 @@ extension RecommendationRequest {
                 title = "Consider every unlocked member"
                 options.pinnedOutgoing = nil
             case .excludedSet(let id):
-                title = "Allow " + setLabel(id, catalog: catalog)
+                title = "Allow " + request.setLabel(id, catalog: catalog)
                 options.excludedSets.remove(id)
             case .excludedSpecies(let id):
                 title = "Allow " + (catalog.species[id]?.name ?? id)
@@ -72,7 +66,9 @@ extension RecommendationRequest {
             return $0.id.label < $1.id.label
         }
     }
+}
 
+extension RecommendationRequest {
     /// Keep storage UUIDs out of player-facing explanations.
     public func rejectionLabel(_ reason: Rejection, catalog: Catalog) -> String {
         switch reason {
@@ -84,7 +80,7 @@ extension RecommendationRequest {
         }
     }
 
-    fileprivate func setLabel(_ id: String, catalog: Catalog) -> String {
+    func setLabel(_ id: String, catalog: Catalog) -> String {
         if let build = catalog.sets.first(where: { $0.id == id }) {
             let species = catalog.effectiveSpecies(for: build.set)?.name ?? build.set.species
             let item = build.set.item.flatMap { catalog.items[$0]?.name } ?? "No item"

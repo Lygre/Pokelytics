@@ -1,284 +1,439 @@
 import PokelyticsCore
 import SwiftUI
 
+/// A new, isolated editor for the last one or two slots. A single owner drives
+/// both size classes so a rotation or Split View resize does not launch a search.
 struct TwoPickView: View {
     let workspace: Workspace
-    let session: PlanningSession
     let close: () -> Void
+    @State private var session: PlanningSession
     @State private var model: TwoPickModel
-    @State private var filters = false
-    @State private var preview: TwoPickPlan?
+    @State private var editingGoals = false
+    @State private var slot: FinishSlot?
+    @State private var preview: CompletionPair?
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    init(workspace: Workspace, session: PlanningSession, options: SearchOptions = .init(), close: @escaping () -> Void) {
+    init(workspace: Workspace, session: PlanningSession, close: @escaping () -> Void) {
         self.workspace = workspace
-        self.session = session
         self.close = close
-        // Copy the initial Insights filters once. Exploring pairs has its own
-        // lifetime and cannot change the single-pick or Keep My Six session.
-        _model = State(initialValue: TwoPickModel(options: options))
+        _session = State(initialValue: session)
+        let retained = session.original.members.count == 5 ? workspace.finishGoals : nil
+        _model = State(initialValue: TwoPickModel(goals: retained ?? .init()))
     }
 
     private struct SearchKey: Hashable {
         let token: UUID
         let team: Team
-        let saved: [Team]
-        let filtering: Bool
+        let anchor: UUID
+        let saved: UUID?
+    }
+
+    private var catalog: Catalog { workspace.catalog }
+    private var four: Bool { session.original.members.count == 4 }
+    private var current: CompletionReport? { model.currentReport(session, in: workspace) }
+    private var key: SearchKey {
+        SearchKey(token: model.token, team: workspace.team, anchor: workspace.anchorToken,
+                  saved: model.goals.scope == .catalog ? nil : workspace.savedTeamsToken)
     }
 
     var body: some View {
-        List {
+        Group {
             if session.original != workspace.team {
-                ContentUnavailableView("Team changed", systemImage: "arrow.clockwise",
-                                       description: Text("Close this preview and start from the updated draft."))
-            } else {
-                Section {
-                    Button { filters = true } label: {
-                        Label("Constraints and preferences", systemImage: "slider.horizontal.3")
-                    }.accessibilityIdentifier("pair-filters")
-                    if let core = session.core,
-                       let favorite = core.proposed.members.first(where: { $0.id == core.anchor.memberID }) {
-                        let name = workspace.catalog.effectiveSpecies(for: favorite.set)?.name ?? favorite.set.species
-                        Label("Building around " + name, systemImage: "lock.fill")
-                            .font(.subheadline)
+                ContentUnavailableView {
+                    Label("Team changed", systemImage: "arrow.clockwise")
+                } description: {
+                    Text("Refresh to compare the current draft.")
+                } actions: {
+                    if (4...5).contains(workspace.team.members.count) {
+                        Button("Refresh") { refresh() }
+                    } else {
+                        Button("Return to team", action: close)
                     }
                 }
-                if let report = model.currentReport(session, in: workspace), let request = model.request {
-                    results(report, request: request)
-                } else if let failure = model.failure {
-                    Text(failure)
-                    Button("Try again") { model.invalidate() }
-                } else {
-                    ProgressView("Comparing pairs…")
+            } else {
+                GeometryReader { size in
+                    let wide = size.size.width >= 740 && !textSize.isAccessibilitySize
+                    HStack(spacing: 0) {
+                        if wide {
+                            List { lineup }.frame(width: min(size.size.width * 0.35, 370))
+                            Divider()
+                        }
+                        choices(compact: !wide)
+                    }
                 }
             }
         }
-        .navigationTitle("Two-pick lookahead")
+        .navigationTitle("Finish the Six")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel", action: close) } }
-        .sheet(isPresented: $filters) {
-            TeammateFilters(workspace: workspace, options: $model.options, pairs: true)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", action: close).accessibilityIdentifier("finish-close")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { editingGoals = true } label: { Label("Goals", systemImage: "slider.horizontal.3") }
+                    .accessibilityIdentifier("pair-filters")
+            }
         }
-        .sheet(item: $preview) { plan in
-            PairPreview(workspace: workspace, model: model, session: session, plan: plan, close: close)
+        .sheet(isPresented: $editingGoals) {
+            CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }
         }
-        .task(id: SearchKey(token: model.token, team: workspace.team, saved: workspace.savedTeams, filtering: filters)) {
-            guard !filters, model.currentReport(session, in: workspace) == nil else { return }
+        .sheet(item: $slot) { selection in
+            if let report = current {
+                FinishPicker(slot: selection, catalog: catalog, report: report, goals: model.goals) { id in
+                    if selection == .fifth { model.goals.fifth.pinnedSet = id }
+                    else { model.goals.sixth.pinnedSet = id }
+                    slot = nil
+                }
+            } else { expired }
+        }
+        .sheet(item: $preview) { pair in
+            if let report = current, report.requestID == pair.requestID {
+                FinishPreview(workspace: workspace, model: model, session: session, report: report,
+                              pair: pair, close: close, refresh: refresh)
+            } else { expired }
+        }
+        .task(id: key) {
+            guard session.original == workspace.team, current == nil, !model.cancelled else { return }
             await model.refresh(session, in: workspace)
         }
-    }
-
-    private func name(_ build: CatalogSet) -> String {
-        workspace.catalog.effectiveSpecies(for: build.set)?.name ?? build.set.species
-    }
-
-    @ViewBuilder private func results(_ report: TwoPickReport, request: RecommendationRequest) -> some View {
-        let evidence = report.readiness.evidence
-        Section {
-            Text("\(report.eligiblePairs) of \(report.evaluatedPairs) build pairs qualify")
-                .font(.headline).accessibilityIdentifier("pair-count")
-            Text(evidence.explanation).font(.subheadline)
-            if let message = report.message { Text(message) }
-        } header: {
-            Text("\(request.team.members.count) / 6 · \(evidence.label)").textCase(nil)
+        .onChange(of: model.goals) {
+            if !four && session.original == workspace.team { workspace.finishGoals = model.goals }
         }
-        if let best = report.ranked.first {
-            Section("Best pair") {
-                pairButton(best).accessibilityIdentifier("best-pair")
+    }
+
+    private func refresh() {
+        slot = nil
+        preview = nil
+        if workspace.team.members.count == 5, let retained = workspace.finishGoals {
+            model.goals = retained
+        }
+        session = PlanningSession(team: workspace.team)
+        model.invalidate()
+    }
+
+    private var expired: some View {
+        ContentUnavailableView {
+            Label("Comparison changed", systemImage: "arrow.clockwise")
+        } actions: {
+            Button("Refresh") { refresh() }
+        }
+    }
+
+    private var lineup: some View {
+        Section("Your lineup") {
+            ForEach(session.original.members) { member in
+                let form = catalog.effectiveSpecies(for: member.set)
+                BuildHeading(species: form, name: member.set.nickname ?? form?.name ?? member.set.species,
+                             set: member.set, heldItem: catalog.heldItem(member.set.item))
+                if member.locked { Label("Locked", systemImage: "lock") }
+                if member.id == workspace.anchor?.memberID {
+                    Label("Favorite", systemImage: "star.fill")
+                }
             }
-            Section("What if I take the top single pick?") {
-                if let single = report.bestSingle {
-                    LabeledContent(name(single.incoming), value: points(single.score.quarterPoints))
-                    if let greedy = report.greedy {
-                        let difference = best.quarterPoints - greedy.quarterPoints
-                        if difference == 0 {
-                            Text("Adding \(name(greedy.second)) next reaches the same total as the best pair.")
-                        } else {
-                            Text("Even with \(name(greedy.second)) next, the best pair still scores \(points(difference)) more.")
-                        }
-                        if greedy.id != best.id { pairButton(greedy) }
-                    } else {
-                        Text("No second partner can complete this pick under the current constraints.")
+        }
+    }
+
+    private func choices(compact: Bool) -> some View {
+        List {
+            Section {
+                if compact {
+                    TeamSpriteStrip(sets: session.original.members.map(\.set), catalog: catalog)
+                }
+                Button { editingGoals = true } label: {
+                    LabeledContent("Goals for six", value: goalLabel)
+                }
+                .accessibilityIdentifier("finish-goals")
+                if model.goals.moves.isEmpty {
+                    Button("Require Stealth Rock + Rapid Spin") { model.goals.useHazards() }
+                        .accessibilityIdentifier("finish-hazards")
+                }
+                if model.goals.moves.count == 2 {
+                    Toggle("Use different teammates for these moves", isOn: $model.goals.differentProviders)
+                        .accessibilityIdentifier("separate-providers")
+                }
+                if four { pinButton(.fifth, pin: model.goals.fifth.pinnedSet) }
+                pinButton(.sixth, pin: model.goals.sixth.pinnedSet)
+            } header: {
+                Text(four ? "Choose two teammates" : "Choose your last teammate").textCase(nil)
+            } footer: {
+                if model.goals.moves.contains("rapidspin") {
+                    Text("Rapid Spin must hit to clear hazards. Only confirmed moves count.")
+                }
+            }
+            if let report = current {
+                results(report)
+            } else if let failure = model.failure {
+                Text(failure)
+                Button("Refresh", action: refresh)
+            } else if model.cancelled {
+                Text("Search cancelled.")
+                Button("Resume search", action: refresh)
+            } else {
+                ProgressView(four ? "Comparing pairs…" : "Checking sixth picks…")
+                Button("Cancel search") { model.cancel() }
+            }
+        }
+    }
+
+    private var goalLabel: String {
+        let moves = model.goals.moves.map { catalog.moves[$0]?.name ?? $0 }
+        let requirements = model.goals.requiredRoles.count + model.goals.keepCoverage.count
+        var pieces = moves
+        if requirements > 0 { pieces.append("\(requirements) role or coverage goals") }
+        return pieces.isEmpty ? "Optional" : pieces.joined(separator: " + ")
+    }
+
+    private func pinButton(_ selection: FinishSlot, pin: String?) -> some View {
+        let build = pin.flatMap { id in
+            workspace.searchSources(in: model.goals.scope).first { $0.id == id }
+        }
+        return Button { slot = selection } label: {
+            HStack {
+                if let build {
+                    PokemonSprite(catalog.effectiveSpecies(for: build.set), set: build.set, size: 38)
+                    VStack(alignment: .leading) {
+                        Text(selection.label + " · " + catalog.finishName(build))
+                        Text(catalog.finishDetail(build)).font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("No single build satisfies every requirement on its own. These pairs meet them together.")
+                    Text(pin == nil ? selection.title : selection.label + " · Pin unavailable")
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote).accessibilityHidden(true)
+            }
+        }
+        .disabled(current == nil)
+        .accessibilityIdentifier(selection.identifier)
+    }
+
+    @ViewBuilder private func results(_ report: CompletionReport) -> some View {
+        let evidence = report.readiness.evidence
+        Section {
+            Text(countLabel(report)).font(.headline).accessibilityIdentifier("pair-count")
+            if let message = report.message { Text(message) }
+            if evidence.isProvisional { Text(evidence.explanation).font(.subheadline) }
+            if let issue = report.readiness.blocking.first {
+                Text(issue.field + " · " + issue.message)
+                if let member = issue.memberID {
+                    Button("Edit " + issue.field) { close(); workspace.editMember(member) }
+                } else {
+                    Button("Review team", action: close)
                 }
             }
-            if report.ranked.count > 1 {
-                Section {
-                    ForEach(report.ranked.dropFirst()) { pair in pairButton(pair) }
-                } header: {
-                    Text("Other combinations")
-                } footer: {
-                    Text("Showing the highest-scoring build for each of the top \(report.ranked.count) species pairs. Open a pair to inspect both sets and the trade-offs.")
-                }
+            if report.ranked.isEmpty && report.readiness.blocking.isEmpty {
+                Text("No confirmed finish in this collection with the current requirements.")
+                Button("Edit goals") { editingGoals = true }
             }
-        } else {
-            let changes = report.filterChanges(for: request, catalog: workspace.catalog)
-            if !changes.isEmpty {
-                Section("Change one filter") {
-                    ForEach(changes) { change in
-                        Button {
-                            guard model.currentReport(session, in: workspace)?.requestID == request.id else { return }
-                            model.options = change.options
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(change.title)
-                                Text(change.count == 1 ? "Restores 1 pair" : "Restores \(change.count) pairs")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
+        } footer: {
+            if !report.ranked.isEmpty {
+                Text("Counts show options in this collection. They do not affect scores.")
+            }
+        }
+        if !report.repairs.isEmpty {
+            Section("Change one requirement") {
+                ForEach(report.repairs) { repair in
+                    Button {
+                        guard current?.requestID == report.requestID else { return }
+                        model.goals = repair.constraints
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(repair.title)
+                            Text("Restores " + counts(species: repair.speciesCount, builds: repair.count, goals: repair.constraints))
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityIdentifier("finish-repair-" + Catalog.canonicalID(repair.id))
+                }
+            }
+        }
+        if !report.featured.isEmpty {
+            Section("Suggested finishes") {
+                ForEach(report.featured) { pair in
+                    FinishCard(pair: pair, catalog: catalog, report: report) { preview = pair }
+                        .accessibilityIdentifier(pair.id == report.ranked.first?.id ? "best-pair" : "featured-" + pair.id)
+                }
+                if report.ranked.count > report.featured.count {
+                    NavigationLink("All \(report.ranked.count) finishes") {
+                        FinishList(report: report, catalog: catalog, preview: $preview)
+                    }
+                    .accessibilityIdentifier("all-finishes")
                 }
             }
         }
         if !report.reasons.isEmpty {
-            DisclosureGroup("Excluded pairs") {
-                ForEach(report.reasons.keys.sorted { $0.label < $1.label }, id: \.self) { reason in
-                    LabeledContent(request.rejectionLabel(reason, catalog: workspace.catalog),
-                                   value: "\(report.reasons[reason, default: 0])")
+            DisclosureGroup("Why options were excluded") {
+                ForEach(report.reasons.keys.sorted(), id: \.self) { reason in
+                    LabeledContent(reason, value: "\(report.reasons[reason, default: 0])")
                 }
             }
         }
-        Text(evidence.assumptions).font(.footnote).foregroundStyle(.secondary)
+        Text(evidence.assumptions).font(.footnote)
     }
 
-    private func pairButton(_ plan: TwoPickPlan) -> some View {
-        Button { preview = plan } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach([plan.first, plan.second]) { build in
-                    HStack(spacing: 10) {
-                        PokemonSprite(workspace.catalog.effectiveSpecies(for: build.set), set: build.set, size: 44)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading) {
-                            Text(name(build)).font(.headline)
-                            let item = workspace.catalog.heldItem(build.set.item)?.name
-                            Text([build.role, item].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                LabeledContent("Together", value: points(plan.quarterPoints))
-                    .foregroundStyle(Color.accentColor).font(.headline.monospacedDigit())
-                TypingScoreSummary(score: plan.score)
-                if let gain = plan.score.strongestGain { ScoreExplanation(change: gain).font(.footnote) }
-                if let loss = plan.score.strongestLoss { ScoreExplanation(change: loss).font(.footnote) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+    /// A repair that unpins the fifth restores whole pairs. Other repairs
+    /// may still be scoped to that fifth and count only possible sixths.
+    private func counts(species: Int, builds: Int, goals: CompletionConstraints) -> String {
+        if four && goals.fifth.pinnedSet == nil && goals.sixth.pinnedSet == nil {
+            return "\(species) species pairs · \(builds) build pairs"
+        }
+        return "\(species) species · \(builds) " + (builds == 1 ? "build" : "builds")
+    }
+
+    private func countLabel(_ report: CompletionReport) -> String {
+        let prefix = four && model.goals.fifth.pinnedSet != nil ? "Compatible sixth picks · " : ""
+        return prefix + counts(species: report.speciesPairs, builds: report.eligiblePairs, goals: model.goals)
     }
 }
 
-private struct PairPreview: View {
-    let workspace: Workspace
-    let model: TwoPickModel
-    let session: PlanningSession
-    let plan: TwoPickPlan
-    let close: () -> Void
+private enum FinishSlot: String, Identifiable {
+    case fifth, sixth
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+    var title: String { self == .fifth ? "Try as fifth" : "Choose a sixth" }
+    var identifier: String { "pin-" + rawValue }
+}
+/// Show even a fifth that leaves zero sixths. Once pinned, the full report
+/// recomputes the counts with that exact build fixed in the first slot.
+private struct FinishPicker: View {
+    let slot: FinishSlot
+    let catalog: Catalog
+    let report: CompletionReport
+    let goals: CompletionConstraints
+    let choose: (String?) -> Void
+    @State private var query = ""
     @Environment(\.dismiss) private var dismiss
-    @State private var error: String?
+
+    private var builds: [CatalogSet] {
+        let pool = slot == .fifth ? report.fifths : report.sixths
+        let search = Catalog.canonicalID(query)
+        return pool.flatMap { report.sources(for: $0.id) }.filter {
+            search.isEmpty || Catalog.canonicalID(catalog.finishName($0) + $0.id + $0.purpose + $0.strategyID).contains(search)
+        }.sorted {
+            let a = catalog.finishName($0), b = catalog.finishName($1)
+            return a == b ? $0.id < $1.id : a < b
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if model.currentReport(session, in: workspace)?.requestID == plan.requestID {
-                    Section {
-                        VStack(spacing: 8) {
-                            pickSummary(plan.first, score: plan.firstScore, title: "First")
-                            pickSummary(plan.second, score: plan.secondScore, title: "Then")
-                        }
-                        LabeledContent("Combined change", value: points(plan.quarterPoints)).font(.headline)
-                        TypingScoreSummary(score: plan.score)
-                        if let roles = plan.score.quarterPoints(for: .role) {
-                            LabeledContent("Roles", value: points(roles))
-                        }
-                        if plan.evidence.isProvisional { Text(plan.evidence.explanation).font(.footnote) }
-                        Text(plan.validation.rawValue).font(.footnote.bold())
-                        if session.core != nil {
-                            Text("Applying also accepts the previewed core and locks the favorite. Undo restores the original draft in one step.")
-                        }
-                    } header: {
-                        Text(plan.evidence.label).textCase(nil)
-                    }
-                    step(plan.first, score: plan.firstScore, title: "First pick")
-                    step(plan.second, score: plan.secondScore, title: "Second pick · Change after the first")
-                    if !plan.score.gainNotes.isEmpty {
-                        Section("What you gain") {
-                            ForEach(plan.score.gainNotes, id: \.text) { ScoreNoteLabel(note: $0) }
-                        }
-                    }
-                    Section("Trade-offs") {
-                        if plan.score.warningNotes.isEmpty { Text("No losses in the assessed matchups or roles.") }
-                        ForEach(plan.score.warningNotes, id: \.text) { ScoreNoteLabel(note: $0) }
-                        ForEach([plan.first, plan.second]) { build in
-                            if !build.drawback.isEmpty {
-                                Text((workspace.catalog.effectiveSpecies(for: build.set)?.name ?? build.set.species) + " · " + build.drawback)
+                TextField("Search species or build", text: $query)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("finish-search")
+                Button("Any " + slot.rawValue + " build") { choose(nil) }
+                    .accessibilityIdentifier("unpin-" + slot.rawValue)
+                ForEach(builds) { build in
+                    Button { choose(build.id) } label: {
+                        HStack {
+                            PokemonSprite(catalog.effectiveSpecies(for: build.set), set: build.set, size: 46)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(catalog.finishName(build)).font(.headline)
+                                Text(catalog.finishDetail(build)).font(.subheadline)
+                                Text(build.set.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }.joined(separator: " · "))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                if slot == .fifth && (goals.fifth.pinnedSet == nil || goals.fifth.pinnedSet == build.id) {
+                                    let count = report.speciesCount(for: build.id)
+                                    let options = report.partners(for: build.id).count
+                                    Text("Sixth options · \(count) species · \(options) builds")
+                                        .font(.subheadline.bold())
+                                }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
-                    DisclosureGroup("Combined score evidence") {
-                        ForEach(plan.score.contributions, id: \.label) { change in ScoreExplanation(change: change) }
-                    }
-                    if plan.firstChoice != nil {
-                        Button(session.core == nil ? "Add first pick only" : "Apply core and first pick") { apply(firstOnly: true) }
-                            .accessibilityIdentifier("pair-first-only")
-                    } else {
-                        Text("The first pick needs the second to satisfy your requirements.")
-                    }
-                    Text(plan.evidence.assumptions).font(.footnote)
-                } else {
-                    ContentUnavailableView("Comparison changed", systemImage: "arrow.clockwise",
-                                           description: Text("Review the latest pairs before applying."))
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("try-" + build.id)
                 }
             }
-            .navigationTitle("Preview pair")
+            .navigationTitle(slot.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.accessibilityIdentifier("pair-cancel")
-                }
-                if model.currentReport(session, in: workspace)?.requestID == plan.requestID {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(session.core == nil ? "Add both" : "Apply team") { apply(firstOnly: false) }
-                            .accessibilityIdentifier("pair-apply")
+            .toolbar { Button("Cancel") { dismiss() } }
+        }
+    }
+}
+
+private struct FinishList: View {
+    let report: CompletionReport
+    let catalog: Catalog
+    @Binding var preview: CompletionPair?
+    @State private var query = ""
+
+    private var matches: [CompletionPair] {
+        guard !query.isEmpty else { return report.ranked }
+        let target = Catalog.canonicalID(query)
+        return report.ranked.filter { pair in
+            [pair.first, pair.second].compactMap { $0 }.contains {
+                Catalog.canonicalID(catalog.finishName($0) + $0.strategyID + $0.id).contains(target)
+            }
+        }
+    }
+
+    var body: some View {
+        List(matches) { pair in
+            FinishCard(pair: pair, catalog: catalog, report: report) { preview = pair }
+        }
+        .navigationTitle("All finishes")
+        .searchable(text: $query, prompt: "Find a species or build")
+    }
+}
+
+/// Expand evidence lazily, only for visible cards. Keep catalog guidance
+/// separate from measured changes on this particular team.
+private struct FinishCard: View {
+    let pair: CompletionPair
+    let catalog: Catalog
+    let report: CompletionReport
+    let show: () -> Void
+
+    var body: some View {
+        if let detail = try? report.preview(pair) {
+            Button(action: show) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let first = pair.first, let score = detail.firstScore {
+                        contribution(first, score: score, detail: detail)
                     }
+                    contribution(pair.second, score: detail.secondScore, detail: detail)
+                    LabeledContent("Team change", value: points(pair.quarterPoints))
+                        .font(.headline.monospacedDigit())
+                    TypingScoreSummary(score: detail.score)
+                    if let cost = detail.score.warningNotes.first {
+                        ScoreNoteLabel(note: cost).font(.footnote)
+                    } else if let build = [pair.first, pair.second].compactMap({ $0 }).first(where: { !$0.drawback.isEmpty }) {
+                        Text("Trade-off · " + build.drawback).font(.footnote)
+                    }
+                    Text(pair.evidence.label + " · " + pair.validation.rawValue)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
             }
-            .alert("Couldn’t apply changes", isPresented: Binding(get: { error != nil },
-                   set: { if !$0 { error = nil } })) { Button("OK") { error = nil } }
-            message: { Text(error ?? "") }
+            .buttonStyle(.plain)
+        } else {
+            Label("This combination needs a fresh comparison.", systemImage: "exclamationmark.triangle")
         }
     }
 
-    private func apply(firstOnly: Bool) {
-        do {
-            try model.apply(plan, firstOnly: firstOnly, session: session, in: workspace)
-            close()
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func pickSummary(_ build: CatalogSet, score: ScoreBreakdown, title: String) -> some View {
-        let species = workspace.catalog.effectiveSpecies(for: build.set)
-        return LabeledContent {
-            Text(points(score.quarterPoints)).monospacedDigit()
-        } label: {
-            HStack {
-                PokemonSprite(species, set: build.set, size: 34).accessibilityHidden(true)
-                Text(title + " · " + (species?.name ?? build.set.species))
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func step(_ build: CatalogSet, score: ScoreBreakdown, title: String) -> some View {
-        let species = workspace.catalog.effectiveSpecies(for: build.set)
-        return Section(title) {
-            BuildHeading(species: species, name: species?.name ?? build.set.species, set: build.set,
-                         heldItem: workspace.catalog.heldItem(build.set.item), score: points(score.quarterPoints))
-            Text(build.purpose)
-            SetExport(set: build.set, catalog: workspace.catalog)
-            DisclosureGroup("Score for this step") {
-                ForEach(score.contributions, id: \.label) { change in ScoreExplanation(change: change) }
+    private func contribution(_ build: CatalogSet, score: ScoreBreakdown, detail: CompletionPreview) -> some View {
+        let equipped = build.set.moves.map(catalog.resolve)
+        let supplied = equipped.filter { detail.moveProviders[$0] != nil }.compactMap { catalog.moves[$0]?.name }
+        return HStack(alignment: .top) {
+            PokemonSprite(catalog.effectiveSpecies(for: build.set), set: build.set, size: 42)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(catalog.finishName(build)).font(.headline)
+                Text(catalog.finishDetail(build)).font(.subheadline).foregroundStyle(.secondary)
+                if !supplied.isEmpty {
+                    Text("Provides " + supplied.formatted()).font(.footnote.bold())
+                } else if let gain = score.gainNotes.first {
+                    Text(gain.text).font(.footnote)
+                } else if let change = score.strongestGain {
+                    ScoreExplanation(change: change).font(.footnote)
+                } else if build.id.hasPrefix("saved/") {
+                    Text(equipped.compactMap { catalog.moves[$0]?.name }.joined(separator: " · ")).font(.footnote)
+                } else {
+                    Text("Set purpose · " + build.purpose).font(.footnote)
+                }
             }
         }
     }
