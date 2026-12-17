@@ -2,7 +2,7 @@ import PokelyticsCore
 import SwiftUI
 
 private enum BuilderSheet: String, Identifiable {
-    case add, exchange, library, starters, name
+    case add, exchange, library, starters, name, buildAround
     var id: Self { self }
 }
 
@@ -46,6 +46,7 @@ struct BuilderView: View {
         }
         .sheet(item: $route) { sheet in
             switch sheet {
+            case .buildAround: BuildAroundView(workspace: workspace)
             case .add:
                 SpeciesBrowser(workspace: workspace) { species in
                     workspace.add(PokemonSet(species: species.id))
@@ -94,6 +95,9 @@ struct BuilderView: View {
                     HStack { Text(workspace.team.name).font(.title2.bold()); Spacer(); Image(systemName: "pencil") }
                 }
                 LabeledContent("Gen 9 OU singles", value: "\(workspace.team.members.count) / 6")
+                Button { route = .buildAround } label: {
+                    Label("Build Around", systemImage: "star.circle")
+                }.accessibilityIdentifier("build-around")
                 if workspace.needsCatalogReview {
                     VStack(alignment: .leading) {
                         Text("This team uses an earlier catalog. Review its sets and local validation.")
