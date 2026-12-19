@@ -210,7 +210,9 @@ extension JourneyTests {
         tap("adaptive-confirm", pane: .centered)
         XCTAssertTrue(app.buttons["adaptive-confirm"].firstMatch.waitForNonExistence(timeout: 10))
         let top = app.buttons["adaptive-top-preview"].firstMatch
-        scroll(until: top, pane: plannerPane, upward: false)
+        // Compact layouts insert the comparison heading and save confirmation
+        // before the results. On iPad the same preview stays above the action.
+        scroll(until: top, pane: plannerPane, upward: app.frame.width <= 700)
         top.tap()
         tap("pair-apply")
         XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))

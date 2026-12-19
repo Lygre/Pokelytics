@@ -6,7 +6,7 @@
 
 Start in **Builder** or **Insights**. With one to three members, choose **Next teammate** for a single addition or **Plan the remaining slots** for a complete proposal. The latter retains up to 12 four-member cores by default, considers every legal finish for each retained core and reports the skipped branches. **Search wider** increases the budget. A wider search can find other plans. With four or five members, **Finish the Six → Explore finishes** checks every legal completion. At six, **Compare swaps** includes keeping the current team when it qualifies. **Keep My Six** opens the existing edit search with supported weakness and role goals.
 
-**Standard** uses the existing score. **Explore** starts with the highest Standard score on the efficient frontier and picks alternatives that differ across the selected measures. **For you** ranks the same frontier using your stated preferences. An efficient plan gives up something on at least one selected measure whenever another plan improves on it. Changing **Measures** rebuilds that frontier from every eligible plan. Changing the chart axes only rearranges the view. Use **All eligible** to see why one plan outranks another on every selected measure or ties some of them.
+**Standard** uses the existing score. **Explore** starts with the highest Standard score on the efficient frontier and picks alternatives that differ across the selected measures. **For you** ranks the same frontier using your stated preferences. On the frontier, improving one measure requires giving up ground on another. Changing **Measures** rebuilds that frontier from every eligible plan. Changing the chart axes only rearranges the view. In **All eligible**, a dominated plan points to a better option and shows where it gains.
 
 The planner uses base typing, confirmed equipped moves, role providers and the second-fastest default Speed. You can add pinned threats when all relevant evidence is available. Incomplete drafts show only supported measures and keep their unfinished fields. These comparisons do not predict win rates, successful turns or damage rolls.
 
@@ -245,6 +245,26 @@ Original Release workloads on the same Mac, median / p95 in ms across 30 warm tr
 | Three active questions | 68.4% | 0.579 | 0.275 |
 
 This only measures the simulation. For a usability check, ask six players to choose between two plans, explain a cost, undo a preference and reopen an alternative without assistance. No player data has been collected.
+
+**Simulator checks.** The iPhone 18 Pro and iPad Pro 11-inch (M5) simulators on 27.3 each passed 116 app tests and all 25 UI journeys across the full suites and targeted reruns. Corrections included scrolling a roster cell into view, distinguishing the single-copy button from Save both, and bringing changed rankings into view. The focused checks exercised the compact finish cards, chart projection, linked point list, first question and Undo. We validated nine actual UI exports per family, including the learned pair and early favorite, using the pinned Showdown validator. These counts combine the most recent successful run of each case. The full suites were not repeated in one pass after UI refinements.
+
+The committed Xcode project built unsigned for Release on the simulator. The Debug app and tests also compiled with Foundation Models disabled on the current SDK. The following measurements used optimized Release code with testability and Debug test hooks enabled, an already loaded catalog and 30 warm trials after the first. The clock ends when results reach the main actor. It excludes drawing, touch dispatch and model latency.
+
+| Simulator | Unrestricted publication, first / median / p95 in ms | Ask, answer, rerank and next question, first / median / p95 in ms |
+| --- | ---: | ---: |
+| iPhone 18 Pro | 48.18 / 35.35 / 40.93 | 3.49 / 1.39 / 1.43 |
+| iPad Pro 11-inch (M5) | 62.92 / 36.11 / 52.32 | 4.52 / 1.38 / 1.43 |
+
+For the same measurement, set `POKELYTICS_SIMULATOR_ID` to an installed destination from `xcrun simctl list devices available` and run one simulator at a time.
+
+```sh
+xcodebuild -project Pokelytics.xcodeproj -scheme Pokelytics -configuration Release \
+  -destination "platform=iOS Simulator,id=$POKELYTICS_SIMULATOR_ID" \
+  -derivedDataPath .build/PlannerPublication -parallel-testing-enabled NO -jobs 2 \
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ENABLE_TESTABILITY=YES \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
+  -only-testing:PokelyticsTests/AdaptivePerformanceTests test
+```
 
 **Device and toolchain checks**
 
