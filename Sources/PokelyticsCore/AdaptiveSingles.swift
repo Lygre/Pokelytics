@@ -16,10 +16,13 @@ extension AdaptiveEngine {
         guard request.id == report.requestID, team.catalogRevision == catalog.revision else {
             throw RecommendationFailure.stale
         }
+        guard goals.completion.fifth == CompletionSlot(), goals.completion.sixth == CompletionSlot() else {
+            throw PlanError.invalidGoal("Choose Finish the Six or Plan the remaining slots for a fifth or sixth slot requirement.")
+        }
         let context = try PlanContext(goals, pins: pins, tier: report.readiness.evidence, catalog: catalog,
                                       savedTeams: request.savedTeams, resolveAliases: request.options.scope != .catalog)
         let roster = context.original(team), original = PlanCounts(roster)
-        var pool = AdaptivePool(team: team, context: context, original: original, readiness: report.readiness) { row, catalog in
+        var pool = AdaptivePool(sourceRequestID: request.id, team: team, context: context, original: original, readiness: report.readiness) { row, catalog in
             var result = team
             if !row.isCurrent {
                 _ = try RecommendationEngine.apply(report.ranked[row.index], currentRequest: request, team: &result, catalog: catalog)

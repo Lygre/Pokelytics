@@ -8,16 +8,16 @@ private struct PartialCore {
     let providers: UInt64
     let score: Int
 
-    init(_ additions: [PlanSource], counts: PlanCounts, original: PlanCounts, context: PlanContext) {
+    init(_ additions: [PlanSource], counts: PlanCounts, basis: PlanScoreBasis, context: PlanContext) {
         generated = additions
         self.counts = counts
         key = additions.map(\.key).sorted().joined(separator: "|")
         // Never prune on a selected axis, pin, user weight or learned profile.
-        let evidence = counts.evidence(context)
+        let measured = counts.measurement(context, basis: basis)
         vector = [PlanAxis.defense, .coverage, .roles, .speed].compactMap { axis in
-            evidence[axis].map { Double($0) / axis.scale(pinCount: 0) }
+            measured.evidence[axis].map { Double($0) / axis.scale(pinCount: 0) }
         }
-        score = counts.points(from: original, profile: .init(), tier: context.tier)
+        score = measured.points
         var mask = UInt64(counts.confirmed.moves)
         if context.goals.completion.differentProviders && counts.confirmed.split { mask |= 1 << 2 }
         for (i, role) in UtilityRole.allCases.enumerated()
@@ -119,7 +119,7 @@ extension AdaptiveEngine {
                                       savedTeams: request.savedTeams)
         let original = PlanCounts(context.original(team))
         let ids = (0..<max(0, 4 - team.members.count)).map { _ in UUID() } + [request.fifthID, request.sixthID]
-        var pool = AdaptivePool(team: team, context: context, original: original, readiness: readiness) { row, live in
+        var pool = AdaptivePool(sourceRequestID: request.id, team: team, context: context, original: original, readiness: readiness) { row, live in
             try request.revalidate(row, ids: ids, readiness: readiness, catalog: live)
         }
         pool.bounds = PlanBounds(width: width, examined: 0, skipped: 0, cores: 0)
@@ -140,6 +140,8 @@ extension AdaptiveEngine {
         let candidates = try compiled.candidates(for: preliminary, catalog: catalog)
         var sources = [String: PlanSource](), prefixChoices = [PlanSource]()
         var attainable = original.matches
+        let reserve = options.fifth != CompletionSlot() || options.sixth != CompletionSlot()
+        var fifths = [PlanSource](), sixths = [PlanSource]()
         for candidate in candidates {
             try Task.checkCancellation()
             for (position, item) in candidate.sources.enumerated() {
@@ -149,6 +151,12 @@ extension AdaptiveEngine {
                 sources[record.id] = source
                 attainable |= source.matches
                 if position == 0 { prefixChoices.append(source) }
+            }
+            if reserve {
+                let a = candidate.build(for: options.fifth).source
+                let b = candidate.build(for: options.sixth).source
+                if options.fifth.accepts(a), let source = sources[a.record.id] { fifths.append(source) }
+                if options.sixth.accepts(b), let source = sources[b.record.id] { sixths.append(source) }
             }
         }
         guard attainable == context.requiredMask else {
@@ -163,7 +171,24 @@ extension AdaptiveEngine {
             }
         }
         prefixChoices.removeAll { reserved.contains($0.number) }
-        var beam = [PartialCore([], counts: original, original: original, context: context)]
+
+        // Slot requirements are reserved for the tail. Reject a partial core
+        // only when it would consume the last legal assignment. An anywhere
+        // requirement can otherwise pull the only sixth-slot provider forward.
+        func keepsAssignment(_ core: PartialCore) throws -> Bool {
+            guard reserve else { return true }
+            for a in fifths where core.accepts(a) {
+                try Task.checkCancellation()
+                for b in sixths where a.number != b.number && core.accepts(b) {
+                    let name = a.record.set.nickname
+                    if name == nil || name == "" || name != b.record.set.nickname { return true }
+                }
+            }
+            return false
+        }
+        let partial = PlanScoreBasis(original, profile: .init(), tier: context.tier)
+        let standard = PlanScoreBasis(original, profile: options.profile, tier: context.tier)
+        var beam = [PartialCore([], counts: original, basis: partial, context: context)]
         var examined = 0, skipped = 0
         for _ in team.members.count..<4 {
             var next = [PartialCore](), seen = Set<String>()
@@ -176,8 +201,8 @@ extension AdaptiveEngine {
                     // A weakness count can only increase as we add members.
                     // Move, provider and Speed conditions wait until the end.
                     guard counts.exceeds(goals.weaknessCaps).isEmpty else { continue }
-                    let child = PartialCore(parent.generated + [candidate], counts: counts, original: original, context: context)
-                    if seen.insert(child.key).inserted { next.append(child) }
+                    let child = PartialCore(parent.generated + [candidate], counts: counts, basis: partial, context: context)
+                    if seen.insert(child.key).inserted, try keepsAssignment(child) { next.append(child) }
                 }
             }
             examined += next.count
@@ -211,16 +236,19 @@ extension AdaptiveEngine {
                 if options.sixth == CompletionSlot() { free.append(b.key) } else { slots += "|6=" + b.key }
                 let key = free.sorted().joined(separator: "|") + slots
                 guard seen.insert(key).inserted else { return }
-                let points = counts.points(from: original, profile: options.profile, tier: readiness.evidence)
-                pool.append(core.generated + [a, b], key: key, evidence: counts.evidence(context), points: points, index: pool.rows.count)
+                let measured = counts.measurement(context, basis: standard)
+                pool.append(core.generated + [a, b], key: key, evidence: measured.evidence,
+                            points: measured.points, index: pool.rows.count)
                 if pool.rows.count == 1, let row = pool.rows.first { onFirst?(row) }
             }
             examined += totals.evaluated
         }
         pool.bounds = PlanBounds(width: width, examined: examined, skipped: skipped, cores: beam.count)
         if !pool.rows.isEmpty { pool.message = nil }
+        var compared = 0
         try pool.rows.sort {
-            try Task.checkCancellation()
+            compared += 1
+            if compared.isMultiple(of: 128) { try Task.checkCancellation() }
             return $0.quarterPoints == $1.quarterPoints ? $0.key < $1.key : $0.quarterPoints > $1.quarterPoints
         }
         try Task.checkCancellation()

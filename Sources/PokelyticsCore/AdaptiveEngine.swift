@@ -7,7 +7,9 @@ public struct PlanHandle: Hashable, Sendable {
     fileprivate let position: Int
 }
 
-public struct PlanRow: Identifiable, Sendable {
+/// Immutable rows are shared between Standard order, all vector groups and
+/// previews. A bounded pool can contain tens of thousands of these objects.
+public final class PlanRow: Identifiable, Sendable {
     public let id: PlanHandle
     /// Stable canonical identity for ties and deduplication. Display and apply
     /// the actual oriented sources below, never the sorted canonical key.
@@ -18,6 +20,17 @@ public struct PlanRow: Identifiable, Sendable {
     public let index: Int
     public let outgoingID: UUID?
     let sources: [PlanSource]
+
+    fileprivate init(id: PlanHandle, key: String, evidence: PlanEvidence, quarterPoints: Int, index: Int,
+                     outgoingID: UUID?, sources: [PlanSource]) {
+        self.id = id
+        self.key = key
+        self.evidence = evidence
+        self.quarterPoints = quarterPoints
+        self.index = index
+        self.outgoingID = outgoingID
+        self.sources = sources
+    }
 
     public var isCurrent: Bool { sources.isEmpty }
     public var incoming: [CatalogSet] { sources.map(\.record) }
@@ -39,6 +52,9 @@ public struct AdaptiveRepair: Identifiable, Sendable {
 /// Only the immutable source request can reconstruct an applied roster.
 public struct AdaptivePool: Sendable {
     public let requestID = UUID()
+    /// The originating Standard report may refresh while a preview is open.
+    /// A row index is meaningful only for that particular immutable report.
+    public let sourceRequestID: UUID
     public let readiness: RecommendationReadiness
     public let goals: AdaptiveGoals
     public let pins: [ThreatTarget]
@@ -54,8 +70,9 @@ public struct AdaptivePool: Sendable {
     private let requiredBuilds: Set<String>
     private let resolve: @Sendable (PlanRow, Catalog) throws -> Team
 
-    init(team: Team, context: PlanContext, original: PlanCounts, readiness: RecommendationReadiness,
+    init(sourceRequestID: UUID, team: Team, context: PlanContext, original: PlanCounts, readiness: RecommendationReadiness,
          resolve: @escaping @Sendable (PlanRow, Catalog) throws -> Team) {
+        self.sourceRequestID = sourceRequestID
         self.team = team
         self.resolve = resolve
         goals = context.goals
@@ -137,7 +154,7 @@ public enum AdaptiveEngine {
         let context = try PlanContext(goals, pins: pins, tier: report.readiness.evidence,
                                       catalog: report.catalog, savedTeams: request.savedTeams)
         let original = PlanCounts(context.original(team))
-        var pool = AdaptivePool(team: team, context: context, original: original, readiness: report.readiness) { row, catalog in
+        var pool = AdaptivePool(sourceRequestID: request.id, team: team, context: context, original: original, readiness: report.readiness) { row, catalog in
             var result = team
             try report.apply(report.ranked[row.index], currentRequest: request, team: &result, catalog: catalog)
             return result
