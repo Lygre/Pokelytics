@@ -1,0 +1,2159 @@
+{
+  "schema_version": 1,
+  "reference": "Proposed metrics computed independently from the pinned catalog. No Swift execution or Showdown validation implied.",
+  "source": {
+    "repository": "Lygre/Pokelytics-Rebuild",
+    "commit": "bf0b8056951a03d62194cd6aa6e90c9fee043c18",
+    "catalog_content_revision": "10a37449d4ee78445987a9139a31455fb5e2841540e65c7b2ca639a20914d775",
+    "format": "gen9ou",
+    "scope": "catalog",
+    "fixed_core": [
+      "dragonite-dance",
+      "primarina-pivot",
+      "kingambit-endgame",
+      "dragapult-specs"
+    ],
+    "active_pins": [],
+    "evidence": "complete",
+    "pool_size": 115,
+    "evaluated_unordered_pairs": 6555
+  },
+  "objectives": [
+    "negative_sum_base_type_risk",
+    "total_coverage_quarter_points",
+    "sum_utility_providers_capped_at_two_per_role",
+    "second_highest_effective_speed_default_conditions"
+  ],
+  "ordering": "All larger is better. Each unordered pair is sorted by build ID for testing only. The vector list uses ascending signed lexicographic order. For equal utilities rounded to 12 decimal places, top_vector is the first by this order and top_pairs are its builds. Show all co_maximizing_vectors as tied.",
+  "model": {
+    "grid_denominator": 10,
+    "hypotheses": 84,
+    "prior": "uniform over positive compositions",
+    "scales": [
+      4,
+      8,
+      2,
+      80
+    ],
+    "beta": 4,
+    "entropy_unit": "bits",
+    "shortlist_limit": 24,
+    "numeric_tolerance": 1e-08
+  },
+  "cases": {
+    "unrestricted": {
+      "eligible_pairs": 6510,
+      "distinct_vectors": 3558,
+      "frontier_vectors": 63,
+      "frontier_pairs": 77,
+      "frontier": [
+        {
+          "vector": [
+            -33,
+            93,
+            0,
+            525
+          ],
+          "unordered_pairs": [
+            [
+              "latias-wish",
+              "meowscarada-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -25,
+            98,
+            3,
+            379
+          ],
+          "unordered_pairs": [
+            [
+              "meowscarada-spikes",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -24,
+            97,
+            0,
+            463
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "meowscarada-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -23,
+            91,
+            0,
+            525
+          ],
+          "unordered_pairs": [
+            [
+              "meowscarada-scarf",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -23,
+            97,
+            3,
+            379
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "meowscarada-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -23,
+            103,
+            2,
+            364
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "ironvaliant-mixed"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -23,
+            104,
+            0,
+            364
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-meteor",
+              "ironvaliant-mixed"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            87,
+            0,
+            525
+          ],
+          "unordered_pairs": [
+            [
+              "latias-wish",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            101,
+            3,
+            348
+          ],
+          "unordered_pairs": [
+            [
+              "ninetalesalola-veil",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            103,
+            1,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "ironhands-drain",
+              "ironmoth-toxic"
+            ],
+            [
+              "ironhands-drum",
+              "ironmoth-toxic"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            96,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            97,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            98,
+            3,
+            348
+          ],
+          "unordered_pairs": [
+            [
+              "hippowdon-sand",
+              "ninetalesalola-veil"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            100,
+            0,
+            439
+          ],
+          "unordered_pairs": [
+            [
+              "gholdengo-scarf",
+              "landorustherian-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            101,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            102,
+            1,
+            375
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "tornadustherian-rain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            102,
+            2,
+            324
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "ironcrown-specs"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            103,
+            1,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "hawlucha-electric",
+              "irontreads-lead"
+            ],
+            [
+              "hawlucha-seed",
+              "irontreads-lead"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            95,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            99,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "irontreads-lead"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            102,
+            2,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "ironhands-drain"
+            ],
+            [
+              "excadrill-spin",
+              "ironhands-drum"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            103,
+            2,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "ironhands-drain"
+            ],
+            [
+              "glimmora-lead",
+              "ironhands-drum"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            105,
+            1,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "greattusk-offensive",
+              "zapdos-rain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            95,
+            3,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "ironmoth-toxic",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            97,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            101,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            102,
+            1,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "ironmoth-toxic",
+              "thundurustherian-plot"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            93,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            94,
+            3,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "espeon-screens",
+              "glimmora-lead"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            94,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            98,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            101,
+            2,
+            364
+          ],
+          "unordered_pairs": [
+            [
+              "ironvaliant-mixed",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            102,
+            1,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "corviknight-press",
+              "irontreads-lead"
+            ],
+            [
+              "irontreads-lead",
+              "skarmory-press"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            102,
+            2,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "ironhands-drain",
+              "torkoal-sun"
+            ],
+            [
+              "ironhands-drum",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            89,
+            4,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "skarmory-spikes",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            3,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "maushold-tidy",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            98,
+            0,
+            447
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "rotomwash-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            100,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "pincurchin-terrain",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            101,
+            1,
+            370
+          ],
+          "unordered_pairs": [
+            [
+              "cinderace-band",
+              "pincurchin-terrain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            101,
+            2,
+            331
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "thundurustherian-plot"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            102,
+            1,
+            331
+          ],
+          "unordered_pairs": [
+            [
+              "clodsire-unaware",
+              "thundurustherian-plot"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            103,
+            0,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "ironhands-drain",
+              "landorustherian-scarf"
+            ],
+            [
+              "ironhands-drum",
+              "landorustherian-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            96,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            99,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            100,
+            2,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-meteor",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            102,
+            0,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "corviknight-press",
+              "landorustherian-scarf"
+            ],
+            [
+              "landorustherian-scarf",
+              "skarmory-press"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            92,
+            3,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "maushold-tidy"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            92,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "glimmora-lead"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            95,
+            0,
+            463
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            95,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "landorustherian-scarf"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            97,
+            3,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "pincurchin-terrain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            98,
+            1,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "pincurchin-terrain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            100,
+            1,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "corviknight-press",
+              "pincurchin-terrain"
+            ],
+            [
+              "pincurchin-terrain",
+              "skarmory-press"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -15,
+            101,
+            0,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "scizor-band"
+            ],
+            [
+              "landorustherian-scarf",
+              "scizor-dance"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            85,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            85,
+            3,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "maushold-tidy"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            86,
+            1,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            86,
+            2,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "maushold-tidy"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            86,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "clefable-rocks"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            91,
+            0,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "ogerponwellspring-dance",
+              "zoroarkhisui-trick"
+            ],
+            [
+              "scizor-band",
+              "zoroarkhisui-trick"
+            ],
+            [
+              "scizor-dance",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            91,
+            1,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "maushold-tidy",
+              "ogerponwellspring-dance"
+            ],
+            [
+              "maushold-tidy",
+              "scizor-band"
+            ],
+            [
+              "maushold-tidy",
+              "scizor-dance"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            98,
+            2,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "ogerponwellspring-dance"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -14,
+            99,
+            0,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-meteor",
+              "ogerponwellspring-dance"
+            ]
+          ]
+        }
+      ]
+    },
+    "rock_spin": {
+      "eligible_pairs": 499,
+      "distinct_vectors": 396,
+      "frontier_vectors": 24,
+      "frontier_pairs": 27,
+      "frontier": [
+        {
+          "vector": [
+            -25,
+            98,
+            3,
+            379
+          ],
+          "unordered_pairs": [
+            [
+              "meowscarada-spikes",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            101,
+            3,
+            348
+          ],
+          "unordered_pairs": [
+            [
+              "ninetalesalola-veil",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            102,
+            2,
+            324
+          ],
+          "unordered_pairs": [
+            [
+              "ironcrown-specs",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            96,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            97,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            101,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            95,
+            3,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "espeon-screens",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            95,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            102,
+            2,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "ironhands-drain"
+            ],
+            [
+              "excadrill-spin",
+              "ironhands-drum"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            97,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            101,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-scarf",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            93,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            94,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "skarmory-spikes"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            96,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "pincurchin-terrain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            97,
+            3,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "pincurchin-terrain"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            101,
+            2,
+            364
+          ],
+          "unordered_pairs": [
+            [
+              "ironvaliant-mixed",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            102,
+            2,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "ironhands-drain",
+              "torkoal-sun"
+            ],
+            [
+              "ironhands-drum",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            85,
+            4,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            2,
+            421
+          ],
+          "unordered_pairs": [
+            [
+              "torkoal-sun",
+              "zoroarkhisui-trick"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            3,
+            353
+          ],
+          "unordered_pairs": [
+            [
+              "maushold-tidy",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            4,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "torkoal-sun"
+            ],
+            [
+              "klefki-screens",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            100,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "pincurchin-terrain",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            89,
+            3,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-helmet",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            99,
+            2,
+            350
+          ],
+          "unordered_pairs": [
+            [
+              "ogerponwellspring-dance",
+              "torkoal-sun"
+            ]
+          ]
+        }
+      ]
+    },
+    "rock_spin_distinct": {
+      "eligible_pairs": 124,
+      "distinct_vectors": 118,
+      "frontier_vectors": 19,
+      "frontier_pairs": 19,
+      "frontier": [
+        {
+          "vector": [
+            -21,
+            96,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            97,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            101,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            95,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            98,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "torkoal-sun",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            93,
+            4,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "tentacruel-spin",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            94,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -19,
+            97,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            89,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            90,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            90,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "excadrill-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            91,
+            3,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "excadrill-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            95,
+            3,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            96,
+            2,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            97,
+            3,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            85,
+            4,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            4,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            94,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            89,
+            3,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-helmet",
+              "tentacruel-spin"
+            ]
+          ]
+        }
+      ]
+    },
+    "rock_spin_distinct_max_two_ground_weak": {
+      "eligible_pairs": 91,
+      "distinct_vectors": 86,
+      "frontier_vectors": 22,
+      "frontier_pairs": 22,
+      "frontier": [
+        {
+          "vector": [
+            -24,
+            95,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "greattusk-offensive",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -24,
+            95,
+            4,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "greattusk-bulky"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -24,
+            96,
+            3,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -24,
+            100,
+            3,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            99,
+            2,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "quaquaval-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -22,
+            99,
+            3,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "greattusk-offensive",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            94,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-support",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            95,
+            3,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "excadrill-spin",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -21,
+            96,
+            2,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "irontreads-lead",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            96,
+            4,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "hippowdon-sand",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -20,
+            98,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "torkoal-sun",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            89,
+            4,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            90,
+            3,
+            342
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "irontreads-support"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            90,
+            4,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "excadrill-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            91,
+            3,
+            302
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "excadrill-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            95,
+            3,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            96,
+            2,
+            300
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "greattusk-offensive"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -18,
+            97,
+            3,
+            298
+          ],
+          "unordered_pairs": [
+            [
+              "glimmora-lead",
+              "tsareena-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            85,
+            4,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "tentacruel-spin"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            93,
+            4,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "blissey-support",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -17,
+            94,
+            3,
+            259
+          ],
+          "unordered_pairs": [
+            [
+              "clefable-rocks",
+              "torkoal-sun"
+            ]
+          ]
+        },
+        {
+          "vector": [
+            -16,
+            89,
+            3,
+            328
+          ],
+          "unordered_pairs": [
+            [
+              "landorustherian-helmet",
+              "tentacruel-spin"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "first_questions": {
+    "rock_spin": {
+      "before": {
+        "mean_weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "top_vector": [
+          -19,
+          101,
+          2,
+          421
+        ],
+        "top_pairs": [
+          [
+            "landorustherian-scarf",
+            "torkoal-sun"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -19,
+            101,
+            2,
+            421
+          ]
+        ]
+      },
+      "pair_count": 276,
+      "information_bits": 0.318233129264742,
+      "model_choice_probability_a": 0.46957724580711896,
+      "a": [
+        -25,
+        98,
+        3,
+        379
+      ],
+      "b": [
+        -17,
+        85,
+        4,
+        328
+      ],
+      "after_a": {
+        "mean_weights": [
+          0.17335044811075154,
+          0.3196539548361347,
+          0.22612332945423821,
+          0.2808722675988756
+        ],
+        "top_vector": [
+          -19,
+          101,
+          2,
+          421
+        ],
+        "top_pairs": [
+          [
+            "landorustherian-scarf",
+            "torkoal-sun"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -19,
+            101,
+            2,
+            421
+          ]
+        ]
+      },
+      "after_b": {
+        "mean_weights": [
+          0.3178569785779115,
+          0.18833614411716623,
+          0.27113774551580744,
+          0.22266913178911485
+        ],
+        "top_vector": [
+          -19,
+          101,
+          2,
+          421
+        ],
+        "top_pairs": [
+          [
+            "landorustherian-scarf",
+            "torkoal-sun"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -19,
+            101,
+            2,
+            421
+          ]
+        ]
+      }
+    },
+    "rock_spin_distinct": {
+      "before": {
+        "mean_weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "top_vector": [
+          -21,
+          101,
+          3,
+          342
+        ],
+        "top_pairs": [
+          [
+            "irontreads-lead",
+            "torkoal-sun"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -21,
+            101,
+            3,
+            342
+          ],
+          [
+            -20,
+            95,
+            4,
+            342
+          ]
+        ]
+      },
+      "pair_count": 171,
+      "information_bits": 0.23501462987886468,
+      "model_choice_probability_a": 0.6002596340307439,
+      "a": [
+        -21,
+        101,
+        3,
+        342
+      ],
+      "b": [
+        -17,
+        85,
+        4,
+        328
+      ],
+      "after_a": {
+        "mean_weights": [
+          0.20922906084956297,
+          0.30666523714787064,
+          0.22835684433550615,
+          0.25574885766706035
+        ],
+        "top_vector": [
+          -21,
+          101,
+          3,
+          342
+        ],
+        "top_pairs": [
+          [
+            "irontreads-lead",
+            "torkoal-sun"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -21,
+            101,
+            3,
+            342
+          ]
+        ]
+      },
+      "after_b": {
+        "mean_weights": [
+          0.3112226112171351,
+          0.164910133155624,
+          0.28249987693121464,
+          0.24136737869602629
+        ],
+        "top_vector": [
+          -18,
+          89,
+          4,
+          342
+        ],
+        "top_pairs": [
+          [
+            "blissey-support",
+            "irontreads-support"
+          ]
+        ],
+        "co_maximizing_vectors": [
+          [
+            -18,
+            89,
+            4,
+            342
+          ]
+        ]
+      }
+    }
+  },
+  "checks": {
+    "rock_spin_move_access_after_any_one_loss": 6,
+    "pivot_rotom_wash_as_fifth": {
+      "rock_spin": [
+        "excadrill-spin",
+        "greattusk-bulky",
+        "irontreads-support",
+        "torkoal-sun"
+      ],
+      "rock_spin_distinct": []
+    }
+  }
+}
