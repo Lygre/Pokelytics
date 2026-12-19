@@ -156,6 +156,7 @@ struct AdaptiveView: View {
                 }
                 Picker("Order", selection: $model.order) {
                     Text("Explore").tag(PlanOrder.explore)
+                    if model.learning.eligible { Text("For you").tag(PlanOrder.personal) }
                     Text("Standard").tag(PlanOrder.standard)
                 }.pickerStyle(.segmented)
                 Text(model.order == .standard ? "Standard uses your type and role priorities." :
@@ -164,6 +165,7 @@ struct AdaptiveView: View {
             }
         } header: { Text("Trade-offs") }
         if !pool.rows.isEmpty {
+            PreferenceControls(model: model).disabled(model.pending)
             if !wide && front.axes.count > 1 {
                 DisclosureGroup("Trade-off chart") { FrontierPlot(model: model, frontier: front).id(front.axes) }
             }
@@ -197,6 +199,8 @@ struct AdaptiveView: View {
         switch sheet {
         case .goals:
             CompletionGoalsView(workspace: model.workspace, goals: model.draft.completion) { model.draft.completion = $0 }
+        case .question(let question):
+            PreferenceQuestionView(model: model, question: question)
         case .compare:
             ComparisonView(model: model)
         case .preview(let row):
@@ -224,7 +228,17 @@ struct ComparisonView: View {
                     ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
                         Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     }
-                    PlanDifferences(model: model, a: model.selected[0], b: model.selected[1])
+                    let a = model.selected[0], b = model.selected[1]
+                    PlanDifferences(model: model, a: a, b: b)
+                    if let left = a.vector(axes: model.axes), let right = b.vector(axes: model.axes), model.learning.eligible {
+                        Section("Estimated advantage of B · For you") {
+                            let delta = model.learning.contributions(right, over: left)
+                            ForEach(Array(delta.enumerated()), id: \.offset) { i, contribution in
+                                LabeledContent(model.axes[i].label, value: String(format: "%+.3f", contribution))
+                            }
+                            Text("Positive values favor B. These terms add up to the estimated preference gap.").font(.footnote)
+                        }
+                    }
                 } else { Text("This comparison expired. Refresh and choose two plans.") }
             }
             .navigationTitle("Compare plans")

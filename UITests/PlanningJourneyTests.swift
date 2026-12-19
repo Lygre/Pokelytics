@@ -191,5 +191,17 @@ extension JourneyTests {
         let count = app.staticTexts["adaptive-count"].firstMatch
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
         capture("Adaptive results")
+        tap("adaptive-help")
+        tap("prefer-b", pane: .centered)
+        let leader = app.staticTexts["adaptive-leader"].firstMatch
+        XCTAssertTrue(leader.waitForExistence(timeout: 10))
+        XCTAssertTrue(leader.label.contains("Blissey + Iron Treads"))
+        tap("adaptive-compare-winner")
+        tap("Done")
+        tap("adaptive-top-preview")
+        tap("pair-apply")
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        tap("Undo last edit", pane: .roster)
+        openPlanner()
     }
 }
