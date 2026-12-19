@@ -154,6 +154,11 @@ private struct PlannerEntry: View {
                     Label("Finish the Six", systemImage: "person.2.badge.plus")
                 }
                 .accessibilityIdentifier("builder-lookahead")
+            } else {
+                Button(action: actions.showFinish) {
+                    Label(workspace.team.members.count == 6 ? "Compare swaps" : "Explore team plans", systemImage: "chart.xyaxis.line")
+                }
+                .accessibilityIdentifier("builder-adaptive")
             }
         }
     }

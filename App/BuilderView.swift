@@ -52,7 +52,11 @@ struct BuilderView: View {
         }
         .fullScreenCover(item: $planning) { session in
             NavigationStack {
-                TwoPickView(workspace: workspace, session: session) { planning = nil }
+                if (4...5).contains(session.original.members.count) {
+                    TwoPickView(workspace: workspace, session: session) { planning = nil }
+                } else {
+                    AdaptiveView(workspace: workspace, close: { planning = nil })
+                }
             }
         }
         .sheet(item: $route) { sheet in
@@ -118,6 +122,9 @@ struct BuilderView: View {
                 BuilderPicks(workspace: workspace, actions: actions)
             }
 
+            if workspace.team.members.isEmpty {
+                Button("Start with a favorite", action: actions.showFinish).accessibilityIdentifier("builder-adaptive")
+            }
             OverviewSummary(workspace: workspace)
 
             Section("Roster") {

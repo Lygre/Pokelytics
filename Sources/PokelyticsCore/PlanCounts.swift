@@ -26,7 +26,7 @@ final class PlanSource: Sendable {
         goals = GoalEvidence(features: features, equipped: moves, goals: context.moves)
         var mask: UInt64 = 0
         for (i, name) in context.requiredSpecies.enumerated() where name == species { mask |= 1 << i }
-        for (i, name) in context.requiredBuilds.enumerated() where name == key || name == record.id {
+        for (i, name) in context.requiredBuilds.enumerated() where name == key {
             mask |= 1 << (context.requiredSpecies.count + i)
         }
         matches = mask
@@ -65,7 +65,8 @@ struct PlanContext {
     let invalidPin: Bool
     private let proofs: [PokemonSet: String]
 
-    init(_ goals: AdaptiveGoals, pins: [ThreatTarget], tier: RecommendationEvidence, catalog: Catalog) throws {
+    init(_ goals: AdaptiveGoals, pins: [ThreatTarget], tier: RecommendationEvidence, catalog: Catalog,
+         savedTeams: [Team] = [], resolveAliases: Bool = false) throws {
         self.goals = goals
         self.catalog = catalog
         self.tier = tier
@@ -86,22 +87,35 @@ struct PlanContext {
             throw PlanError.invalidGoal("Choose one to six special attackers and a valid Speed benchmark.")
         }
         requiredSpecies = Set(goals.requiredSpecies.map(catalog.resolve)).sorted()
-        requiredBuilds = goals.requiredBuilds.sorted()
+        // An anywhere requirement names an exact set, even if the player
+        // selected it in the saved-source picker. Resolve only proven aliases.
+        // A slot pin still names that exact source and is never canonicalized.
+        let aliases = goals.requiredBuilds.filter { $0.hasPrefix("saved/") }
+        var map = [PokemonSet: String]()
+        if resolveAliases || !goals.requiredBuilds.isEmpty {
+            for record in catalog.sets where record.validated {
+                try Task.checkCancellation()
+                guard resolveAliases || !aliases.isEmpty || goals.requiredBuilds.contains(record.id) else { continue }
+                let key = RecommendationEngine.validationKey(record.set, catalog: catalog)
+                map[key] = min(record.id, map[key] ?? record.id)
+            }
+        }
+        proofs = map
+        var names = goals.requiredBuilds
+        for alias in aliases {
+            let parts = alias.split(separator: "/")
+            guard parts.count == 3,
+                  let owner = savedTeams.first(where: { $0.id.uuidString == parts[1] && $0.formatID == "gen9ou" }),
+                  let member = owner.members.first(where: { $0.id.uuidString == parts[2] }),
+                  let proof = map[RecommendationEngine.validationKey(member.set, catalog: catalog)] else { continue }
+            names.remove(alias)
+            names.insert(proof)
+        }
+        requiredBuilds = names.sorted()
         guard requiredSpecies.count <= 6, requiredBuilds.count <= 6 else {
             throw PlanError.invalidGoal("At most six teammates can be required.")
         }
         requiredMask = (1 << (requiredSpecies.count + requiredBuilds.count)) - 1
-        if goals.requiredBuilds.isEmpty {
-            proofs = [:]
-            return
-        }
-        var map = [PokemonSet: String]()
-        for record in catalog.sets.sorted(by: { $0.id < $1.id }) where record.validated {
-            try Task.checkCancellation()
-            let key = RecommendationEngine.validationKey(record.set, catalog: catalog)
-            if map[key] == nil { map[key] = record.id }
-        }
-        proofs = map
     }
 
     func source(_ record: CatalogSet, features: MemberFeatures? = nil, key: String? = nil) -> PlanSource {
@@ -172,7 +186,7 @@ struct PlanCounts {
         for (i, counts) in types.enumerated() {
             risk += counts.risk
             coverage += counts.coverage
-            weak[i] = UInt8(counts.weak)
+            weak[i] = UInt8(clamping: counts.weak)
         }
         for i in UtilityRole.allCases.indices { depth += min(2, Int(roles[i])) }
         for i in context.pins.indices {

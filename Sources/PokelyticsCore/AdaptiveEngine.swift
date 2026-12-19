@@ -51,6 +51,7 @@ public struct AdaptivePool: Sendable {
     public private(set) var threatLimitation: String?
     public private(set) var supported: [PlanAxis]
     private let team: Team
+    private let requiredBuilds: Set<String>
     private let resolve: @Sendable (PlanRow, Catalog) throws -> Team
 
     init(team: Team, context: PlanContext, original: PlanCounts, readiness: RecommendationReadiness,
@@ -58,6 +59,7 @@ public struct AdaptivePool: Sendable {
         self.team = team
         self.resolve = resolve
         goals = context.goals
+        requiredBuilds = Set(context.requiredBuilds)
         self.readiness = readiness
         pins = context.pins
         baseline = original.evidence(context)
@@ -94,8 +96,10 @@ public struct AdaptivePool: Sendable {
         return try ParetoFrontier(rows: rows, axes: axes, pins: pins.count)
     }
 
+    // The position is assigned once on insertion. Sorting a bounded pool
+    // changes only display order. No row leaves a published request.
     public func contains(_ row: PlanRow) -> Bool {
-        row.id.requestID == requestID && rows.indices.contains(row.id.position) && rows[row.id.position].id == row.id
+        row.id.requestID == requestID && rows.indices.contains(row.id.position)
     }
 
     /// The UI checks the current saved-source, favorite and edit generations.
@@ -104,7 +108,9 @@ public struct AdaptivePool: Sendable {
     public func proposed(_ row: PlanRow, team: Team, catalog: Catalog) throws -> Team {
         guard team == self.team, team.catalogRevision == catalog.revision, contains(row) else { throw RecommendationFailure.stale }
         let result = try resolve(row, catalog)
-        let context = try PlanContext(goals, pins: pins, tier: readiness.evidence, catalog: catalog)
+        var canonical = goals
+        canonical.requiredBuilds = requiredBuilds
+        let context = try PlanContext(canonical, pins: pins, tier: readiness.evidence, catalog: catalog)
         let counts = PlanCounts(context.original(result))
         guard counts.meetsRequirements(context), counts.exceeds(goals.weaknessCaps).isEmpty,
               counts.evidence(context) == row.evidence else { throw RecommendationFailure.noLongerEligible }
@@ -128,7 +134,8 @@ public enum AdaptiveEngine {
         try Task.checkCancellation()
         let request = report.request, team = request.team
         guard request.constraints == goals.completion else { throw RecommendationFailure.stale }
-        let context = try PlanContext(goals, pins: pins, tier: report.readiness.evidence, catalog: report.catalog)
+        let context = try PlanContext(goals, pins: pins, tier: report.readiness.evidence,
+                                      catalog: report.catalog, savedTeams: request.savedTeams)
         let original = PlanCounts(context.original(team))
         var pool = AdaptivePool(team: team, context: context, original: original, readiness: report.readiness) { row, catalog in
             var result = team
@@ -155,6 +162,12 @@ public enum AdaptiveEngine {
         if pool.rows.isEmpty {
             pool.message = report.message ?? "No confirmed finish meets every requirement."
             pool.redundantCaps.removeAll()
+            pool.repairs = try goals.repairs(for: report)
+            if report.repairs.contains(where: { original in !pool.repairs.contains(where: { $0.id == original.id }) }) {
+                // Original diagnostics can recommend a relaxation that no
+                // longer works once the additional filters are applied.
+                pool.message = "No confirmed finish meets every requirement. Review the pinned slots and final goals together."
+            }
         }
         return pool
     }

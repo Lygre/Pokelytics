@@ -7,6 +7,8 @@ struct FixIntent: Identifiable {
     let metric: AnalysisIntent
     let context: AnalysisContext
     let protecting: Set<UUID>
+    var desired: Int?
+    var requirements: [EditGoal] = []
 }
 
 /// A reorder or ordinary field edit can preserve a player's preferences.
@@ -25,9 +27,11 @@ extension Workspace {
                     pins: analysis.pins(for: team.id), intent: fixIntent?.id, anchor: anchor?.id)
     }
 
-    func requestFix(_ intent: AnalysisIntent, context: AnalysisContext, protecting: Set<UUID> = []) {
+    func requestFix(_ intent: AnalysisIntent, context: AnalysisContext, protecting: Set<UUID> = [],
+                    desired: Int? = nil, requirements: [EditGoal] = []) {
         activeEditID = nil
-        fixIntent = FixIntent(teamID: team.id, metric: intent, context: context, protecting: protecting)
+        fixIntent = FixIntent(teamID: team.id, metric: intent, context: context, protecting: protecting,
+                              desired: desired, requirements: requirements)
         destination = .insights
     }
 }

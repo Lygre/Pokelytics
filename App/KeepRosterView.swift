@@ -22,6 +22,8 @@ struct SearchSettings: Equatable {
         let intent = workspace.fixIntent.flatMap { $0.teamID == team.id ? $0 : nil }
         context = intent?.context ?? workspace.analysis.context(for: team.id)
         metric = intent?.metric ?? context.targets.first.map(AnalysisIntent.attackers) ?? .role(.hazardRemoval)
+        desired = intent?.desired
+        requirements = intent?.requirements ?? []
         for id in intent?.protecting ?? [] { protected[id] = EditField.all }
         #if DEBUG
         // The UI suite supplies a deterministic two-move pool. Production uses the full catalog.
