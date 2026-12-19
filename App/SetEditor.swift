@@ -98,7 +98,8 @@ struct SpeciesBrowser: View {
                 }
                 if rows.isEmpty { Text("No species match this search.") }
             }
-            .searchable(text: $query, prompt: "Species or form")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Species or form")
             .navigationTitle("Choose species")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
