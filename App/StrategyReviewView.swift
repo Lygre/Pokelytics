@@ -47,7 +47,7 @@ struct StrategyReviewView: View {
                         ScrollViewReader { reader in
                             List {
                                 if let card = session.card {
-                                    ReviewAnswer(model: model, session: session, card: card).id("answer")
+                                    ReviewAnswer(model: model, session: session, card: card)
                                 }
                                 if cap?.examples.isEmpty != true {
                                     question

@@ -95,7 +95,10 @@ struct AdaptiveView: View {
                                 proxy.scrollTo("plan-results", anchor: .top)
                             }
                         }
-                        .onChange(of: model.learning.count) {
+                        .onChange(of: model.learning.count) { previousCount, _ in
+                            // A new search replays the saved answers. Let the search
+                            // scroll to its counts and cap comparison in that case.
+                            guard previousCount > 0 || model.learning.lastChange != nil else { return }
                             if model.current && !model.pending && model.learning.eligible {
                                 proxy.scrollTo("plan-prior", anchor: .top)
                             }
