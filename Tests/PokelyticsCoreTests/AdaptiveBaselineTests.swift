@@ -21,6 +21,11 @@ final class AdaptiveBaselineTests: XCTestCase {
             let frontier: [Group]
         }
         let source: Source
+        struct Checks: Decodable {
+            let rock_spin_move_access_after_any_one_loss: Int
+            let pivot_rotom_wash_as_fifth: [String: [String]]
+        }
+        let checks: Checks
         let cases: [String: Scenario]
     }
 
@@ -44,6 +49,22 @@ final class AdaptiveBaselineTests: XCTestCase {
             let report = try await CompletionEngine.search(.init(team: team, constraints: goals), catalog: catalog, index: index)
             XCTAssertEqual(report.ranked.count, scenario.eligible_pairs)
             XCTAssertEqual(report.fifths.count, reference.source.pool_size)
+            if let expected = reference.checks.pivot_rotom_wash_as_fifth[key] {
+                XCTAssertEqual(report.partners(for: "rotomwash-pivot").map(\.second.id).sorted(), expected.sorted())
+            }
+            if key == "rock_spin" {
+                // The two exact moves need two distinct providers each for
+                // single-loss resilience. Utility role depth alone cannot prove this.
+                let resilient = report.ranked.filter { pair in
+                    let moves = (team.members.map(\.set) + [pair.first, pair.second].compactMap { $0?.set }).map(\.moves)
+                    return moves.indices.allSatisfy { removed in
+                        goals.moves.allSatisfy { move in
+                            moves.indices.contains { $0 != removed && moves[$0].contains(move) }
+                        }
+                    }
+                }
+                XCTAssertEqual(resilient.count, reference.checks.rock_spin_move_access_after_any_one_loss)
+            }
             let keys = Set(report.ranked.map { [$0.first?.id ?? "", $0.second.id].sorted() })
             XCTAssertTrue(Set(scenario.frontier.flatMap(\.unordered_pairs)).isSubset(of: keys))
             let partners = report.fifths.sorted { $0.id < $1.id }.flatMap { report.partners(for: $0.id) }

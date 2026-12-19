@@ -212,3 +212,82 @@ extension AdaptiveSearchTests {
         } catch is CancellationError {}
     }
 }
+
+extension AdaptiveSearchTests {
+    func testBeamAndRawFeaturesDoNotDependOnStandardPrioritiesOrPinSelection() async throws {
+        let c = try Catalog.bundled(), catalog = tiny(c)
+        let draft = try team([starters[0]], c)
+        let defaultPool = try await AdaptiveEngine.bounded(.init(team: draft), goals: .init(), catalog: catalog, width: 2)
+        var goals = AdaptiveGoals()
+        goals.completion.profile = ScoringProfile(typeWeights: [.ground: 10, .water: 0],
+                                                   roleWeights: [.teamStatusRemoval: 30, .hazards: 0])
+        let request = CompletionRequest(team: draft, constraints: goals.completion)
+        let weighted = try await AdaptiveEngine.bounded(request, goals: goals, pins: [.species("dragonite")],
+                                                        catalog: catalog, width: 2)
+        XCTAssertEqual(Set(defaultPool.rows.map(\.key)), Set(weighted.rows.map(\.key)))
+        let baseline = TeamAnalyzer.analyze(draft, catalog: catalog)
+        var changed = false
+        for row in weighted.rows {
+            let old = try XCTUnwrap(defaultPool.rows.first { $0.key == row.key })
+            XCTAssertEqual(old.vector(axes: defaultPool.supported), row.vector(axes: defaultPool.supported))
+            let proposed = try weighted.proposed(row, team: draft, catalog: catalog)
+            let expanded = TeamScorer.compare(before: baseline, after: TeamAnalyzer.analyze(proposed, catalog: catalog),
+                                               profile: goals.completion.profile)
+            XCTAssertEqual(expanded.quarterPoints, row.quarterPoints)
+            if old.quarterPoints != row.quarterPoints { changed = true }
+        }
+        XCTAssertTrue(changed)
+    }
+
+    func testFastSpecialRequiresOrdinaryDamageAndEnoughProviders() async throws {
+        let catalog = try Catalog.bundled()
+        var draft = try team(starters + ["dragapult-specs"], catalog)
+        var goals = AdaptiveGoals()
+        goals.completion.fifth.pinnedSet = "blissey-support"
+        goals.completion.sixth.pinnedSet = "tentacruel-spin"
+        goals.fastSpecial = FastSpecialGoal(threshold: 350, inclusive: false)
+        func results() async throws -> AdaptivePool {
+            let request = CompletionRequest(team: draft, constraints: goals.completion)
+            let report = try await CompletionEngine.search(request, catalog: catalog)
+            XCTAssertEqual(report.ranked.count, 1)
+            return try AdaptiveEngine.finishes(report, goals: goals)
+        }
+        let ordinary = try await results()
+        XCTAssertEqual(ordinary.rows.count, 1)
+        goals.fastSpecial?.count = 2
+        let insufficient = try await results()
+        XCTAssertTrue(insufficient.rows.isEmpty)
+        goals.fastSpecial?.count = 1
+        draft.members[3].set.moves = ["nightshade", "uturn"]
+        let uncertain = try await results()
+        XCTAssertTrue(uncertain.rows.isEmpty)
+    }
+}
+
+extension AdaptiveSearchTests {
+    func testNarrowBeamReservesTheOnlyProviderOfASlotRole() async throws {
+        let c = try Catalog.bundled()
+        let draft = try team([starters[0]], c)
+        var goals = AdaptiveGoals()
+        goals.completion.sixth.roles = [.teamStatusRemoval]
+        // Progress on this anywhere requirement must not consume the only
+        // candidate capable of filling the sixth slot.
+        goals.requiredBuilds = ["blissey-support"]
+        let request = CompletionRequest(team: draft, constraints: goals.completion)
+        let pool = try await AdaptiveEngine.bounded(request, goals: goals, catalog: tiny(c), width: 1)
+        XCTAssertFalse(pool.rows.isEmpty)
+        XCTAssertTrue(pool.rows.allSatisfy { $0.incoming.last?.id == "blissey-support" })
+    }
+}
+
+extension AdaptiveSearchTests {
+    func testNextTeammateCannotIgnoreASixthSlotCondition() async throws {
+        let catalog = try Catalog.bundled()
+        let team = Team(catalogRevision: catalog.revision, members: [Member(set: try XCTUnwrap(catalog.sets.first).set)])
+        let request = RecommendationRequest(team: team)
+        let report = try await RecommendationEngine.search(request, catalog: catalog)
+        var goals = AdaptiveGoals()
+        goals.completion.sixth.pinnedSet = "blissey-support"
+        XCTAssertThrowsError(try AdaptiveEngine.singles(report, request: request, goals: goals, catalog: catalog))
+    }
+}

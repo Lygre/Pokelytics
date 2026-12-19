@@ -131,6 +131,27 @@ struct PlanContext {
     }
 }
 
+/// Standard compares every generated six with the same starting prefix.
+/// Cache the constant side of that comparison and the profile weights. This
+/// avoids per-row dictionary lookups and a second pass over all 18 types.
+struct PlanScoreBasis {
+    let defense: [(risk: Int, weight: Int)]
+    let coverage: Int?
+    let newRoles: [(index: Int, points: Int)]
+
+    init(_ original: PlanCounts, profile: ScoringProfile, tier: RecommendationEvidence) {
+        defense = PokeType.allCases.enumerated().map { i, type in
+            (original.types[i].risk, profile.weight(for: type))
+        }
+        let moves = tier == .complete || tier == .knownMoves
+        coverage = moves ? original.types.reduce(0) { $0 + $1.coverage } : nil
+        newRoles = UtilityRole.allCases.enumerated().compactMap { i, role in
+            guard moves, original.roles[i] == 0, profile.weight(for: role) != 0 else { return nil }
+            return (i, TeamScorer.rolePoints(before: false, after: true, weight: profile.weight(for: role)))
+        }
+    }
+}
+
 /// One counter per distinct provider. SIMD lanes are used for small fixed
 /// counts only, at most six providers, five roles and six pinned targets.
 struct PlanCounts {
@@ -181,10 +202,19 @@ struct PlanCounts {
     }
 
     func evidence(_ context: PlanContext) -> PlanEvidence {
-        var risk = 0, coverage = 0, depth = 0, attacks = 0, unresolved = context.invalidPin
+        measurement(context, basis: nil).evidence
+    }
+
+    func measurement(_ context: PlanContext, basis: PlanScoreBasis?) -> (evidence: PlanEvidence, points: Int) {
+        var points = 0, risk = 0, coverage = 0, depth = 0, attacks = 0, unresolved = context.invalidPin
         var weak = SIMD32<UInt8>()
         for (i, counts) in types.enumerated() {
-            risk += counts.risk
+            let current = counts.risk
+            risk += current
+            if let basis {
+                let prior = basis.defense[i]
+                points += TeamScorer.defensePoints(before: prior.risk, after: current, weight: prior.weight)
+            }
             coverage += counts.coverage
             weak[i] = UInt8(clamping: counts.weak)
         }
@@ -194,25 +224,13 @@ struct PlanCounts {
             if threats[i] < 2 && unknown & (1 << i) != 0 { unresolved = true }
         }
         let complete = context.tier == .complete, moves = complete || context.tier == .knownMoves
-        return PlanEvidence(defense: context.tier == .starter ? nil : -risk, coverage: moves ? coverage : nil,
+        if let basis, let old = basis.coverage {
+            points += coverage - old
+            for role in basis.newRoles where roles[role.index] > 0 { points += role.points }
+        }
+        let value = PlanEvidence(defense: context.tier == .starter ? nil : -risk, coverage: moves ? coverage : nil,
                             roles: moves ? depth : nil, speed: complete && !missingSpeed ? second : nil,
                             threats: complete && !unresolved && !context.pins.isEmpty ? attacks : nil, weak: weak)
-    }
-
-    /// Weighted Standard is a separate comparison against the original
-    /// prefix, even for a complete six generated via several beam expansions.
-    func points(from old: Self, profile: ScoringProfile, tier: RecommendationEvidence) -> Int {
-        let moves = tier == .complete || tier == .knownMoves
-        var points = 0
-        for (i, type) in PokeType.allCases.enumerated() {
-            points += TeamScorer.defensePoints(before: old.types[i].risk, after: types[i].risk, weight: profile.weight(for: type))
-            if moves { points += types[i].coverage - old.types[i].coverage }
-        }
-        if moves {
-            for (i, role) in UtilityRole.allCases.enumerated() {
-                points += TeamScorer.rolePoints(before: old.roles[i] > 0, after: roles[i] > 0, weight: profile.weight(for: role))
-            }
-        }
-        return points
+        return (value, points)
     }
 }
