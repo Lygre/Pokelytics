@@ -195,6 +195,8 @@ extension JourneyTests {
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
         // A player can compare actual alternatives without first answering a question.
         let compare = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Compare ' AND label CONTAINS ' + '")).firstMatch
+        // On a short display the count may be the last visible row.
+        scroll(until: compare, pane: plannerPane)
         XCTAssertTrue(compare.waitForExistence(timeout: 8))
         XCTAssertTrue(compare.isHittable)
         capture("Adaptive results")
