@@ -252,3 +252,109 @@ extension PlanningTests {
         XCTAssertEqual(work.team.members.count, 4)
     }
 }
+
+extension PlanningTests {
+    func testSavedVariantsAreAtomicIndependentAndDoNotChangeDraftOrTeach() async throws {
+        final class Failure { var fail = false }
+        let failure = Failure()
+        let work = try workspace { context in
+            if failure.fail {
+                let records = try context.fetch(FetchDescriptor<LocalTeamRecord>())
+                if records.filter({ $0.key.hasPrefix("version/") }).count >= 2 {
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }
+            }
+            try context.save()
+        }
+        let planner = splitPlanner(work)
+        let original = work.team, draft = work.store.state.active, anchor = work.anchor
+        await planner.search()
+        let rows = Array(try XCTUnwrap(planner.pool).rows.prefix(2))
+        let answerCount = planner.learning.count
+        planner.select(rows)
+        let receipt = try planner.prepareCopies(rows)
+        failure.fail = true
+        XCTAssertThrowsError(try planner.save(receipt))
+        XCTAssertTrue(work.savedTeams.isEmpty)
+        XCTAssertEqual(work.store.state.active, draft)
+        failure.fail = false
+        try planner.save(receipt)
+        XCTAssertThrowsError(try planner.save(receipt))
+        XCTAssertEqual(work.store.state.active, draft)
+        XCTAssertEqual(work.anchor, anchor)
+        XCTAssertEqual(work.team, original)
+        XCTAssertEqual(planner.learning.count, answerCount)
+        XCTAssertEqual(work.savedTeams.count, 2)
+        XCTAssertEqual(Set((work.savedTeams + [original]).flatMap { $0.members.map(\.id) }).count, 16)
+        let restored = try Workspace(catalog: work.catalog, context: work.store.container.mainContext)
+        for copy in receipt.teams {
+            XCTAssertTrue(restored.savedTeams.contains(copy))
+            XCTAssertFalse(ShowdownCodec.export(copy, catalog: work.catalog).isEmpty)
+        }
+        try planner.apply(rows[0])
+        XCTAssertEqual(work.team.members.count, 6)
+        work.undo()
+        XCTAssertEqual(work.team.members, original.members)
+    }
+
+    func testAdaptiveFifthRetainsAdditionalConditionsAndLockedFavorite() async throws {
+        let work = try workspace(), planner = splitPlanner(work)
+        planner.draft.requiredBuilds = ["blissey-support"]
+        planner.draft.weaknessCaps[.ground] = 2
+        await planner.search()
+        XCTAssertEqual(planner.pool?.rows.count, 8)
+        XCTAssertEqual(planner.front?.count, 5)
+        XCTAssertTrue(planner.pool?.redundantCaps.contains(.ground) == true)
+        let row = try XCTUnwrap(planner.pool?.rows.first)
+        try planner.apply(row, firstOnly: true)
+        let last = AdaptivePlanner(workspace: work)
+        XCTAssertEqual(last.draft.weaknessCaps[.ground], 2)
+        XCTAssertEqual(last.draft.requiredBuilds, ["blissey-support"])
+        await last.search()
+        try last.apply(XCTUnwrap(last.pool?.rows.first))
+        XCTAssertTrue(work.team.members.contains { $0.set.species == "blissey" })
+        XCTAssertFalse(work.team.members[0].locked)
+    }
+}
+
+extension PlanningTests {
+    func testFavoriteThroughBoundedSixAndSwapsKeepsOnlyRealLocks() async throws {
+        let work = try workspace()
+        let empty = Team(catalogRevision: work.catalog.revision)
+        XCTAssertTrue(work.open(empty))
+        let planner = AdaptivePlanner(workspace: work)
+        let favorite = try XCTUnwrap(work.catalog.sets.first { $0.id == "rotomwash-pivot" })
+        try await planner.startFavorite(favorite, input: planner.live)
+        XCTAssertEqual(planner.mode, .add)
+        let anchor = try XCTUnwrap(work.anchor)
+        XCTAssertEqual(anchor.policy, .exact)
+        await work.refreshBuilder()
+        await planner.search()
+        XCTAssertEqual(planner.singles.request?.id, work.builderSearch.request?.id)
+        let choice = try XCTUnwrap(planner.pool?.rows.first)
+        try planner.apply(choice)
+        XCTAssertFalse(work.team.members[0].locked)
+        work.undo()
+        planner.changeMode(.bounded)
+        planner.draft.completion.useHazards()
+        planner.draft.completion.sixth.pinnedSet = "greattusk-bulky"
+        await planner.search()
+        let plan = try XCTUnwrap(planner.pool?.rows.first, planner.notice ?? "")
+        let proposed = try planner.checked(plan)
+        XCTAssertEqual(proposed.members.count, 6)
+        XCTAssertEqual(proposed.members[0].set, favorite.set)
+        try planner.apply(plan)
+        XCTAssertEqual(work.team.members, proposed.members)
+        let swaps = AdaptivePlanner(workspace: work)
+        await swaps.search()
+        XCTAssertTrue(swaps.pool?.rows.contains(where: \.isCurrent) == true)
+        XCTAssertFalse(swaps.pool?.rows.contains { $0.outgoingID == anchor.memberID } == true)
+        let swap = try XCTUnwrap(swaps.pool?.rows.first { !$0.isCurrent })
+        try swaps.apply(swap)
+        XCTAssertFalse(work.team.members[0].locked)
+        XCTAssertEqual(work.anchor, anchor)
+        work.undo()
+        work.undo()
+        XCTAssertEqual(work.team.members.map(\.set), [favorite.set])
+    }
+}

@@ -6,6 +6,7 @@ import SwiftUI
 struct TwoPickView: View {
     let workspace: Workspace
     let close: () -> Void
+    let source: InsightsModel?
     @State private var session: PlanningSession
     @State private var model: TwoPickModel
     @State private var exploring = false
@@ -14,9 +15,10 @@ struct TwoPickView: View {
     @State private var preview: CompletionPair?
     @Environment(\.dynamicTypeSize) private var textSize
 
-    init(workspace: Workspace, session: PlanningSession, close: @escaping () -> Void) {
+    init(workspace: Workspace, session: PlanningSession, source: InsightsModel? = nil, close: @escaping () -> Void) {
         self.workspace = workspace
         self.close = close
+        self.source = source
         _session = State(initialValue: session)
         let retained = session.original.members.count == 5 ? workspace.finishGoals : nil
         _model = State(initialValue: TwoPickModel(goals: retained ?? .init()))
@@ -76,7 +78,7 @@ struct TwoPickView: View {
             }
         }
         .fullScreenCover(isPresented: $exploring) {
-            AdaptiveView(workspace: workspace, existing: model, close: close)
+            AdaptiveView(workspace: workspace, existing: model, source: source, close: close)
         }
         .sheet(isPresented: $editingGoals) {
             CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }

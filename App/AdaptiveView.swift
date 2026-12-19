@@ -38,8 +38,8 @@ struct AdaptiveView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
 
-    init(workspace: Workspace, existing: TwoPickModel? = nil, close: @escaping () -> Void) {
-        _model = State(initialValue: AdaptivePlanner(workspace: workspace, existing: existing))
+    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil, close: @escaping () -> Void) {
+        _model = State(initialValue: AdaptivePlanner(workspace: workspace, existing: existing, source: source))
         self.close = close
     }
 
@@ -59,7 +59,9 @@ struct AdaptiveView: View {
                     }
                     List {
                         if !wide { roster }
-                        requirements
+                        if model.mode == .starter {
+                            FavoritePicker(model: model)
+                        } else { requirements }
                         if let notice = model.notice { Text(notice).font(.callout) }
                         if model.current, let pool = model.pool, let front = model.front {
                             results(pool, front, wide: wide)
@@ -73,7 +75,7 @@ struct AdaptiveView: View {
                     }
                 }
             }
-            .navigationTitle("Explore finishes")
+            .navigationTitle(model.mode == .finish ? "Explore finishes" : model.mode.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
@@ -103,7 +105,9 @@ struct AdaptiveView: View {
             return favorite ? name + " (" + (work.anchor?.policy.rawValue ?? "Favorite") + ")" : name
         }
         return Section {
-            TeamSpriteStrip(sets: work.team.members.map(\.set), catalog: model.catalog)
+            if !work.team.members.isEmpty {
+                TeamSpriteStrip(sets: work.team.members.map(\.set), catalog: model.catalog)
+            }
             if !names.isEmpty {
                 Label("Protected · " + names.formatted(), systemImage: "lock").font(.footnote)
             }
@@ -111,7 +115,26 @@ struct AdaptiveView: View {
     }
 
     @ViewBuilder private var requirements: some View {
+        let options = PlanningMode.options(model.workspace.team.members.count)
+        if options.count > 1 {
+            Picker("Plan", selection: Binding(get: { model.mode }, set: model.changeMode)) {
+                ForEach(options, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.menu)
+        }
+        if model.mode == .bounded {
+            Text("Bounded search · up to \(model.beamWidth) cores at each depth, then every legal finish for each retained four.").font(.footnote)
+        }
+        if model.mode == .swap {
+            Section {
+                Button("Keep My Six") { model.keepSix(); close() }
+            } footer: {
+                Text("Opens the bounded edit search with supported role goals and weakness caps. Review other requirements separately.")
+            }
+        }
         Section {
+            if model.mode.single {
+                Button("Incoming filters and Standard priorities") { model.sheet = .filters }
+            }
             Button { model.sheet = .goals } label: { Label("Choose goals manually", systemImage: "slider.horizontal.3") }
             if model.draft.completion.moves.isEmpty {
                 Button("Stealth Rock + Rapid Spin") { model.draft.completion.useHazards() }
@@ -133,11 +156,31 @@ struct AdaptiveView: View {
     }
 
     @ViewBuilder private func results(_ pool: AdaptivePool, _ front: ParetoFrontier, wide: Bool) -> some View {
-        let noun = model.session.original.members.count == 4 ? "pairs" : "plans"
+        let noun = model.mode == .finish && model.session.original.members.count == 4 ? "pairs" : "plans"
         Section {
             Text("\(pool.rows.count) eligible \(noun) · \(front.count) efficient \(noun)")
                 .font(.headline.monospacedDigit()).accessibilityIdentifier("adaptive-count")
+            if let limits = pool.bounds {
+                Text("Best trade-offs among searched plans").bold()
+                Text("Width \(limits.width) · \(limits.cores) cores · \(limits.examined) examined · \(limits.skipped) branches skipped").font(.footnote)
+                if limits.width < 48 {
+                    Button("Search wider") { model.beamWidth *= 2; model.start() }
+                }
+            }
+            if model.mode == .swap {
+                if let keep = pool.rows.first(where: \.isCurrent) {
+                    Button("Keep current team · 0.00") { model.sheet = .preview(keep) }
+                } else { Text("Keep current team · 0.00 · outside these requirements") }
+            }
+            ForEach(PokeType.allCases.filter(pool.redundantCaps.contains), id: \.self) { type in
+                Text("All \(pool.rows.count) plans already meet the \(type.rawValue.capitalized) cap under the other requirements.")
+            }
             if let message = pool.message { Text(message) }
+            ForEach(pool.repairs) { repair in
+                Button(repair.title + " · \(repair.speciesCount) species · \(repair.count) builds") {
+                    model.draft = repair.goals
+                }
+            }
             Text(pool.readiness.evidence.label).font(.subheadline.bold())
             if pool.readiness.evidence.isProvisional { Text(pool.readiness.evidence.explanation) }
             ForEach(Array((pool.readiness.blocking + pool.readiness.pending).enumerated()), id: \.offset) { _, issue in
@@ -174,7 +217,7 @@ struct AdaptiveView: View {
             }
             Section {
                 NavigationLink("All efficient plans · \(front.count)") {
-                    List(front.vectors, id: \.self) { vector in
+                    List(model.orderedVectors(front), id: \.self) { vector in
                         let rows = front.groups[vector, default: []]
                         if let first = rows.first {
                             NavigationLink { PlanRows(model: model, rows: rows, title: "Equivalent plans") } label: {
@@ -198,13 +241,26 @@ struct AdaptiveView: View {
     @ViewBuilder private func display(_ sheet: PlannerSheet) -> some View {
         switch sheet {
         case .goals:
-            CompletionGoalsView(workspace: model.workspace, goals: model.draft.completion) { model.draft.completion = $0 }
+            AdaptiveRequirements(model: model)
+        case .favorite(let build, let snapshot):
+            FavoritePreview(model: model, build: build, input: snapshot)
+        case .filters:
+            TeammateFilters(workspace: model.workspace, options: Binding(get: { model.singleOptions }, set: { options in
+                model.singleOptions = options
+                model.draft.completion.scope = options.scope
+                model.draft.completion.profile = options.profile
+                model.draft.completion.excludedSets = options.excludedSets
+                model.draft.completion.excludedSpecies = options.excludedSpecies
+                model.invalidate()
+            }))
         case .question(let question):
             PreferenceQuestionView(model: model, question: question)
         case .compare:
             ComparisonView(model: model)
         case .preview(let row):
-            if let (report, pair) = try? model.pair(row) {
+            if model.mode != .finish {
+                RosterPreview(model: model, row: row, close: close)
+            } else if let (report, pair) = try? model.pair(row) {
                 FinishPreview(workspace: model.workspace, model: model.pairs, session: model.session,
                               report: report, pair: pair, close: close, refresh: {
                     model.sheet = nil
@@ -227,6 +283,9 @@ struct ComparisonView: View {
                 if model.current, model.selected.count == 2 {
                     ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
                         Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
+                    }
+                    if model.pool?.readiness.evidence == .complete && (model.mode != .add || model.session.original.members.count == 5) {
+                        SavePlans(model: model, rows: model.selected)
                     }
                     let a = model.selected[0], b = model.selected[1]
                     PlanDifferences(model: model, a: a, b: b)

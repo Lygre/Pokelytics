@@ -74,6 +74,11 @@ struct InsightsView: View {
                                 Label("Finish the Six", systemImage: "person.2.badge.plus")
                             }.accessibilityIdentifier("insights-lookahead")
                         }
+                        if !(4...5).contains(workspace.team.members.count) {
+                            Button { planning = PlanningSession(team: workspace.team) } label: {
+                                Label(workspace.team.members.count == 6 ? "Compare swaps" : "Explore team plans", systemImage: "chart.xyaxis.line")
+                            }.accessibilityIdentifier("insights-adaptive")
+                        }
                         Button { library = true } label: { Label("Browse sets", systemImage: "list.star") }
                     }
                     teammateResults
@@ -101,7 +106,11 @@ struct InsightsView: View {
         .sheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
         .fullScreenCover(item: $planning) { session in
             NavigationStack {
-                TwoPickView(workspace: workspace, session: session) { planning = nil }
+                if (4...5).contains(session.original.members.count) {
+                    TwoPickView(workspace: workspace, session: session, source: model) { planning = nil }
+                } else {
+                    AdaptiveView(workspace: workspace, source: model, close: { planning = nil })
+                }
             }
         }
         .sheet(item: $preview) { choice in

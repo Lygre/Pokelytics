@@ -71,6 +71,10 @@ struct PlanCard: View {
             LabeledContent("Standard change", value: points(row.quarterPoints)).font(.footnote)
             if detailed {
                 DisclosureGroup("Moves and providers") { ProviderEvidence(model: model, row: row) }
+                if selectable && model.pool?.readiness.evidence == .complete &&
+                    (model.mode != .add || model.session.original.members.count == 5) {
+                    SavePlans(model: model, rows: [row]).buttonStyle(.borderless)
+                }
             }
             if selectable {
                 HStack {

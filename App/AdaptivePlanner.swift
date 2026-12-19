@@ -25,6 +25,14 @@ struct PreviousComparison {
 /// rebuilds dominance from the intact pool. Only reviewed goals start a solve.
 @MainActor @Observable
 final class AdaptivePlanner {
+    var mode: PlanningMode
+    var singleOptions: SearchOptions
+    var sourceSearch: InsightsModel?
+    var singles = InsightsModel()
+    var finishDraft: AdaptiveGoals
+    var singleDraft: AdaptiveGoals
+    var beamWidth = 12
+    var confirmation: UUID?
     let learning = PreferenceSession()
     let workspace: Workspace
     var catalog: Catalog { workspace.catalog }
@@ -34,7 +42,7 @@ final class AdaptivePlanner {
         didSet { if draft != oldValue { invalidate() } }
     }
     private(set) var input: PlannerInput?
-    private(set) var reviewed: AdaptiveGoals?
+    var reviewed: AdaptiveGoals?
     private(set) var pool: AdaptivePool?
     private(set) var front: ParetoFrontier?
     private(set) var suggestions: [PlanRow] = []
@@ -48,18 +56,32 @@ final class AdaptivePlanner {
     @ObservationIgnored private var stop: (() -> Void)?
     @ObservationIgnored private var job: Task<Void, Never>?
 
-    init(workspace: Workspace, existing: TwoPickModel? = nil) {
+    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil) {
         self.workspace = workspace
         session = PlanningSession(team: workspace.team)
         let goals = existing?.goals ?? workspace.finishGoals ?? .init()
         pairs = existing ?? TwoPickModel(goals: goals)
-        draft = AdaptiveGoals(completion: goals)
+        let options = source?.options ?? workspace.builderSearch.options
+        singleOptions = options
+        sourceSearch = source
+        var immediate = CompletionConstraints()
+        immediate.scope = options.scope
+        immediate.profile = options.profile
+        immediate.excludedSets = options.excludedSets
+        immediate.excludedSpecies = options.excludedSpecies
+        let first = PlanningMode.options(workspace.team.members.count)[0]
+        mode = first
+        var retained = workspace.retainedAdaptive ?? .init()
+        retained.completion = goals
+        finishDraft = retained
+        singleDraft = AdaptiveGoals(completion: immediate)
+        draft = first.single ? AdaptiveGoals(completion: immediate) : retained
     }
 
     var live: PlannerInput {
         let team = workspace.team
         return PlannerInput(team: team, anchor: workspace.anchorToken,
-            saved: draft.completion.scope == .catalog ? nil : workspace.savedTeamsToken,
+            saved: !mode.single && draft.completion.scope == .catalog ? nil : workspace.savedTeamsToken,
             pins: workspace.analysis.pins(for: team.id), analysis: workspace.analysis.context(for: team.id),
             catalog: catalog.revision)
     }
@@ -86,6 +108,7 @@ final class AdaptivePlanner {
     func select(_ rows: [PlanRow]) {
         guard current, rows.count <= 2, Set(rows.map(\.id)).count == rows.count,
               rows.allSatisfy(isMember) else { return }
+        if rows.map(\.id) != selected.map(\.id) { confirmation = nil }
         selected = rows
     }
 
@@ -104,6 +127,7 @@ final class AdaptivePlanner {
         stop = nil
         job?.cancel()
         job = nil
+        confirmation = nil
         learning.invalidate()
         pending = false
         input = nil
@@ -159,6 +183,9 @@ final class AdaptivePlanner {
     /// Never mutate the underlying Finish the Six screen's controls. Its
     /// current report can be reused verbatim until its solver inputs change.
     private func solve(_ frozen: PlannerInput, _ goals: AdaptiveGoals) async throws -> AdaptivePool {
+        if mode.single { return try await solveSingle(frozen, goals) }
+        if mode == .bounded { return try await solveBounded(frozen, goals) }
+        guard mode == .finish else { throw RecommendationFailure.stale }
         if pairs.goals != goals.completion { pairs = TwoPickModel(goals: goals.completion) }
         let model = pairs, original = session
         if model.currentReport(original, in: workspace) == nil {
@@ -221,23 +248,49 @@ final class AdaptivePlanner {
 
     func checked(_ row: PlanRow) throws -> Team {
         guard current, let pool, isMember(row) else { throw RecommendationFailure.stale }
+        if mode.single {
+            guard singles.currentReport(in: workspace) != nil else { throw RecommendationFailure.stale }
+            var next = try pool.proposed(row, team: workspace.protectedTeam, catalog: catalog)
+            if let anchor = workspace.anchor {
+                guard let index = next.members.firstIndex(where: { $0.id == anchor.memberID }) else {
+                    throw RecommendationFailure.stale
+                }
+                next.members[index].locked = anchor.locked
+                guard anchor.matches(next, catalog: catalog) else { throw RecommendationFailure.stale }
+            }
+            return next
+        }
         return try pool.proposed(row, team: workspace.team, catalog: catalog)
     }
 
     func apply(_ row: PlanRow, firstOnly: Bool = false) throws {
-        _ = try checked(row)
-        let (_, choice) = try pair(row)
-        try pairs.apply(choice, firstOnly: firstOnly, session: session, in: workspace)
+        guard !row.isCurrent, !firstOnly || mode == .finish else { throw RecommendationFailure.stale }
+        let proposed = try checked(row)
+        switch mode {
+        case .add, .swap: try applySingle(row)
+        case .bounded: try workspace.commitAtomically(proposed, selecting: proposed.members.last?.id)
+        case .finish:
+            let (_, choice) = try pair(row)
+            try pairs.apply(choice, firstOnly: firstOnly, session: session, in: workspace)
+            if firstOnly {
+                var remaining = draft
+                remaining.completion.fifth = .init()
+                workspace.retainedAdaptive = remaining
+            }
+        case .starter: throw RecommendationFailure.stale
+        }
         invalidate()
     }
 }
 
 enum PlannerSheet: Identifiable {
-    case preview(PlanRow), compare, goals, question(PreferenceQuestion)
+    case preview(PlanRow), compare, goals, question(PreferenceQuestion), favorite(CatalogSet, PlannerInput), filters
     var id: String {
         switch self {
         case .preview(let row): "preview-" + row.key
         case .compare: "compare"
+        case .filters: "filters"
+        case .favorite(let build, _): build.id
         case .goals: "goals"
         case .question(let question): question.id.uuidString
         }

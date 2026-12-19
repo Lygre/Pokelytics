@@ -6,6 +6,12 @@ extension AdaptivePlanner {
         front?.groups[choice.vector]?.first { $0.key == choice.key }
     }
 
+    func orderedVectors(_ frontier: ParetoFrontier) -> [PlanVector] {
+        guard order == .personal else { return frontier.vectors }
+        var seen = Set<PlanVector>()
+        return learning.ranking.map(\.vector).filter { seen.insert($0).inserted }
+    }
+
     var personal: [PlanRow] {
         var seen = Set<PlanVector>()
         var cards: [PlanRow] = []
