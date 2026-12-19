@@ -225,3 +225,30 @@ extension PlanningTests {
         XCTAssertThrowsError(try planner.apply(refreshed))
     }
 }
+
+extension PlanningTests {
+    func testLearningDoesNotResolveAgainOrOverrideSelectionAndCannotTrainAfterReset() async throws {
+        let work = try workspace(), planner = splitPlanner(work)
+        await planner.search()
+        let pool = try XCTUnwrap(planner.pool)
+        let first = try XCTUnwrap(pool.rows.first)
+        planner.select([first])
+        let frozen = try planner.checked(first)
+        planner.ask()
+        let question = try XCTUnwrap(planner.learning.question)
+        planner.respond(question, prefer: question.b)
+        XCTAssertEqual(planner.pool?.requestID, pool.requestID)
+        XCTAssertEqual(planner.selected.map(\.id), [first.id])
+        XCTAssertEqual(planner.personal.first?.key, "blissey-support|irontreads-support")
+        XCTAssertEqual(try planner.checked(first), frozen)
+        planner.learning.undo()
+        XCTAssertEqual(planner.learning.count, 0)
+        XCTAssertEqual(planner.learning.leaders.count, 2)
+        planner.ask()
+        let late = try XCTUnwrap(planner.learning.question)
+        planner.learning.reset()
+        planner.respond(late, prefer: late.a)
+        XCTAssertEqual(planner.learning.count, 0)
+        XCTAssertEqual(work.team.members.count, 4)
+    }
+}

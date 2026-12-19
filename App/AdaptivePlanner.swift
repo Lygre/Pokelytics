@@ -25,6 +25,7 @@ struct PreviousComparison {
 /// rebuilds dominance from the intact pool. Only reviewed goals start a solve.
 @MainActor @Observable
 final class AdaptivePlanner {
+    let learning = PreferenceSession()
     let workspace: Workspace
     var catalog: Catalog { workspace.catalog }
     private(set) var session: PlanningSession
@@ -68,7 +69,8 @@ final class AdaptivePlanner {
     var visible: [PlanRow] {
         switch order {
         case .standard: Array((pool?.rows ?? []).prefix(3))
-        case .explore, .personal: suggestions
+        case .explore: suggestions
+        case .personal: personal
         }
     }
 
@@ -102,6 +104,7 @@ final class AdaptivePlanner {
         stop = nil
         job?.cancel()
         job = nil
+        learning.invalidate()
         pending = false
         input = nil
         front = nil
@@ -196,6 +199,12 @@ final class AdaptivePlanner {
         guard !Task.isCancelled, generation == token, current else { return }
         front = next
         suggestions = cards
+        let choices = next.vectors.flatMap { vector in
+            next.groups[vector, default: []].map { PreferenceCandidate(key: $0.key, vector: vector) }
+        }
+        learning.configure(requestID: result.requestID, axes: axes, pinCount: result.pins.count,
+                           complete: result.readiness.evidence == .complete, candidates: choices)
+        if !learning.eligible && order == .personal { order = .explore }
     }
 
     func isMember(_ row: PlanRow) -> Bool {
@@ -224,12 +233,13 @@ final class AdaptivePlanner {
 }
 
 enum PlannerSheet: Identifiable {
-    case preview(PlanRow), compare, goals
+    case preview(PlanRow), compare, goals, question(PreferenceQuestion)
     var id: String {
         switch self {
         case .preview(let row): "preview-" + row.key
         case .compare: "compare"
         case .goals: "goals"
+        case .question(let question): question.id.uuidString
         }
     }
 }
