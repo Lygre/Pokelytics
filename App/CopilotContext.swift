@@ -5,7 +5,7 @@ import PokelyticsCore
 /// here can confirm a write, a protection change, or a preference answer.
 enum PlannerCommand: Equatable, Sendable {
     case propose(AdaptiveGoals)
-    case search, askPreference, keepSix
+    case search, askPreference, keepSix(AdaptiveGoals)
     case compare(String, String), explain(String), preview(String)
     case proposeCopies(String, String), highlight(String)
     case favorite(String)
@@ -35,10 +35,11 @@ struct CopilotContext: Sendable {
     let cards: [CopilotCard]
     let question: Bool
     let eligibleCount: Int?
+    let eligibleBuildIDs: Set<String>?
 
     init(catalog: Catalog, team: Team, goals: AdaptiveGoals, protectedIDs: Set<UUID> = [],
          evidence: RecommendationEvidence? = nil, cards: [CopilotCard] = [],
-         question: Bool = false, eligibleCount: Int? = nil) {
+         question: Bool = false, eligibleCount: Int? = nil, eligibleBuildIDs: Set<String>? = nil) {
         self.catalog = catalog
         self.goals = goals
         species = team.members.map { catalog.effectiveSpecies(for: $0.set)?.id ?? "" }
@@ -49,6 +50,7 @@ struct CopilotContext: Sendable {
         self.cards = Array(cards.prefix(3))
         self.question = question
         self.eligibleCount = eligibleCount
+        self.eligibleBuildIDs = eligibleBuildIDs
     }
 
     func card(_ alias: String) -> CopilotCard? {

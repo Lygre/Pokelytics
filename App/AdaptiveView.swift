@@ -34,11 +34,13 @@ extension AdaptiveGoals {
 
 struct AdaptiveView: View {
     let close: () -> Void
+    let closeAfterFifth: Bool
     @State private var model: AdaptivePlanner
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
 
-    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil, close: @escaping () -> Void) {
+    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil, close: @escaping () -> Void, closeAfterFifth: Bool = false) {
+        self.closeAfterFifth = closeAfterFifth
         _model = State(initialValue: AdaptivePlanner(workspace: workspace, existing: existing, source: source))
         self.close = close
     }
@@ -59,6 +61,14 @@ struct AdaptiveView: View {
                     }
                     List {
                         if !wide { roster }
+                        if model.current && model.selected.count == 2 {
+                            Section("Selected for comparison") {
+                                Text("A · " + model.title(model.selected[0]))
+                                Text("B · " + model.title(model.selected[1]))
+                                Button("Discuss this comparison") { model.sheet = .compare }
+                                Button("Clear comparison") { model.select([]) }
+                            }
+                        }
                         AskPlanner(model: model)
                         if model.mode == .starter {
                             FavoritePicker(model: model)
@@ -66,6 +76,9 @@ struct AdaptiveView: View {
                         if let notice = model.notice { Text(notice).font(.callout) }
                         if model.current, let pool = model.pool, let front = model.front {
                             results(pool, front, wide: wide)
+                        }
+                        if !model.current || !model.learning.eligible || model.pool?.rows.isEmpty == true {
+                            Section { PreferencePrivacy(model: model) }
                         }
                         if let previous = model.previous {
                             Section("Earlier comparison · expired") {
@@ -79,7 +92,10 @@ struct AdaptiveView: View {
             .navigationTitle(model.mode == .finish ? "Explore finishes" : model.mode.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") {
+                    if closeAfterFifth && model.workspace.team.members.count == 5 { close() }
+                    else { dismiss() }
+                } }
                 ToolbarItem(placement: .primaryAction) {
                     if model.current && model.selected.count == 2 {
                         Button("Compare") { model.sheet = .compare }.accessibilityIdentifier("compare-selected")
@@ -88,6 +104,9 @@ struct AdaptiveView: View {
             }
         }
         .sheet(item: $model.sheet) { sheet in display(sheet) }
+        .onChange(of: model.learning.revision) {
+            if model.current { model.clearDiscussion() }
+        }
         .onChange(of: model.live) {
             if let input = model.input, input != model.live {
                 model.invalidate()
@@ -137,6 +156,7 @@ struct AdaptiveView: View {
         }
         Section {
             if model.mode.single {
+                if !model.singleLabels.isEmpty { Text(model.singleLabels.formatted()).font(.footnote) }
                 Button("Incoming filters and Standard priorities") { model.sheet = .filters }
             }
             Button { model.sheet = .goals } label: { Label("Choose goals manually", systemImage: "slider.horizontal.3") }
@@ -144,11 +164,39 @@ struct AdaptiveView: View {
                 Button("Stealth Rock + Rapid Spin") { model.draft.completion.useHazards() }
                     .accessibilityIdentifier("adaptive-hazards")
             }
+            if !model.draft.completion.moves.isEmpty {
+                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                layout {
+                    ForEach(model.draft.completion.moves, id: \.self) { id in
+                        let name = model.catalog.moves[model.catalog.resolve(id)]?.name ?? id
+                        Button {
+                            var next = model.draft
+                            next.completion.moves.removeAll { $0 == id }
+                            next.completion.differentProviders = false
+                            model.draft = next
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(name)
+                                Image(systemName: "xmark.circle.fill").imageScale(.small)
+                            }
+                        }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        .accessibilityLabel("Remove " + name)
+                    }
+                }.font(.subheadline)
+            }
             if model.draft.completion.moves.count == 2 {
                 Toggle("Use different teammates", isOn: $model.draft.completion.differentProviders)
                     .accessibilityIdentifier("adaptive-split")
             }
-            Text(model.draft.labels(model.catalog).joined(separator: " · ")).font(.subheadline)
+            let labels = model.draft.labels(model.catalog)
+            // Moves and provider policy have their own controls above.
+            let skip = model.draft.completion.moves.count + (model.draft.completion.differentProviders ? 1 : 0)
+            let summary = labels.prefix(1) + labels.dropFirst(1 + skip)
+            Button { model.sheet = .goals } label: {
+                Label(summary.joined(separator: " · "), systemImage: "pencil")
+                    .font(.subheadline).multilineTextAlignment(.leading)
+            }.accessibilityHint("Edit requirements")
             if model.pending {
                 HStack { ProgressView("Comparing plans…"); Spacer(); Button("Cancel") { model.cancel() } }
             } else if !model.current {
@@ -199,7 +247,7 @@ struct AdaptiveView: View {
                             Task { await model.project(axes) }
                         })).disabled(model.pending || front.axes == [axis])
                     }
-                    Text("Defensive risk ↓ · lower is better. Coverage uses quarter-points. Each role and pinned threat counts up to two distinct providers.").font(.footnote)
+                    Text("Defensive risk ↓ · lower is better. Coverage is shown in points, with four quarter-points per point. Each role and pinned threat counts up to two distinct providers.").font(.footnote)
                 }
                 Picker("Order", selection: $model.order) {
                     Text("Explore").tag(PlanOrder.explore)
@@ -256,7 +304,7 @@ struct AdaptiveView: View {
         case .favorite(let build, let snapshot):
             FavoritePreview(model: model, build: build, input: snapshot)
         case .filters:
-            TeammateFilters(workspace: model.workspace, options: Binding(get: { model.singleOptions }, set: { options in
+            TeammateFilters(workspace: model.workspace, options: Binding(get: { model.effectiveSingleOptions }, set: { options in
                 model.singleOptions = options
                 model.draft.completion.scope = options.scope
                 model.draft.completion.profile = options.profile

@@ -212,6 +212,8 @@ extension PlanningTests {
         await planner.search()
         XCTAssertEqual(planner.pairs.report?.requestID, before)
         XCTAssertEqual(planner.pool?.rows.count, 91)
+        XCTAssertEqual(planner.axes, [.defense])
+        await planner.project([.defense, .coverage, .roles, .speed])
         XCTAssertEqual(planner.front?.count, 22)
         XCTAssertThrowsError(try planner.checked(row))
         let pinned = try XCTUnwrap(planner.pool?.rows.first)
@@ -383,5 +385,104 @@ extension PlanningTests {
         p.perform(.preview("card-right"), lookup: lookup)
         XCTAssertThrowsError(try p.checked(rows[1]))
         XCTAssertEqual(p.learning.count, 0)
+    }
+}
+
+extension PlanningTests {
+    func testNeverApplyByIndexAfterSharedReportRefresh() async throws {
+        let work = try workspace()
+        let pairs = TwoPickModel()
+        let original = PlanningSession(team: work.team)
+        await pairs.refresh(original, in: work)
+        let model = AdaptivePlanner(workspace: work, existing: pairs)
+        await model.search()
+        let pair = try XCTUnwrap(model.pool?.rows.first)
+        await pairs.refresh(original, in: work)
+        XCTAssertFalse(model.current)
+        XCTAssertThrowsError(try model.apply(pair))
+        await work.refreshBuilder()
+        model.changeMode(.add)
+        await model.search()
+        let row = try XCTUnwrap(model.pool?.rows.first)
+        work.builderSearch.options.excludedSets = Set(row.incoming.map(\.id))
+        await work.refreshBuilder()
+        XCTAssertFalse(model.current)
+        XCTAssertThrowsError(try model.apply(row))
+        XCTAssertEqual(work.team, original.original)
+    }
+
+    func testFifthOnlyCannotBypassAdvancedGoalsViaStandard() async throws {
+        let work = try workspace(), planner = splitPlanner(work)
+        planner.draft.requiredBuilds = ["blissey-support"]
+        await planner.search()
+        let row = try XCTUnwrap(planner.pool?.rows.first)
+        try planner.apply(row, firstOnly: true)
+        let final = PlanningSession(team: work.team)
+        let standard = TwoPickModel(goals: try XCTUnwrap(work.finishGoals))
+        await standard.refresh(final, in: work)
+        let pick = try XCTUnwrap(standard.report?.ranked.first)
+        XCTAssertThrowsError(try standard.apply(pick, session: final, in: work))
+        XCTAssertEqual(work.team, final.original)
+    }
+}
+
+extension PlanningTests {
+    func testEveryChartProjectionLinksToAllEfficientBuildsAndTies() async throws {
+        let model = AdaptivePlanner(workspace: try workspace())
+        await model.search()
+        let front = try XCTUnwrap(model.front)
+        let all = front.vectors.flatMap { front.groups[$0, default: []] }.map(\.id)
+        XCTAssertEqual(all.count, 77)
+        for x in front.axes {
+            for y in front.axes where x != y {
+                let buckets = front.projection(x: x, y: y)
+                let linked = buckets.values.flatMap { $0 }.flatMap { front.groups[$0, default: []] }.map(\.id)
+                XCTAssertEqual(linked.count, all.count)
+                XCTAssertEqual(Set(linked), Set(all))
+                for (point, group) in buckets {
+                    for vector in group {
+                        for row in front.groups[vector, default: []] {
+                            XCTAssertEqual(row.evidence.vector(axes: [x, y]), point)
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(PlanAxis.coverage.display(101), 25.25)
+        XCTAssertEqual(PlanAxis.defense.display(-21), 21)
+    }
+
+    func testQuestionFactsUseExactSidesAndFreshHandles() async throws {
+        let work = try workspace(), model = splitPlanner(work)
+        await model.search()
+        model.ask()
+        let question = try XCTUnwrap(model.learning.question)
+        let a = try XCTUnwrap(model.resolve(question.a)), b = try XCTUnwrap(model.resolve(question.b))
+        XCTAssertEqual(a.incoming.map(\.id).sorted(), ["irontreads-lead", "torkoal-sun"])
+        XCTAssertEqual(b.incoming.map(\.id).sorted(), ["blissey-support", "tentacruel-spin"])
+        let facts = try model.facts(a, b)
+        XCTAssertEqual(facts.aOnlyCoverage, [.normal, .water])
+        XCTAssertTrue(facts.bOnlyCoverage.isEmpty)
+        XCTAssertEqual(facts.aCovered, 18)
+        XCTAssertTrue(facts.addedRoles.contains(.teamStatusRemoval))
+        XCTAssertTrue(facts.bHighlights.contains(where: { $0.contains("Heal Bell") }))
+        XCTAssertTrue(facts.bHighlights.contains(where: { $0.contains("Water weaknesses") }))
+        XCTAssertLessThanOrEqual(facts.aHighlights.count, 2)
+        XCTAssertLessThanOrEqual(facts.bHighlights.count, 2)
+        XCTAssertEqual(a.evidence.weaknesses(to: .water), 2)
+        XCTAssertEqual(b.evidence.weaknesses(to: .water), 0)
+        model.perform(.highlight("B"), lookup: ["B": b])
+        model.respond(question, prefer: nil)
+        model.ask(next: true)
+        XCTAssertNil(model.highlighted)
+        XCTAssertNotEqual(model.learning.question?.id, question.id)
+        let next = try XCTUnwrap(model.learning.question)
+        model.perform(.highlight("B"), lookup: ["B": try XCTUnwrap(model.resolve(next.b))])
+        XCTAssertNotNil(model.highlighted)
+        model.dismissQuestion(next)
+        XCTAssertNil(model.highlighted)
+        XCTAssertNil(model.response)
+        XCTAssertNil(model.learning.question)
+        XCTAssertEqual(model.learning.count, 0)
     }
 }

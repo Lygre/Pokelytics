@@ -52,7 +52,8 @@ struct BuilderView: View {
         }
         .fullScreenCover(item: $planning) { session in
             NavigationStack {
-                if (4...5).contains(session.original.members.count) {
+                if (4...5).contains(session.original.members.count) &&
+                    !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
                     TwoPickView(workspace: workspace, session: session) { planning = nil }
                 } else {
                     AdaptiveView(workspace: workspace, close: { planning = nil })

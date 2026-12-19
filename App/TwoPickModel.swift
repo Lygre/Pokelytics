@@ -105,8 +105,17 @@ final class TwoPickModel {
     /// Revalidate just this assignment. Publish once, after the write succeeds.
     /// Failed writes keep the same report and member IDs so a retry is safe.
     func apply(_ pair: CompletionPair, firstOnly: Bool = false, session: PlanningSession,
-               in workspace: Workspace) throws {
+               in workspace: Workspace, adaptive: (AdaptivePool, PlanRow)? = nil) throws {
         guard let request, let report = currentReport(session, in: workspace) else {
+            throw RecommendationFailure.stale
+        }
+        if let (pool, row) = adaptive {
+            guard pool.sourceRequestID == request.id, report.ranked.indices.contains(row.index),
+                  report.ranked[row.index].id == pair.id else { throw RecommendationFailure.stale }
+            _ = try pool.proposed(row, team: workspace.team, catalog: workspace.catalog)
+        } else if workspace.retainedAdaptive != nil {
+            // A previous Add fifth only also carried richer final conditions.
+            // Require review in Explore before a sixth can replace that search.
             throw RecommendationFailure.stale
         }
         var next = workspace.team

@@ -71,8 +71,9 @@ struct GoalPatch: Sendable {
             case .teammate(let id, let remove):
                 guard let species = catalog.species[id], species.eligible else { return invalid }
                 let builds = input.matchingBuilds(for: id, in: catalog)
-                let visible = Set(snapshot.cards.flatMap(\.builds).map(\.id))
-                let matching = builds.filter { visible.contains($0.id) }
+                let keeping = input.has("keep") && !input.has("too", "any set")
+                let matching = builds.filter { snapshot.eligibleBuildIDs?.contains($0.id) == true }
+                let specified = builds.count == 1 && input.specifies(builds[0], in: catalog)
                 if remove {
                     goals.requiredSpecies.remove(id)
                     goals.requiredBuilds.subtract(builds.map(\.id))
@@ -81,11 +82,11 @@ struct GoalPatch: Sendable {
                     details.append("Keep your existing \(species.name) in slot \(index + 1).")
                 } else if goals.completion.excludedSpecies.contains(id) {
                     return invalid
-                } else if let build = matching.count == 1 ? matching.first : (builds.count == 1 ? builds.first : nil) {
+                } else if let build = specified ? builds.first : (keeping && matching.count == 1 ? matching.first : nil) {
                     guard !goals.completion.excludedSets.contains(build.id) else { return invalid }
                     goals.requiredBuilds.insert(build.id)
                     details.append("Require \(describe(build, catalog)).")
-                } else if builds.count > 1 && input.has("keep") && !input.has("too", "any set") {
+                } else if builds.count > 1 && keeping {
                     let names = builds.prefix(3).map { describe($0, catalog) }.joined(separator: " or ")
                     return .init(message: "Which \(species.name) set? \(names). To accept any set, say “Require \(species.name)”.")
                 } else {
@@ -97,11 +98,8 @@ struct GoalPatch: Sendable {
                       !goals.completion.excludedSpecies.contains(id) else { return invalid }
                 let builds = input.matchingBuilds(for: id, in: catalog).filter { !goals.completion.excludedSets.contains($0.id) }
                 let prior = fifth ? goals.completion.fifth.pinnedSet : goals.completion.sixth.pinnedSet
-                let visible = Set(snapshot.cards.flatMap(\.builds).map(\.id))
-                let matches = builds.filter { visible.contains($0.id) }
                 guard let selected = builds.first(where: { $0.id == prior })
-                        ?? (builds.count == 1 ? builds.first : nil)
-                        ?? (matches.count == 1 ? matches.first : nil) else {
+                        ?? (builds.count == 1 ? builds.first : nil) else {
                     let names = builds.prefix(3).map { describe($0, catalog) }.joined(separator: " or ")
                     return .init(message: builds.isEmpty ? "No matching eligible build in this collection."
                                  : "Which \(species.name) set should occupy that slot? \(names).")

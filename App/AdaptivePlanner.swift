@@ -51,11 +51,14 @@ final class AdaptivePlanner {
     private(set) var pool: AdaptivePool?
     private(set) var front: ParetoFrontier?
     private(set) var suggestions: [PlanRow] = []
+    private var requestedAxes: [PlanAxis]?
     private(set) var selected: [PlanRow] = []
     private(set) var previous: PreviousComparison?
     private(set) var pending = false
     var notice: String?
-    var order = PlanOrder.explore
+    var order = PlanOrder.explore {
+        didSet { if oldValue != order { clearDiscussion() } }
+    }
     var sheet: PlannerSheet? {
         didSet { if oldValue?.id != sheet?.id { copilot.cancel() } }
     }
@@ -96,7 +99,15 @@ final class AdaptivePlanner {
             catalog: catalog.revision)
     }
 
-    var current: Bool { input == live && reviewed == draft && pool != nil }
+    var current: Bool {
+        guard input == live, reviewed == draft, let pool else { return false }
+        switch mode {
+        case .add, .swap: return singles.currentReport(in: workspace)?.requestID == pool.sourceRequestID
+        case .finish: return pairs.currentReport(session, in: workspace)?.requestID == pool.sourceRequestID
+        case .bounded: return true
+        case .starter: return false
+        }
+    }
     var axes: [PlanAxis] { front?.axes ?? [] }
     var visible: [PlanRow] {
         switch order {
@@ -118,7 +129,10 @@ final class AdaptivePlanner {
     func select(_ rows: [PlanRow]) {
         guard current, rows.count <= 2, Set(rows.map(\.id)).count == rows.count,
               rows.allSatisfy(isMember) else { return }
-        if rows.map(\.id) != selected.map(\.id) { confirmation = nil }
+        if rows.map(\.id) != selected.map(\.id) {
+            clearDiscussion()
+            confirmation = nil
+        }
         selected = rows
     }
 
@@ -126,6 +140,12 @@ final class AdaptivePlanner {
         if selected.contains(where: { $0.id == row.id }) {
             select(selected.filter { $0.id != row.id })
         } else { select(Array((selected + [row]).suffix(2))) }
+    }
+
+    func clearDiscussion() {
+        copilot.cancel()
+        response = nil
+        highlighted = nil
     }
 
     func invalidate() {
@@ -187,7 +207,13 @@ final class AdaptivePlanner {
             try Task.checkCancellation()
             guard generation == token, live == frozen else { return }
             pool = result
-            try await publish(result, axes: result.supported.filter { $0 != .threats }, token: token)
+            let available = result.supported
+            let requested = requestedAxes ?? available.filter { $0 != .threats }
+            let supported = available.filter(requested.contains)
+            if supported != requested {
+                notice = "Some selected measures are unavailable with this evidence. Review Measures before comparing."
+            }
+            try await publish(result, axes: supported.isEmpty ? available.filter { $0 != .threats } : supported, token: token)
         } catch {
             guard token == generation, !Task.isCancelled else { return }
             notice = error.localizedDescription
@@ -223,12 +249,16 @@ final class AdaptivePlanner {
     func project(_ requested: [PlanAxis]) async {
         guard current, let pool, !requested.isEmpty, requested != axes else { return }
         stop?()
-        copilot.cancel()
+        clearDiscussion()
+        learning.invalidate()
         generation = UUID()
         let token = generation
         pending = true
         defer { if generation == token { pending = false; stop = nil } }
-        do { try await publish(pool, axes: requested, token: token) }
+        do {
+            try await publish(pool, axes: requested, token: token)
+            if token == generation { requestedAxes = requested }
+        }
         catch { if token == generation && !Task.isCancelled { notice = error.localizedDescription } }
     }
 
@@ -241,8 +271,10 @@ final class AdaptivePlanner {
         guard !Task.isCancelled, generation == token, current else { return }
         front = next
         suggestions = cards
-        let choices = next.vectors.flatMap { vector in
-            next.groups[vector, default: []].map { PreferenceCandidate(key: $0.key, vector: vector) }
+        // One representative per exact group suffices for utility and
+        // questions. Equivalent builds remain reachable in the linked list.
+        let choices = next.vectors.compactMap { vector in
+            next.groups[vector]?.first.map { PreferenceCandidate(key: $0.key, vector: vector) }
         }
         learning.configure(requestID: result.requestID, axes: axes, pinCount: result.pins.count,
                            complete: result.readiness.evidence == .complete, candidates: choices)
@@ -257,6 +289,7 @@ final class AdaptivePlanner {
         guard current, isMember(row), let report = pairs.currentReport(session, in: workspace),
               report.ranked.indices.contains(row.index) else { throw RecommendationFailure.stale }
         let pair = report.ranked[row.index]
+        guard [pair.first, pair.second].compactMap({ $0 }) == row.incoming else { throw RecommendationFailure.stale }
         _ = try report.preview(pair)
         return (report, pair)
     }
@@ -280,17 +313,21 @@ final class AdaptivePlanner {
 
     func apply(_ row: PlanRow, firstOnly: Bool = false) throws {
         guard !row.isCurrent, !firstOnly || mode == .finish else { throw RecommendationFailure.stale }
-        let proposed = try checked(row)
+        guard current, let pool, pool.contains(row) else { throw RecommendationFailure.stale }
         switch mode {
-        case .add, .swap: try applySingle(row)
-        case .bounded: try workspace.commitAtomically(proposed, selecting: proposed.members.last?.id)
+        case .add, .swap:
+            _ = try checked(row)
+            try applySingle(row)
+        case .bounded:
+            let proposed = try checked(row)
+            try workspace.commitAtomically(proposed, selecting: proposed.members.last?.id)
         case .finish:
             let (_, choice) = try pair(row)
-            try pairs.apply(choice, firstOnly: firstOnly, session: session, in: workspace)
+            try pairs.apply(choice, firstOnly: firstOnly, session: session, in: workspace, adaptive: (pool, row))
             if firstOnly {
                 var remaining = draft
                 remaining.completion.fifth = .init()
-                workspace.retainedAdaptive = remaining
+                workspace.retainedAdaptive = remaining == AdaptiveGoals(completion: remaining.completion) ? nil : remaining
             }
         case .starter: throw RecommendationFailure.stale
         }
