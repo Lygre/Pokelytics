@@ -188,7 +188,14 @@ extension JourneyTests {
         tap("adaptive-hazards")
         let providers = app.switches["adaptive-split"].firstMatch
         XCTAssertTrue(providers.waitForExistence(timeout: 5))
-        providers.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // A fractional tap on the wide iPad row can miss the actual switch.
+        let thumb = providers.switches.firstMatch
+        if thumb.exists { thumb.tap() }
+        else {
+            providers.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        }
+        XCTAssertEqual(providers.value as? String, "1")
         tap("adaptive-search")
         let count = app.staticTexts["adaptive-count"].firstMatch
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
