@@ -94,6 +94,23 @@ if (binary !== '--upstream-only') {
     // searches, previews and applies the pinned finish to the non-template team.
     const core = Teams.export(structuredClone(plans.nonTemplate.slice(0, 4)));
     const exported = JSON.parse(execFileSync(binary, [database, '--plans'], {input: core, encoding: 'utf8'}));
+    // Independently check each actual selection against authored sets. Keep
+    // Swift's legal slot assignment and compare the moves in their exact order.
+    const build = require('./check-lookahead.cjs').authoredBuild(Teams);
+    for (const [name, expected] of Object.entries({
+        initialA: ['irontreads-lead', 'torkoal-sun'],
+        initialB: ['blissey-support', 'tentacruel-spin'],
+        learned: ['blissey-support', 'irontreads-support'],
+    })) {
+        assert.ok(exported[name], 'Missing adaptive export ' + name);
+        const ids = exported[name].selectedIDs;
+        assert.deepEqual([...ids].sort(), expected, name + ' selected builds');
+        plans[name] = [...plans.dance.slice(0, 4), ...ids.map(build)];
+    }
+    const early = exported.earlyFavorite.selectedIDs;
+    assert.equal(early.length, 6);
+    assert.equal(early[0], 'rotomwash-pivot');
+    plans.earlyFavorite = early.map(build);
     assert.deepEqual(Object.keys(exported).sort(), Object.keys(plans).sort());
     for (const [name, roster] of Object.entries(plans)) {
         const expected = roster.map(normalize);

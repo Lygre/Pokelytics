@@ -4,6 +4,7 @@ import PokelyticsCore
 struct Exchange: Encodable {
     let sets: [PokemonSet]
     let text: String
+    var selectedIDs: [String]?
 }
 
 @main
@@ -41,6 +42,10 @@ struct CodecCheck {
                 let plan = try BuildAroundPlan(team: draft, anchor: anchor, choice: .strategy(strategy), catalog: catalog)
                 guard let fullTeam = plan.fullTeam else { throw CheckError("Missing full plan.") }
                 plans[strategy.rawValue] = exchange(fullTeam)
+                if strategy == .dance {
+                    let four = try plan.checkedTeam(current: draft, catalog: catalog)
+                    try await adaptivePlans(four, catalog: catalog, plans: &plans)
+                }
             }
             var goals = CompletionConstraints()
             goals.fifth.pinnedSet = "greattusk-offensive"
@@ -88,6 +93,59 @@ struct CodecCheck {
         }
         let payload = Exchange(sets: team.members.map(\.set), text: ShowdownCodec.export(team, catalog: catalog))
         FileHandle.standardOutput.write(try JSONEncoder().encode(payload))
+    }
+
+    /// Exercise the same choices as the planner. The Node validator independently
+    /// compares their identities and ordered Showdown sets with the authored TSV.
+    private static func adaptivePlans(_ four: Team, catalog: Catalog, plans: inout [String: Exchange]) async throws {
+        let axes: [PlanAxis] = [.defense, .coverage, .roles, .speed]
+        var goals = AdaptiveGoals()
+        goals.completion.moves = ["stealthrock", "rapidspin"]
+        goals.completion.differentProviders = true
+        let request = CompletionRequest(team: four, constraints: goals.completion)
+        let report = try await CompletionEngine.search(request, catalog: catalog)
+        let pool = try AdaptiveEngine.finishes(report, goals: goals)
+        let frontier = try pool.frontier(axes: axes)
+        let options = frontier.vectors.flatMap { vector in
+            (frontier.groups[vector] ?? []).map { PreferenceCandidate(key: $0.key, vector: vector) }
+        }
+        var model = try PreferencePosterior(axes: axes)
+        guard let question = QuestionSelector.best(in: options, posterior: model) else {
+            throw CheckError("No informative question for the four-member reference.")
+        }
+        try model.observe(winner: question.b.vector, loser: question.a.vector)
+        guard let leader = model.ranked(options).first else { throw CheckError("No learned leader.") }
+        for (name, option) in [("initialA", question.a), ("initialB", question.b), ("learned", leader)] {
+            guard let row = frontier.groups[option.vector]?.first(where: { $0.key == option.key }) else {
+                throw CheckError("An adaptive selection did not resolve.")
+            }
+            let preview = try report.preview(report.ranked[row.index])
+            let selected = try pool.proposed(row, team: four, catalog: catalog)
+            guard preview.after == TeamAnalyzer.analyze(selected, catalog: catalog),
+                  selected.members.suffix(2).map(\.set) == row.incoming.map(\.set) else {
+                throw CheckError("The exported roster differs from its adaptive preview.")
+            }
+            plans[name] = Exchange(sets: selected.members.map(\.set), text: ShowdownCodec.export(selected, catalog: catalog),
+                                   selectedIDs: row.incoming.map(\.id))
+        }
+
+        guard let rotom = catalog.sets.first(where: { $0.id == "rotomwash-pivot" }) else {
+            throw CheckError("Missing early favorite.")
+        }
+        let favorite = Member(set: rotom.set)
+        let draft = Team(catalogRevision: catalog.revision, members: [favorite])
+        let anchor = try BuildAnchor(team: draft, memberID: favorite.id, policy: .exact, catalog: catalog)
+        let early = try await AdaptiveEngine.bounded(CompletionRequest(team: draft, anchor: anchor),
+                                                     goals: .init(), catalog: catalog)
+        guard let row = try early.frontier(axes: axes).explore(limit: 1).first else {
+            throw CheckError("No complete plan for the early favorite.")
+        }
+        let team = try early.proposed(row, team: draft, catalog: catalog)
+        guard team.members.first == favorite, team.members.dropFirst().map(\.set) == row.incoming.map(\.set) else {
+            throw CheckError("A generated plan changed the favorite or the order of its additions.")
+        }
+        plans["earlyFavorite"] = Exchange(sets: team.members.map(\.set), text: ShowdownCodec.export(team, catalog: catalog),
+                                          selectedIDs: [rotom.id] + row.incoming.map(\.id))
     }
 
     struct CheckError: LocalizedError {
