@@ -221,6 +221,14 @@ struct AdaptiveView: View {
         } header: { Text("Review requirements") }
     }
 
+    private var orderExplanation: String {
+        switch model.order {
+        case .standard: "Standard uses your type and role priorities."
+        case .personal: "For you ranks efficient plans using your estimated priorities. Eligibility stays the same."
+        case .explore: "You can’t improve one selected measure without giving up ground on another. Explore starts with the highest Standard score among efficient plans, then shows distinct alternatives."
+        }
+    }
+
     @ViewBuilder private func results(_ pool: AdaptivePool, _ front: ParetoFrontier, wide: Bool) -> some View {
         let noun = model.mode == .finish && model.session.original.members.count == 4 ? "pairs" : "plans"
         Section {
@@ -268,9 +276,10 @@ struct AdaptiveView: View {
                     if model.learning.eligible { Text("For you").tag(PlanOrder.personal) }
                     Text("Standard").tag(PlanOrder.standard)
                 }.pickerStyle(.segmented)
-                Text(model.order == .standard ? "Standard uses your type and role priorities." :
-                        "You can’t improve one selected measure without giving up ground on another. Explore starts with the highest Standard score among efficient plans, then shows distinct alternatives.")
-                    .font(.footnote)
+                if model.mode == .finish {
+                    ForEach(model.visible) { row in FinishSummary(model: model, row: row) }
+                }
+                Text(orderExplanation).font(.footnote)
             }
         } header: { Text("Trade-offs") }
         if !pool.rows.isEmpty {
@@ -278,12 +287,14 @@ struct AdaptiveView: View {
             if !wide && front.axes.count > 1 {
                 DisclosureGroup("Trade-off chart") { FrontierPlot(model: model, frontier: front).id(front.axes) }
             }
-            ForEach(model.visible) { row in
-                Section {
-                    if row.id == model.visible.first?.id && model.mode == .bounded {
-                        Button("Preview plan") { model.sheet = .preview(row) }.accessibilityIdentifier("adaptive-first-plan")
+            if model.mode != .finish {
+                ForEach(model.visible) { row in
+                    Section {
+                        if row.id == model.visible.first?.id && model.mode == .bounded {
+                            Button("Preview plan") { model.sheet = .preview(row) }.accessibilityIdentifier("adaptive-first-plan")
+                        }
+                        PlanCard(model: model, row: row, detailed: true)
                     }
-                    PlanCard(model: model, row: row, detailed: true)
                 }
             }
             Section {

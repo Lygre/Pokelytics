@@ -94,7 +94,10 @@ extension JourneyTests {
         draft.tap()
         tap("Resume as copy", pane: .centered)
         XCTAssertTrue(app.buttons["member-dragonite"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.label.contains("Types only"))
+        // Returning from Saved teams may preserve the roster's scroll position.
+        let status = app.staticTexts["recommendation-status"].firstMatch
+        scroll(until: status, pane: plannerPane, upward: false)
+        XCTAssertTrue(status.label.contains("Types only"))
     }
 
     func testDragoniteLookaheadCancelApplyAndUndo() throws {
@@ -190,19 +193,30 @@ extension JourneyTests {
         tap("adaptive-search")
         let count = app.staticTexts["adaptive-count"].firstMatch
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
+        // A player can compare actual alternatives without first answering a question.
+        let compare = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Compare ' AND label CONTAINS ' + '")).firstMatch
+        XCTAssertTrue(compare.waitForExistence(timeout: 8))
+        XCTAssertTrue(compare.isHittable)
         capture("Adaptive results")
         tap("adaptive-help")
+        XCTAssertTrue(app.buttons["prefer-b"].firstMatch.waitForExistence(timeout: 8))
+        capture("Adaptive comparison")
         tap("prefer-b", pane: .centered)
         let leader = app.staticTexts["adaptive-leader"].firstMatch
-        XCTAssertTrue(leader.waitForExistence(timeout: 10))
+        scroll(until: leader, pane: plannerPane)
         XCTAssertTrue(leader.label.contains("Blissey + Iron Treads"))
         tap("adaptive-compare-winner")
         tap("adaptive-copies", pane: .centered)
         tap("adaptive-confirm", pane: .centered)
         XCTAssertTrue(app.buttons["adaptive-confirm"].firstMatch.waitForNonExistence(timeout: 10))
-        tap("adaptive-top-preview")
+        let top = app.buttons["adaptive-top-preview"].firstMatch
+        scroll(until: top, pane: plannerPane, upward: false)
+        top.tap()
         tap("pair-apply")
         XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        let learned = exportText()
+        XCTAssertTrue(learned.contains("Blissey") && learned.contains("Iron Treads @ Leftovers"))
+        try attachExport(learned, scenario: "learned")
         tap("Undo last edit", pane: .roster)
         openPlanner()
     }
@@ -237,7 +251,24 @@ extension JourneyTests {
         XCTAssertTrue(leader.waitForExistence(timeout: 8))
         XCUIDevice.shared.orientation = .portrait
         tap("Undo answer")
-        XCTAssertTrue(app.staticTexts["Balanced starting point"].firstMatch.waitForExistence(timeout: 8))
+        let prior = app.staticTexts["Balanced starting point"].firstMatch
+        scroll(until: prior, pane: plannerPane, upward: false)
+        XCTAssertTrue(prior.exists)
+        XCTAssertTrue(app.buttons["2 tied for first"].firstMatch.exists)
+
+        // Follow the projection through its accessible list, so a precise
+        // touch location on a Swift Charts mark is never required.
+        if app.frame.width < 790 { tap("Trade-off chart", pane: plannerPane) }
+        tap("Swap axes", pane: .roster)
+        let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'List all '")).firstMatch
+        scroll(until: list, pane: .roster)
+        list.tap()
+        let point = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'trade-off-point-'")).firstMatch
+        scroll(until: point, pane: .roster)
+        capture("Adaptive chart and linked list")
+        point.tap()
+        let preview = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Preview ' AND label CONTAINS ' + '")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
     }
 
     func testAdaptiveNamedFavoriteOfflineBoundedPreviewAndExport() throws {
@@ -261,5 +292,6 @@ extension JourneyTests {
         let exported = exportText()
         XCTAssertTrue(exported.contains("Rotom-Wash"))
         XCTAssertEqual(exported.components(separatedBy: "Ability: ").count - 1, 6)
+        try attachExport(exported, scenario: "earlyFavorite")
     }
 }

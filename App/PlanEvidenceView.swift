@@ -26,6 +26,66 @@ extension PlanAxis {
     }
 }
 
+/// Keep exact finishes close to their count and ordering controls. A player
+/// can compare without opening the questionnaire or expanding any set.
+struct FinishSummary: View {
+    let model: AdaptivePlanner
+    let row: PlanRow
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var expanded = false
+
+    private var metrics: String {
+        model.axes.compactMap { axis -> String? in
+            guard let value = row.evidence[axis] else { return nil }
+            let name = switch axis {
+            case .defense: "Risk ↓"
+            case .coverage: "Coverage"
+            case .roles: "Role depth"
+            case .speed: "2nd Speed"
+            case .threats: "Threats"
+            }
+            return name + " " + axis.formatted(value)
+        }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let selected = model.selected.contains { $0.id == row.id }
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 16))
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                HStack(spacing: -4) {
+                    ForEach(row.incoming) { build in
+                        PokemonSprite(model.catalog.effectiveSpecies(for: build.set), set: build.set, size: 30)
+                    }
+                }.accessibilityHidden(true)
+                Text(model.title(row)).font(.headline)
+            }
+            Text(metrics).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            if let vector = row.vector(axes: model.axes), let tied = model.front?.groups[vector], tied.count > 1 {
+                Text("\(tied.count) builds tie on these measures").font(.caption.bold())
+            }
+            layout {
+                Button { model.toggle(row) } label: {
+                    Label(selected ? "Selected" : "Compare", systemImage: selected ? "checkmark.circle.fill" : "circle")
+                }.accessibilityLabel((selected ? "Remove from comparison " : "Compare ") + model.title(row))
+                Button("Preview") { model.sheet = .preview(row) }
+                    .accessibilityLabel("Preview " + model.title(row))
+                Button(expanded ? "Less" : "Details") { expanded.toggle() }
+                    .accessibilityLabel((expanded ? "Hide details for " : "Show details for ") + model.title(row))
+            }
+            .buttonStyle(.borderless).font(.subheadline.weight(.medium))
+            if expanded {
+                PlanCard(model: model, row: row, detailed: true, selectable: false)
+                if model.pool?.readiness.evidence == .complete {
+                    SavePlans(model: model, rows: [row]).buttonStyle(.borderless)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+    }
+}
+
 struct PlanCard: View {
     let model: AdaptivePlanner
     let row: PlanRow
@@ -297,5 +357,6 @@ struct FrontierPlot: View {
         return NavigationLink { PlanRows(model: model, rows: rows, title: label) } label: {
             LabeledContent(label, value: "\(rows.count)")
         }
+        .accessibilityIdentifier("trade-off-point-\(point.values[0])-\(point.values[1])")
     }
 }
