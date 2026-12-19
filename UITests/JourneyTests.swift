@@ -77,8 +77,11 @@ final class JourneyTests: XCTestCase {
         }
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
-        for _ in 0..<16 {
-            var swipeUp = upward
+        for step in 0..<16 {
+            // Import can restore the old scroll offset or return to the top.
+            // On short screens the first member isn't loaded until we move
+            // past the suggestion. Sweep back down if searching up missed it.
+            var swipeUp = upward || (pane == .roster && step >= 8)
             if element.exists {
                 if element.isHittable { return }
                 // Builder's recommendation and planner controls can leave the
