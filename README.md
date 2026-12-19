@@ -1,6 +1,6 @@
 # Pokélytics
 
-**Version 1.3 (6)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
+**Version 1.3 (7)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
 ## Adaptive Team Builder
 
