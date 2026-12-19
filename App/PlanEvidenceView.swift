@@ -155,7 +155,7 @@ struct PlanCard: View {
 
 /// Only expand concrete providers for a visible, revalidated roster. The
 /// display tier is still the starting draft's tier, even after a swap.
-private struct ProviderEvidence: View {
+struct ProviderEvidence: View {
     let model: AdaptivePlanner
     let row: PlanRow
 
@@ -227,6 +227,8 @@ struct PlanRows: View {
     let model: AdaptivePlanner
     let rows: [PlanRow]
     let title: String
+    var choosingThird: StrategyReviewSession? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var matches: [PlanRow]?
     @State private var limit = 60
@@ -262,7 +264,22 @@ struct PlanRows: View {
                 let results = matches ?? rows
                 if !Catalog.canonicalID(query).isEmpty && matches == nil { ProgressView("Filtering…") }
                 else {
-                    ForEach(results.prefix(limit)) { row in PlanCard(model: model, row: row, detailed: true) }
+                    ForEach(results.prefix(limit)) { row in
+                        if let review = choosingThird {
+                            if !review.evidence.rows.contains(where: { $0.id == row.id }) {
+                                Button {
+                                    guard review.current, model.isMember(row) else { return }
+                                    review.third(row)
+                                    dismiss()
+                                } label: {
+                                    VStack(alignment: .leading) {
+                                        Text(model.title(row)).bold()
+                                        ForEach(row.incoming) { Text(model.catalog.finishDetail($0)).font(.footnote) }
+                                    }
+                                }.accessibilityIdentifier("review-alternative")
+                            }
+                        } else { PlanCard(model: model, row: row, detailed: true) }
+                    }
                     if results.count > limit {
                         Button("Show more · \(limit) of \(results.count)") { limit += 60 }
                     } else if results.isEmpty { Text("No matching builds.") }
@@ -273,7 +290,7 @@ struct PlanRows: View {
         .task(id: query) { await search(query) }
         .searchable(text: $query, prompt: "Species or build")
         .toolbar {
-            if model.selected.count == 2 {
+            if choosingThird == nil, model.selected.count == 2 {
                 Button("Compare") { model.sheet = .compare }
             }
         }

@@ -119,7 +119,7 @@ struct CopilotInput: Sendable {
 
     /// Resolve longest matching names first so Rotom-Wash does not also name
     /// Rotom, and Toxic Spikes does not add an unintended Spikes requirement.
-    private func mentions(_ accepts: (String) -> Bool) -> [String] {
+    func mentions(_ accepts: (String) -> Bool) -> [String] {
         var found = [String]()
         var start = 0
         while start < words.count {

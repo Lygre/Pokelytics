@@ -118,6 +118,7 @@ struct AdaptiveView: View {
             }
         }
         .sheet(item: $model.sheet) { sheet in display(sheet) }
+        .modifier(ReviewPresentation(model: model, fromComparison: false))
         .onChange(of: model.learning.revision) {
             if model.current { model.clearDiscussion() }
         }
@@ -130,7 +131,7 @@ struct AdaptiveView: View {
         .onChange(of: model.openKeep) {
             if model.openKeep { close() }
         }
-        .onDisappear { model.invalidate() }
+        .onDisappear { if model.review == nil { model.invalidate() } }
     }
 
     private var roster: some View {
@@ -234,6 +235,18 @@ struct AdaptiveView: View {
         Section {
             Text("\(pool.rows.count) eligible \(noun) · \(front.count) efficient \(noun)")
                 .font(.headline.monospacedDigit()).accessibilityIdentifier("adaptive-count").id("plan-results")
+            if model.capDifference != nil {
+                Button { model.openCapReview() } label: {
+                    Label("What changed? Compare searches", systemImage: "arrow.left.arrow.right")
+                }.accessibilityIdentifier("compare-searches")
+            }
+            if let earlier = model.earlierSearch {
+                DisclosureGroup("Earlier search · separate report") {
+                    Text("\(earlier.eligible) eligible \(noun) · \(earlier.efficient) efficient \(noun)")
+                    Text(earlier.requirements.joined(separator: " · ")).font(.footnote)
+                    Text("Only a single tighter base-type cap can explain changes between otherwise identical exact catalog searches.").font(.footnote)
+                }
+            }
             if let limits = pool.bounds {
                 Text("Best trade-offs among searched plans").bold()
                 Text("Width \(limits.width) · \(limits.cores) cores · \(limits.examined) examined · \(limits.skipped) branches skipped").font(.footnote)
@@ -389,14 +402,16 @@ struct ComparisonView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }
+        .modifier(ReviewPresentation(model: model, fromComparison: true))
     }
 }
 
 struct PlanDifferences: View {
     let model: AdaptivePlanner
     let a, b: PlanRow
+    var heading = "B compared with A"
     var body: some View {
-        Section("B compared with A") {
+        Section(heading) {
             ForEach(model.axes, id: \.self) { axis in
                 if let left = a.evidence[axis], let right = b.evidence[axis] {
                     LabeledContent(axis.label, value: axis.formatted(left) + " → " + axis.formatted(right))
