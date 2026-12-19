@@ -2,6 +2,27 @@
 
 **Version 1.3 (6)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
+## Adaptive Team Builder
+
+Start in **Builder** or **Insights**. With one to three members, choose **Next teammate** for a single addition or **Plan the remaining slots** for a complete proposal. The latter retains up to 12 four-member cores by default, considers every legal finish for each retained core and reports the skipped branches. **Search wider** increases the budget. A wider search can find other plans. With four or five members, **Finish the Six → Explore finishes** checks every legal completion. At six, **Compare swaps** includes keeping the current team when it qualifies. **Keep My Six** opens the existing edit search with supported weakness and role goals.
+
+**Standard** uses the existing score. **Explore** starts with the highest Standard score on the efficient frontier and picks alternatives that differ across the selected measures. **For you** ranks the same frontier using your stated preferences. An efficient plan gives up something on at least one selected measure whenever another plan improves on it. Changing **Measures** rebuilds that frontier from every eligible plan. Changing the chart axes only rearranges the view. Use **All eligible** to see why one plan outranks another on every selected measure or ties some of them.
+
+The planner uses base typing, confirmed equipped moves, role providers and the second-fastest default Speed. You can add pinned threats when all relevant evidence is available. Incomplete drafts show only supported measures and keep their unfinished fields. These comparisons do not predict win rates, successful turns or damage rolls.
+
+### Adaptive TestFlight walkthrough
+
+1. Add Dragonite. Choose **Build around → Dragon Dance → Use first four**. Check that Primarina, Kingambit and Dragapult join it. Open **Finish the Six → Explore finishes**.
+2. Enter “Keep these four. I need Stealth Rock and Rapid Spin on different teammates.” Or choose **Stealth Rock + Rapid Spin** and turn on **Use different teammates**. Check the protected roster and both moves before tapping **Search**. Expect **124 eligible pairs · 19 efficient pairs**.
+3. With a fresh preference profile, tap **Help me choose**. Compare lead Iron Treads and Torkoal with Blissey and Tentacruel. Choose **Prefer B**. The new top pair keeps Heal Bell, restores second-fastest Speed from 328 to 342 and adds one Water weakness. Inspect support Iron Treads with Leftovers and Rapid Spin. Open **Why this moved up** and try **Undo answer**. The original four stay put.
+4. Ask “Keep Blissey, but what happens if I cap Ground weaknesses at two?” Confirm the support set and refresh. Expect eight eligible pairs and five efficient pairs. All eight already met the cap. **Choose goals manually → Clear additional requirements → Done** restores the move requirements. Refresh and compare two current plans.
+5. Choose **Save both as copies**, review both rosters and names, then tap **Save** once. Check that the draft stays selected. Preview and apply one pair, then use **Undo last edit** to recover the four. Reopen each independent copy in **Saved teams**.
+6. On a fresh team choose **Start with a favorite** and enter “Build around pivot Rotom-Wash”. Confirm the exact set, choose **Plan the remaining slots**, review the search limits, preview all six, apply and export. Repeat the four-member journey from Insights with an imported draft.
+
+**Privacy and control.** Only **Prefer A** or **Prefer B** teaches the local model. A round offers at most three questions. Skip, saving, applying and dismissing a question leave the ranking alone. **Learned priorities and privacy** offers pause, optional device-only storage and reset. The app asks before including earlier session answers. Each profile retains up to 64 recent answers as ordered differences between the measured features, with event and version metadata. The preference store is excluded from backup and team sync. Turning off saving stops new writes. Reset clears earlier answers. Saved team copies use normal team sync settings.
+
+**Ask Pokélytics** uses the on-device Foundation Models adapter on eligible systems. It has read-only tools, an eight-second turn budget and short-lived references to visible plans. The app validates interpreted requests and supplies the facts. New goals require review, and a request to save or apply only opens a preview. With the model unavailable, use the supported local commands or manual controls. The app sends no prompts to a remote model.
+
 ## Build Around and Finish the Six
 
 Select any eligible Pokémon in Builder and choose **Build around** beside its normal suggestion. **Keep species** lets you review a field-by-field change to the same starting form. **Keep exact set** preserves every field, including empty slots, move order and imported lines. Imported, edited and locked favorites default to exact protection. Changing the editor selection leaves the favorite in place. Use **Change favorite** or **End Build Around** to change that protection. The planner is local to this session and leaves manual locks intact.
@@ -96,6 +117,8 @@ node Tools/check-exchange.cjs .upstream/pokemon-showdown \
 swift run -c release RecommendationBenchmark
 # Optional focused benchmark for the same four and their possible finishes
 swift run -c release RecommendationBenchmark --lookahead
+# Frontier, learning, bounded search, cancellation and held-out comparisons
+swift run -c release RecommendationBenchmark --adaptive
 # On macOS with the pinned validator prepared:
 Tools/test-simulator.sh iPhone
 Tools/test-simulator.sh iPad
@@ -181,6 +204,54 @@ On iOS 27.3, the iPhone Duo and iPad mini (A20 Pro) each passed 53 app tests and
 On 16 December 2026, all 125 Swift package tests and 10 Python tests passed. The bundled catalog passed its integrity check. Xcode 27.3 built the unsigned Release simulator app from the committed sources with the original project settings. Node 24.22.3 and the pinned Showdown validator accepted all 124 individual builds and the four new six-member exports. The exchange checks compare packed sets before and after round-trip, including roster and move order, and reject duplicate species.
 
 The iPad mini (A20 Pro) simulator on iPadOS 27.3 passed all 73 app tests and 22 UI journeys in one run. The iPhone 16 Pro simulator on iOS 18.1 passed 73 app tests and 18 of 22 UI journeys. All four remaining journeys passed on iPhone Air with iOS 27.0 after test layout issues and XCTest hierarchy failures on the older runtime. All seven actual exports per device family passed Showdown validation. The [planning journeys](UITests/PlanningJourneyTests.swift) cover independent copies, a protected unfinished favorite, a two-member edit and Undo, and a fifth-only edit with a retained sixth-slot goal.
+
+#### Adaptive planning verification
+
+On 19 December 2026, the catalog integrity check, 10 Python tests, 144 Swift package tests and the Release codec check passed locally. The pinned Showdown checkout accepted the 124 individual builds and all eight scripted sixes, including both initial choices, the learned third option, an unrelated roster and the early favorite. The checks compare the exact ordered moves after round-trip. See [the independent reference](Tests/PokelyticsCoreTests/Fixtures/Adaptive.json), [the vector tests](Tests/PokelyticsCoreTests/AdaptiveEngineTests.swift) and [the preference tests](Tests/PokelyticsCoreTests/PreferenceTests.swift). Fixture values are test data only.
+
+The table combines exact counts with desktop Release times in milliseconds through the first cards. Each row has one first run and 30 warm trials. The host was an eight-core M1 Mac mini running macOS 27.3, Xcode 27.3 and Swift 6.4.4. Initial SQLite load and feature compilation took 98.83 ms separately.
+
+| Dragon Dance four | Eligible pairs | Distinct vectors | Efficient vectors | Efficient pairs | First | Median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No goals | 6,510 | 3,558 | 63 | 77 | 51.04 | 33.56 | 50.84 |
+| Stealth Rock and Rapid Spin | 499 | 396 | 24 | 27 | 7.58 | 8.45 | 9.50 |
+| Different providers | 124 | 118 | 19 | 19 | 5.66 | 6.08 | 8.31 |
+| Also cap Ground weaknesses at two | 91 | 86 | 22 | 22 | 7.48 | 6.06 | 8.27 |
+| Different providers with pivot Rotom-Wash fifth | 0 | 0 | 0 | 0 | 11.41 | 10.69 | 12.80 |
+| Five measures with four unresolved builds excluded | 6,064 | 3,768 | 75 | 92 | 38.95 | 39.29 | 41.75 |
+
+The Ground cap removes some plans that dominated others, so the efficient set grows. The fifth measure in the synthetic timing case uses known threat evidence only. The benchmark explicitly narrows its test pool. The app keeps eligible rows and explains when it cannot offer a measure.
+
+With different providers, the first question wins among 171 comparisons with 0.2350146299 bits of expected information. The starting model gives A a preference probability of 0.6002596340. Choosing B changes the mean defense, coverage, role and Speed weights to 0.3112226112, 0.1649101332, 0.2824998769 and 0.2413673787. The new leader is support Blissey with support Iron Treads. The 19 efficient identities remain unchanged. Undo restores both initial leaders. With more than 24 vectors the selector scores at most 276 comparisons. The slowest cached ranking and question p95 across the workloads was 1.32 ms. Answer, rerank and next question reached 1.49 ms p95.
+
+The pivot Rotom-Wash search retained 12 cores, skipped 2,884 branches and examined 84,124 finishes. It produced 80,284 unique eligible plans, 33,458 vectors, 117 efficient vectors and 153 efficient plans. First eligible discovery took 14.61 / 12.56 / 20.62 ms, full results through cards took 344.78 / 275.93 / 394.25 ms, and stopping after cancellation took 0.084 / 0.060 / 0.072 ms (first / median / p95). The UI waits for complete results. Reusing immutable plan rows and precomputed features reduced process peak RSS from 118,624 KiB in the earlier run to 66,704 KiB in the final run while preserving those counts.
+
+Original Release workloads on the same Mac, median / p95 in ms across 30 warm trials, comparing the full benchmark with base `bf0b805`. Background builds and simulator activity varied between runs. These samples are useful for detecting large regressions. They do not establish a speedup.
+
+| Original workload | Base | Adaptive branch |
+| --- | ---: | ---: |
+| Single-species Add | 5.67 / 9.09 | 4.62 / 4.87 |
+| Catalog Swap | 97.05 / 120.56 | 66.11 / 76.54 |
+| Finish unrestricted | 28.79 / 61.72 | 21.49 / 27.08 |
+| Finish with separate providers | 7.29 / 13.48 | 7.48 / 12.38 |
+
+**Synthetic preference evaluation.** Eight simulated profiles, including four off-grid profiles, answered three training questions each under consistent and inconsistent labeling. For the latter the second answer was reversed. Evaluation used 64 fresh comparisons on each of three held-out drafts per condition, 3,072 choices per method. A tie earns half credit. Standard uses its score divided by four as a logit. Regret measures lost utility of the top choice. [Method and seeds](Sources/RecommendationBenchmark/PreferenceEvaluation.swift)
+
+| Ranking | Pair accuracy | Log loss in nats | Mean regret |
+| --- | ---: | ---: | ---: |
+| Standard | 58.6% | 0.834 | 0.481 |
+| Balanced | 61.7% | 0.646 | 0.401 |
+| Three seeded random questions | 64.4% | 0.623 | 0.356 |
+| Three active questions | 68.4% | 0.579 | 0.275 |
+
+This only measures the simulation. For a usability check, ask six players to choose between two plans, explain a cost, undo a preference and reopen an alternative without assistance. No player data has been collected.
+
+**Device and toolchain checks**
+
+- The scripted UI journey uses a fake adapter. The offline journey forces the manual path. In a separate real on-device Mac smoke test, the split-provider, explain B, cleric and compare turns took 5.99, 2.13, 2.94 and 3.61 seconds respectively. The model initially repeated tool calls. Restricting tool availability by context and using typed actions yielded a single comparison tool read in the final comparison. These are individual observations on synthetic inputs.
+- On an eligible signed iPhone or iPad running iOS 26 or later, enable Apple Intelligence, wait for model availability, use a supported English locale and launch without debug overrides. Repeat the TestFlight walkthrough and “Why did the second pair fall behind?” Inspect the typed goals, response time, comparison and absence of roster writes. Try “the second one” on a question and check it only highlights B. Disable model access or use an iOS 17 device, cold-launch offline and repeat via touch.
+- Use a signed Release build on an older supported iPhone and iPad. Record one cold and 30 warm trials in Instruments for Search to visible results, cached comparison and cancellation to completion. Check p95 under 1,000, 100 and 150 ms respectively. Time the first usable Rotom-Wash plan against two seconds and record the whole search and peak memory separately. Repeat with VoiceOver, largest text, Reduce Motion and a hardware keyboard. Check a chart point against its linked list. Rotate and narrow iPad Split View with a plan selected, then confirm the same plan is still selected.
+- For the older SDK, select Xcode 16.4 with `DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer` exported in the shell and run the unsigned build and both simulator commands above on matching runtimes. On a current toolchain, append `SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG POKELYTICS_NO_FOUNDATION_MODELS'` to a Debug build-for-testing invocation to exercise the compile-time fallback. Use the ordinary current Release build to compile the real adapter. Run `AdaptivePerformanceTests/testPublicationAndCachedQuestion` for main-actor publication timings independent of drawing and model generation.
 
 #### Search measurements
 
