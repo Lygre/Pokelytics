@@ -78,8 +78,17 @@ final class JourneyTests: XCTestCase {
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
         for _ in 0..<16 {
-            if element.exists && element.isHittable { return }
-            if upward { low.press(forDuration: 0.03, thenDragTo: high) }
+            var swipeUp = upward
+            if element.exists {
+                if element.isHittable { return }
+                // Builder's recommendation and planner controls can leave the
+                // first roster cell underneath the tab bar, even at the top.
+                // Follow the cell once it is laid out instead of overscrolling.
+                if pane == .roster, !element.frame.isEmpty {
+                    swipeUp = element.frame.midY > app.frame.midY
+                }
+            }
+            if swipeUp { low.press(forDuration: 0.03, thenDragTo: high) }
             else { high.press(forDuration: 0.03, thenDragTo: low) }
         }
         XCTFail("Expected a visible control: \(element)", file: file, line: line)

@@ -1,7 +1,61 @@
 import PokelyticsCore
 import SwiftUI
 
+/// Expand only the two plans being discussed. A vector alone cannot identify
+/// which attack, status move or typing accounts for a difference.
+struct QuestionFacts {
+    let aOnlyCoverage, bOnlyCoverage: [PokeType]
+    let aCovered, bCovered: Int
+    let addedRoles: [UtilityRole]
+    let aHighlights, bHighlights: [String]
+}
+
 extension AdaptivePlanner {
+    func facts(_ a: PlanRow, _ b: PlanRow) throws -> QuestionFacts {
+        let left = TeamAnalyzer.analyze(try checked(a), catalog: catalog)
+        let right = TeamAnalyzer.analyze(try checked(b), catalog: catalog)
+        func coverage(_ report: TeamSnapshot) -> Set<PokeType> {
+            Set(PokeType.allCases.filter { (report.offense[$0]?.count ?? 0) > 0 })
+        }
+        func extraRoles(_ one: TeamSnapshot, _ other: TeamSnapshot) -> [UtilityRole] {
+            UtilityRole.allCases.filter { !(one.roles[$0] ?? [:]).isEmpty && (other.roles[$0] ?? [:]).isEmpty }
+        }
+        let x = coverage(left), y = coverage(right)
+        let onlyA = PokeType.allCases.filter { x.contains($0) && !y.contains($0) }
+        let onlyB = PokeType.allCases.filter { y.contains($0) && !x.contains($0) }
+        func highlights(_ row: PlanRow, over other: PlanRow, report: TeamSnapshot,
+                        types: [PokeType], total: Int, roles: [UtilityRole]) -> [String] {
+            var lines = [String]()
+            if axes.contains(.coverage), !types.isEmpty {
+                let names = types.map { $0.rawValue.capitalized }.formatted()
+                lines.append("Covers \(total) single types. Only this plan covers \(names).")
+            }
+            if axes.contains(.roles), let role = roles.first, let providers = report.roles[role] {
+                let moves = Set(providers.values.flatMap { $0 }).sorted().map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }
+                lines.append("Adds " + role.label.lowercased() + " with " + moves.formatted() + ".")
+            }
+            if axes.contains(.defense) {
+                let reduction = { (type: PokeType) in other.evidence.weaknesses(to: type) - row.evidence.weaknesses(to: type) }
+                if let type = PokeType.allCases.max(by: { reduction($0) < reduction($1) }), reduction(type) > 0 {
+                    lines.append(type.rawValue.capitalized + " weaknesses · \(row.evidence.weaknesses(to: type)) vs \(other.evidence.weaknesses(to: type))")
+                }
+            }
+            if lines.isEmpty {
+                for axis in axes {
+                    if let first = row.evidence[axis], let second = other.evidence[axis], first > second {
+                        lines.append(axis.label + " · " + axis.formatted(first) + " vs " + axis.formatted(second))
+                    }
+                }
+            }
+            return Array(lines.prefix(2))
+        }
+        let added = extraRoles(right, left)
+        return QuestionFacts(aOnlyCoverage: onlyA, bOnlyCoverage: onlyB, aCovered: x.count, bCovered: y.count,
+                             addedRoles: added,
+                             aHighlights: highlights(a, over: b, report: left, types: onlyA, total: x.count, roles: extraRoles(left, right)),
+                             bHighlights: highlights(b, over: a, report: right, types: onlyB, total: y.count, roles: added))
+    }
+
     func resolve(_ choice: PreferenceCandidate) -> PlanRow? {
         front?.groups[choice.vector]?.first { $0.key == choice.key }
     }
@@ -22,14 +76,28 @@ extension AdaptivePlanner {
         return cards
     }
 
+    var tiedLeaders: [PlanRow] {
+        guard let front else { return [] }
+        return learning.leaders.flatMap { front.groups[$0.vector, default: []] }
+    }
+
+    func dismissQuestion(_ question: PreferenceQuestion) {
+        guard learning.question == question else { return }
+        clearDiscussion()
+        learning.done()
+        if case .question(let presented) = sheet, presented.id == question.id { sheet = nil }
+    }
+
     func ask(next: Bool = false) {
         guard current, !pending else { return }
+        clearDiscussion()
         if next { learning.next() } else { learning.ask() }
         if let question = learning.question { sheet = .question(question) }
     }
 
     func respond(_ question: PreferenceQuestion, prefer choice: PreferenceCandidate?) {
         guard current, !pending, learning.question == question else { return }
+        clearDiscussion()
         learning.answer(question, preferred: choice)
         if learning.question == nil {
             if choice != nil { order = .personal }
@@ -41,8 +109,7 @@ extension AdaptivePlanner {
 struct PreferenceControls: View {
     let model: AdaptivePlanner
     private var learning: PreferenceSession { model.learning }
-    @State private var include = false
-    @State private var reset = false
+
 
     var body: some View {
         if learning.eligible {
@@ -56,13 +123,10 @@ struct PreferenceControls: View {
                 Text(learning.priorLabel).font(.subheadline.bold())
                 if model.order == .personal, let leader = model.personal.first {
                     Text(model.title(leader)).font(.headline).accessibilityIdentifier("adaptive-leader")
-                    if learning.leaders.count > 1 {
-                        DisclosureGroup("\(learning.leaders.count) tied for first") {
-                            ForEach(learning.leaders, id: \.key) { item in
-                                if let row = model.resolve(item) {
-                                    Button(model.title(row)) { model.sheet = .preview(row) }
-                                }
-                            }
+                    let tied = model.tiedLeaders
+                    if tied.count > 1 {
+                        NavigationLink("\(tied.count) tied for first") {
+                            PlanRows(model: model, rows: tied, title: "Tied for first")
                         }
                     }
                     Button("Preview top choice") { model.sheet = .preview(leader) }
@@ -71,31 +135,8 @@ struct PreferenceControls: View {
                 }
                 if learning.canUndo { Button("Undo answer") { learning.undo() } }
                 if model.order != .standard { Button("Use Standard") { model.order = .standard } }
-                PreferenceMessage(model: model)
-                DisclosureGroup("Learned priorities and privacy") {
-                    ForEach(Array(learning.axes.enumerated()), id: \.element) { i, axis in
-                        if learning.weights.indices.contains(i) {
-                            LabeledContent(axis.label, value: learning.weights[i].formatted(.percent.precision(.fractionLength(1))))
-                        }
-                    }
-                    Text("These are estimated priorities, not win chances. Only an explicit preference teaches the model. Answers stay in this session unless you opt in.").font(.footnote)
-                    Toggle("Pause learning", isOn: Binding(get: { learning.paused }, set: learning.setPaused))
-                    Toggle("Remember my choices on this device", isOn: Binding(get: { learning.remembering }, set: { enabled in
-                        if enabled && learning.hasSessionAnswers { include = true }
-                        else { learning.setRemembering(enabled) }
-                    }))
-                    Text("Keeps up to 64 recent answers per set of measures, using only differences in their values. Turning this off stops new saves. Reset to delete earlier answers.").font(.footnote)
-                    Button("Reset learned preferences", role: .destructive) { reset = true }
-                }
+                PreferencePrivacy(model: model)
             } header: { Text("For you") }
-            .confirmationDialog("Include answers from this session?", isPresented: $include, titleVisibility: .visible) {
-                Button("Include session answers") { learning.setRemembering(true, includeSession: true) }
-                Button("Future answers only") { learning.setRemembering(true) }
-                Button("Cancel", role: .cancel) {}
-            }
-            .confirmationDialog("Forget all saved and session answers?", isPresented: $reset, titleVisibility: .visible) {
-                Button("Reset learned preferences", role: .destructive) { learning.reset() }
-            }
         }
     }
 
@@ -112,6 +153,12 @@ struct PreferenceControls: View {
             }
             DisclosureGroup(stayed ? "Why this stayed first" : "Why this moved up") {
                 Text("You chose " + model.title(winner) + ". One choice can suggest several priorities.")
+                ForEach(model.axes, id: \.self) { axis in
+                    if let top = leader.evidence[axis], let alternative = reference.evidence[axis], top < alternative {
+                        Text("Cost vs " + model.title(reference) + " · " + axis.label + " " +
+                             axis.formatted(alternative) + " → " + axis.formatted(top))
+                    }
+                }
                 Text("Weighted advantage over " + model.title(reference) + " · before → after").font(.subheadline)
                 ForEach(Array(model.axes.enumerated()), id: \.element) { i, axis in
                     if change.before.indices.contains(i), change.after.indices.contains(i) {
@@ -120,6 +167,42 @@ struct PreferenceControls: View {
                 }
                 Text("A positive contribution favors the top choice. Hard requirements did not change.").font(.footnote)
             }
+        }
+    }
+}
+
+struct PreferencePrivacy: View {
+    let model: AdaptivePlanner
+    private var learning: PreferenceSession { model.learning }
+    @State private var include = false
+    @State private var reset = false
+
+    var body: some View {
+        Group {
+            PreferenceMessage(model: model)
+            DisclosureGroup("Learned priorities and privacy") {
+                ForEach(Array(learning.axes.enumerated()), id: \.element) { i, axis in
+                    if learning.weights.indices.contains(i) {
+                        LabeledContent(axis.label, value: learning.weights[i].formatted(.percent.precision(.fractionLength(1))))
+                    }
+                }
+                Text("The weights estimate your priorities. They do not predict win chances. Only an explicit preference teaches the model. Answers stay in this session unless you opt in.").font(.footnote)
+                Toggle("Pause learning", isOn: Binding(get: { learning.paused }, set: learning.setPaused))
+                Toggle("Remember my choices on this device", isOn: Binding(get: { learning.remembering }, set: { enabled in
+                    if enabled && learning.hasSessionAnswers { include = true }
+                    else { learning.setRemembering(enabled) }
+                }))
+                Text("Keeps up to 64 recent answers per set of measures, using only differences in their values. Turning this off stops new saves. Reset to delete earlier answers.").font(.footnote)
+                Button("Reset learned preferences", role: .destructive) { reset = true }
+            }
+        }
+        .confirmationDialog("Include answers from this session?", isPresented: $include, titleVisibility: .visible) {
+            Button("Include session answers") { learning.setRemembering(true, includeSession: true) }
+            Button("Future answers only") { learning.setRemembering(true) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Forget all saved and session answers?", isPresented: $reset, titleVisibility: .visible) {
+            Button("Reset learned preferences", role: .destructive) { learning.reset() }
         }
     }
 }
@@ -170,20 +253,21 @@ struct PreferenceQuestionView: View {
         NavigationStack {
             List {
                 if model.current, learning.question == question, let a = model.resolve(question.a), let b = model.resolve(question.b) {
+                    let facts = try? model.facts(a, b)
                     Section("Which trade-off suits this team?") {
                         if textSize.isAccessibilitySize {
-                            choice("A", a)
-                            choice("B", b)
+                            choice("A", a, facts?.aHighlights ?? [])
+                            choice("B", b, facts?.bHighlights ?? [])
                         } else {
                             HStack(alignment: .top, spacing: 12) {
-                                choice("A", a)
+                                choice("A", a, facts?.aHighlights ?? [])
                                 Divider()
-                                choice("B", b)
+                                choice("B", b, facts?.bHighlights ?? [])
                             }
                         }
                     }
                     Section {
-                        if let highlighted = model.highlighted {
+                        if let highlighted = model.highlighted, highlighted == a.id || highlighted == b.id {
                             Text("Selected " + (highlighted == a.id ? "A" : "B") + " · Confirm your preference below.")
                         }
                         Button("Prefer A") { model.respond(question, prefer: question.a) }.accessibilityIdentifier("prefer-a")
@@ -202,10 +286,10 @@ struct PreferenceQuestionView: View {
             }
             .navigationTitle("Help me choose")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { learning.done(); model.sheet = nil } }
-            .onDisappear { if learning.question == question { learning.done() } }
+            .toolbar { Button("Done") { model.dismissQuestion(question) } }
+            .onDisappear { model.dismissQuestion(question) }
             .onChange(of: learning.question) {
-                if learning.question == nil {
+                if learning.question == nil, case .question(let presented) = model.sheet, presented.id == question.id {
                     if learning.lastChange != nil { model.order = .personal }
                     model.sheet = nil
                 }
@@ -213,16 +297,14 @@ struct PreferenceQuestionView: View {
         }
     }
 
-    private func choice(_ label: String, _ row: PlanRow) -> some View {
+    private func choice(_ label: String, _ row: PlanRow, _ highlights: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(label + " · " + model.title(row)).font(.headline)
             ForEach(row.incoming) { item in
                 Text(model.catalog.finishDetail(item)).font(.subheadline.bold())
                 Text(item.set.moves.map { model.catalog.moves[$0]?.name ?? $0 }.joined(separator: " · ")).font(.footnote)
             }
-            ForEach(model.axes, id: \.self) { axis in
-                if let number = row.evidence[axis] { Text(axis.label + " " + axis.formatted(number)).font(.footnote) }
-            }
+            ForEach(highlights, id: \.self) { Text($0).font(.footnote.weight(.medium)) }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -74,7 +74,21 @@ enum CopilotRules {
             return .init(command: .askPreference, message: "Choose an option only if you have a preference.")
         case .keepSix:
             guard snapshot.species.count == 6 else { return blocked }
-            return .init(command: .keepSix, message: "Review the supported goals in Keep My Six.")
+            let requested = input.goals(in: snapshot, species: input.namedSpecies(in: snapshot.catalog))
+            guard let requested else {
+                return .init(command: .keepSix(snapshot.goals), message: "Review the supported goals in Keep My Six.")
+            }
+            guard case .goals(let changes) = requested, changes.allSatisfy({
+                switch $0 {
+                case .weakness, .role: true
+                default: false
+                }
+            }) else {
+                return .init(message: "For Keep My Six, specify a weakness cap or team role. Other requirements need separate review.")
+            }
+            let review = GoalPatch(changes: changes).preview(in: snapshot, input: input)
+            guard case .propose(let goals) = review.command else { return review }
+            return .init(command: .keepSix(goals), message: review.message)
         case .search:
             guard !snapshot.species.isEmpty else { return blocked }
             return .init(command: .search, message: "Use the reviewed goals.")
@@ -134,16 +148,18 @@ struct CopilotInput: Sendable {
         let builds = catalog.sets.filter {
             $0.validated && catalog.effectiveSpecies(for: $0.set)?.id == species
         }
-        let hints = builds.filter { build in
-            let suffix = build.id.split(separator: "-").last.map(String.init) ?? ""
-            return has(suffix, build.strategyID.replacingOccurrences(of: "-", with: " "))
-                || build.set.item.flatMap { catalog.items[$0] }.map { has($0.name.lowercased()) } == true
-                || build.set.moves.contains { move in
-                    guard let name = catalog.moves[move]?.name.lowercased() else { return false }
-                    return has("with " + name) || has(name + " " + species)
-                }
-        }
+        let hints = builds.filter { specifies($0, in: catalog) }
         return hints.isEmpty ? builds : hints
+    }
+
+    func specifies(_ build: CatalogSet, in catalog: Catalog) -> Bool {
+        let suffix = build.id.split(separator: "-").last.map(String.init) ?? ""
+        return has(suffix, build.strategyID.replacingOccurrences(of: "-", with: " "))
+            || build.set.item.flatMap { catalog.items[$0] }.map { has($0.name.lowercased()) } == true
+            || build.set.moves.contains { move in
+                guard let name = catalog.moves[move]?.name.lowercased() else { return false }
+                return has("with " + name) || has(name + " " + build.set.species)
+            }
     }
 
     var side: String? {
@@ -193,12 +209,18 @@ struct CopilotInput: Sendable {
         return goals(in: snapshot, species: species)
     }
 
-    private func goals(in snapshot: CopilotContext, species: [String]) -> CopilotIntent? {
-        let drop = has("drop", "remove", "clear")
+    fileprivate func goals(in snapshot: CopilotContext, species: [String]) -> CopilotIntent? {
+        // Removing hazards describes a battle role. Removing a requirement
+        // edits the planner. Never carry a removal verb over a second clause.
+        let fieldRemoval = has("remove hazards", "remove entry hazards", "clear hazards", "clear entry hazards")
+        let drop = !fieldRemoval && has("drop", "remove", "clear")
+        if (drop && has("and", "but", "keep", "add", "require", "include", "instead", "give me", "pin"))
+            || (fieldRemoval && has("drop")) { return .clarify(.ambiguous) }
         var changes = [GoalPatch.Change]()
+        if fieldRemoval { changes.append(.role(.hazardRemoval, remove: false)) }
         for id in species {
             if has("fifth", "sixth") {
-                guard !(has("fifth") && has("sixth")) else { return .clarify(.ambiguous) }
+                guard !drop, !(has("fifth") && has("sixth")) else { return .clarify(.ambiguous) }
                 changes.append(.slot(id, fifth: has("fifth")))
             } else {
                 changes.append(.teammate(id, remove: drop))
@@ -209,7 +231,7 @@ struct CopilotInput: Sendable {
                 guard PokeType(rawValue: words[i]) != nil else { return false }
                 let previous = i > 0 ? words[i - 1] : ""
                 let next = i + 1 < words.count ? words[i + 1] : ""
-                return previous == "cap" || previous == "to" || ["weak", "weakness", "weaknesses"].contains(next)
+                return previous == "cap" || previous == "to" || ["weak", "weakness", "weaknesses", "cap"].contains(next)
             }
             guard types.count == 1, let index = types.first, let type = PokeType(rawValue: words[index]) else {
                 return .clarify(.ambiguous)
@@ -226,11 +248,14 @@ struct CopilotInput: Sendable {
         if has("speed", "fast", "faster", "special attacker", "special attackers") {
             if drop { changes.append(.fast(nil)) }
             else if let index = speedComparator(), let threshold = Int(words[index + 1]) {
-                let count = words.firstIndex(of: "fast").flatMap { $0 > 0 ? number(words[$0 - 1]) : nil } ?? 1
+                let marker = words.firstIndex(of: "fast") ?? words.firstIndex(of: "special")
+                let count = marker.flatMap { $0 > 0 ? number(words[$0 - 1]) : nil }
+                    ?? snapshot.goals.fastSpecial?.count ?? 1
                 changes.append(.fast(.init(count: count, threshold: threshold, inclusive: ["least", "≥"].contains(words[index]))))
             } else { changes.append(.clarifySpeed) }
         }
         for role in UtilityRole.allCases {
+            if fieldRemoval && (role == .hazards || role == .hazardRemoval) { continue }
             if has(role.label.lowercased()) || (role == .hazardRemoval && has("removal") && !has("status removal")) {
                 changes.append(.role(role, remove: drop))
             }
@@ -254,6 +279,7 @@ struct CopilotInput: Sendable {
             changes.append(.split(false))
         }
         if has("offensive", "offense") { changes.append(.clarifyOffense) }
+        if drop && changes.count != 1 { return .clarify(.ambiguous) }
         return changes.isEmpty ? nil : .goals(changes)
     }
 

@@ -33,8 +33,8 @@ extension AdaptivePlanner {
         order = .explore
     }
 
-    func solveSingle(_ snapshot: PlannerInput, _ goals: AdaptiveGoals) async throws -> AdaptivePool {
-        let work = workspace
+    var effectiveSingleOptions: SearchOptions {
+        let goals = draft
         var options = singleOptions
         options.mode = mode == .swap ? .swap : .add
         if options.mode == .add { options.pinnedOutgoing = nil }
@@ -42,6 +42,34 @@ extension AdaptivePlanner {
         options.profile = goals.completion.profile
         options.excludedSets = goals.completion.excludedSets
         options.excludedSpecies = goals.completion.excludedSpecies
+        return options
+    }
+
+    var singleLabels: [String] {
+        let active = effectiveSingleOptions
+        var labels = [String]()
+        if !active.query.isEmpty { labels.append("Search · " + active.query) }
+        if let species = active.species { labels.append(catalog.species[species]?.name ?? species) }
+        if let id = active.pinnedSet { labels.append("Incoming · " + id) }
+        if let id = active.pinnedOutgoing, let member = workspace.team.members.first(where: { $0.id == id }) {
+            labels.append("Replace " + (catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species))
+        }
+        for role in UtilityRole.allCases {
+            if active.candidateRoles.contains(role) { labels.append("Incoming · " + role.label) }
+            if active.requiredRoles.contains(role) { labels.append("Team · " + role.label) }
+        }
+        for type in PokeType.allCases {
+            let label = type.rawValue.capitalized
+            if active.keepCoverage.contains(type) { labels.append("Cover " + label) }
+            if active.resist.contains(type) { labels.append("Resist " + label) }
+            if active.reduceWeaknesses.contains(type) { labels.append("Reduce " + label + " weaknesses") }
+        }
+        return labels
+    }
+
+    func solveSingle(_ snapshot: PlannerInput, _ goals: AdaptiveGoals) async throws -> AdaptivePool {
+        let work = workspace
+        let options = effectiveSingleOptions
         // Normalize the default mode without discarding request-specific
         // filters. A non-matching request always gets its own search model.
         let matching = [sourceSearch, work.builderSearch, singles].compactMap { $0 }.first { model in
@@ -79,7 +107,9 @@ extension AdaptivePlanner {
 
     func applySingle(_ row: PlanRow) throws {
         guard !row.isCurrent, let report = singles.currentReport(in: workspace), let request = singles.request,
-              report.ranked.indices.contains(row.index) else { throw RecommendationFailure.stale }
+              request.id == pool?.sourceRequestID, report.ranked.indices.contains(row.index),
+              report.ranked[row.index].incoming == row.incoming.first,
+              report.ranked[row.index].outgoingID == row.outgoingID else { throw RecommendationFailure.stale }
         try workspace.apply(report.ranked[row.index], currentRequest: request)
     }
 

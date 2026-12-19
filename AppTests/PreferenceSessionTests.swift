@@ -207,19 +207,92 @@ final class PreferenceSessionTests: XCTestCase {
         XCTAssertThrowsError(try saved.validate())
     }
 
+    func testFailedOptOutPreventsNewSavesUntilRetryOrSessionOnly() throws {
+        for retry in [true, false] {
+            let url = directory()
+            let session = PreferenceSession(directory: url)
+            configure(session)
+            session.setRemembering(true)
+            session.ask()
+            let first = try XCTUnwrap(session.question)
+            session.answer(first, preferred: first.a)
+            session.ask()
+            let stale = try XCTUnwrap(session.question)
+            let file = url.appending(path: "choices.json")
+            let original = try Data(contentsOf: file)
+            try Data([0xff]).write(to: file)
+            session.setRemembering(false)
+            try original.write(to: file)
+
+            // Disk has recovered, but no write may silently supersede the opt-out.
+            session.answer(stale, preferred: stale.b)
+            session.undo()
+            session.ask()
+            XCTAssertNil(session.question)
+            XCTAssertFalse(session.canAsk)
+            XCTAssertFalse(session.canUndo)
+            XCTAssertTrue(session.canRetry)
+            XCTAssertEqual(session.count, 1)
+            XCTAssertEqual(try Data(contentsOf: file), original)
+            if retry { session.retry() } else { session.useSessionOnly() }
+            XCTAssertFalse(session.remembering)
+            session.ask()
+            let next = try XCTUnwrap(session.question)
+            session.answer(next, preferred: next.a)
+            XCTAssertEqual(session.count, 2)
+            let reopened = PreferenceSession(directory: url)
+            configure(reopened)
+            XCTAssertEqual(reopened.count, 1)
+            XCTAssertEqual(reopened.remembering, !retry)
+        }
+    }
+
+    func testFailedResetBlocksTrainingUntilRetry() throws {
+        let url = directory()
+        let session = PreferenceSession(directory: url)
+        configure(session)
+        session.setRemembering(true)
+        session.ask()
+        let stale = try XCTUnwrap(session.question)
+        let manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: url.path)
+        session.reset()
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+        session.answer(stale, preferred: stale.a)
+        XCTAssertTrue(session.canRetry)
+        XCTAssertFalse(session.canAsk)
+        XCTAssertNil(session.question)
+        XCTAssertEqual(session.count, 0)
+        session.retry()
+        XCTAssertFalse(session.canRetry)
+        XCTAssertFalse(session.remembering)
+        XCTAssertFalse(manager.fileExists(atPath: url.appending(path: "choices.json").path))
+    }
+
     func testOldWindowCannotRestoreAResetProfile() async throws {
         let url = directory()
         let old = PreferenceSession(directory: url)
         configure(old)
         old.setRemembering(true)
         old.ask()
+        let first = try XCTUnwrap(old.question)
+        old.answer(first, preferred: first.b)
+        old.ask()
         let q = try XCTUnwrap(old.question)
+        let independent = PreferenceSession(directory: directory())
+        configure(independent)
+        independent.ask()
         let delayed = Task { @MainActor in old.answer(q, preferred: q.a) }
         let current = PreferenceSession(directory: url)
         current.reset()
         await delayed.value
-        XCTAssertTrue(old.canRetry)
+        XCTAssertNil(old.question)
+        XCTAssertNil(old.lastChange)
+        XCTAssertFalse(old.canUndo)
+        XCTAssertFalse(old.canRetry)
+        XCTAssertFalse(old.remembering)
         XCTAssertEqual(old.count, 0)
+        XCTAssertNotNil(independent.question)
         let fresh = PreferenceSession(directory: url)
         configure(fresh)
         XCTAssertFalse(fresh.remembering)

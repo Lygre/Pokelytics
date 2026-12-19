@@ -21,6 +21,9 @@ final class PreferenceSession {
     private(set) var message: String?
     private(set) var revision: UInt64 = 0
 
+    /// A reset applies to the whole device store. Keep weak references so a
+    /// closed planner and its session-only answers are never retained here.
+    private static let sessions = NSHashTable<PreferenceSession>.weakObjects()
     private let file: PreferenceFile
     private var saved = PreferenceArchive()
     private var histories = [PreferenceProfile: [PreferenceEvent]]()
@@ -57,15 +60,25 @@ final class PreferenceSession {
         } catch {
             message = "The saved preference file is unreadable or incompatible. Using this session only. Reset to clear it."
         }
+        Self.sessions.add(self)
+    }
+
+    /// A failed attempt to withdraw consent must not be superseded by a
+    /// successful answer or undo when the disk becomes writable again.
+    private var privacyChangePending: Bool {
+        switch failure {
+        case .preferences(false, _), .reset: true
+        default: false
+        }
     }
 
     var eligible: Bool { posterior != nil }
     var canAsk: Bool {
-        eligible && !paused && question == nil && Set(candidates.map(\.vector)).count > 1
+        eligible && !paused && !privacyChangePending && question == nil && Set(candidates.map(\.vector)).count > 1
     }
     var canNext: Bool { canAsk && (1...2).contains(roundCount) }
     var canRetry: Bool { failure != nil }
-    var canUndo: Bool { previous != nil && previous?.profile == profile }
+    var canUndo: Bool { !privacyChangePending && previous != nil && previous?.profile == profile }
     var hasSessionAnswers: Bool {
         histories.contains { key, history in
             let ids = Set((saved.profiles[key] ?? []).map(\.id))
@@ -171,7 +184,7 @@ final class PreferenceSession {
     /// Only the one-use question that is still presented may train. Passing
     /// nil consumes a skip or a neutral response without creating an event.
     func answer(_ presented: PreferenceQuestion, preferred: PreferenceCandidate?) {
-        guard question == presented, let issued, issued.request == requestID, issued.revision == revision,
+        guard !privacyChangePending, question == presented, let issued, issued.request == requestID, issued.revision == revision,
               !paused, let profile, let posterior, let oldLeader = ranking.first else { return }
         if let winner = preferred {
             guard winner == presented.a || winner == presented.b else { return }
@@ -206,7 +219,7 @@ final class PreferenceSession {
     }
 
     func undo() {
-        guard let previous, previous.profile == profile,
+        guard canUndo, let previous,
               let prior = try? PreferencePosterior(axes: axes, pinCount: pinCount) else { return }
         let key = previous.profile
         if (saved.profiles[key] ?? []) != previous.persisted {
@@ -223,6 +236,8 @@ final class PreferenceSession {
     }
 
     func setRemembering(_ value: Bool, includeSession: Bool = false) {
+        if case .reset = failure { return }
+        guard !value || !privacyChangePending else { return }
         var proposed = saved
         proposed.remember = value
         if value && includeSession { proposed.profiles = histories }
@@ -244,7 +259,12 @@ final class PreferenceSession {
             return true
         } catch {
             failure = action
-            message = "Couldn’t update device preferences. Your previous choices are unchanged."
+            if privacyChangePending {
+                invalidateQuestion()
+                message = "Couldn’t turn off saving on this device. New answers are paused. Retry or use this session only."
+            } else {
+                message = "Couldn’t update device preferences. Your previous choices are unchanged."
+            }
             return false
         }
     }
@@ -253,9 +273,16 @@ final class PreferenceSession {
         do { try file.purge() }
         catch {
             failure = .reset
-            message = "Couldn’t delete device preferences. Retry to clear saved answers."
+            invalidateQuestion()
+            message = "Couldn’t delete device preferences. New answers are paused. Retry to clear saved answers."
             return
         }
+        for session in Self.sessions.allObjects where session.file.directory.standardizedFileURL == file.directory.standardizedFileURL {
+            session.clearAfterReset()
+        }
+    }
+
+    private func clearAfterReset() {
         saved = PreferenceArchive()
         histories = [:]
         seen = [:]

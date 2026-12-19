@@ -25,9 +25,20 @@ extension AdaptivePlanner {
         }
         let lookup = Dictionary(uniqueKeysWithValues: zip(aliases.map(\.id), rows))
         let protected = Set([workspace.anchor?.memberID].compactMap { $0 })
+        // Only the full exact result can disambiguate a set. The displayed
+        // cards may change with preference weights or ordering.
+        var eligibleBuildIDs: Set<String>?
+        if current, mode == .finish, let pool, CopilotInput(text).has("keep") {
+            var ids = Set<String>()
+            for row in pool.rows {
+                for build in row.incoming { ids.insert(build.id) }
+            }
+            eligibleBuildIDs = ids
+        }
         let context = CopilotContext(catalog: catalog, team: frozen.team, goals: draft,
                                      protectedIDs: protected, evidence: pool?.readiness.evidence,
-                                     cards: aliases, question: question != nil, eligibleCount: pool?.rows.count)
+                                     cards: aliases, question: question != nil, eligibleCount: pool?.rows.count,
+                                     eligibleBuildIDs: eligibleBuildIDs)
         response = nil
         highlighted = nil
         favorites = []
@@ -50,6 +61,10 @@ extension AdaptivePlanner {
     func perform(_ command: PlannerCommand, lookup: [String: PlanRow] = [:]) {
         switch command {
         case .propose(let goals):
+            guard !mode.single || (goals.completion.fifth == .init() && goals.completion.sixth == .init()) else {
+                response = "Use Finish the Six or Plan the remaining slots to require a particular fifth or sixth build."
+                return
+            }
             learning.done()
             sheet = nil
             draft = goals
@@ -59,8 +74,9 @@ extension AdaptivePlanner {
         case .favorite(let id):
             guard workspace.team.members.isEmpty, let build = catalog.sets.first(where: { $0.id == id && $0.validated }) else { return }
             sheet = .favorite(build, live)
-        case .keepSix:
+        case .keepSix(let goals):
             guard workspace.team.members.count == 6 else { return }
+            draft = goals
             keepSix()
             openKeep = true
         case .askPreference:

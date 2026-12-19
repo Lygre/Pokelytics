@@ -168,21 +168,64 @@ struct PlanRows: View {
     let rows: [PlanRow]
     let title: String
     @State private var query = ""
+    @State private var matches: [PlanRow]?
+    @State private var limit = 60
+
+    /// Avoid rebuilding tens of thousands of labels and SwiftUI identities
+    /// synchronously while typing in a wide bounded search.
+    private func search(_ text: String) async {
+        limit = 60
+        matches = nil
+        let needle = Catalog.canonicalID(text)
+        guard !needle.isEmpty else { return }
+        let worker = Task.detached(priority: .userInitiated) { [rows, catalog = model.catalog] in
+            try await Task.sleep(for: .milliseconds(180))
+            var bySource = [String: Bool]()
+            return try rows.filter { row in
+                try Task.checkCancellation()
+                return row.incoming.contains { item in
+                    if let found = bySource[item.id] { return found }
+                    let name = catalog.effectiveSpecies(for: item.set)?.name ?? item.set.species
+                    let found = Catalog.canonicalID(name + " " + item.id).contains(needle)
+                    bySource[item.id] = found
+                    return found
+                } || (row.isCurrent && "keepcurrentteam".contains(needle))
+            }
+        }
+        let result = try? await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        if !Task.isCancelled && query == text { matches = result }
+    }
+
     var body: some View {
         List {
             if model.current, model.pool?.requestID == rows.first?.id.requestID {
-                ForEach(query.isEmpty ? rows : rows.filter {
-                    model.title($0).localizedCaseInsensitiveContains(query) || $0.key.localizedCaseInsensitiveContains(query)
-                }) { row in PlanCard(model: model, row: row, detailed: true) }
+                let results = matches ?? rows
+                if !Catalog.canonicalID(query).isEmpty && matches == nil { ProgressView("Filtering…") }
+                else {
+                    ForEach(results.prefix(limit)) { row in PlanCard(model: model, row: row, detailed: true) }
+                    if results.count > limit {
+                        Button("Show more · \(limit) of \(results.count)") { limit += 60 }
+                    } else if results.isEmpty { Text("No matching builds.") }
+                }
             } else { Text("This list has expired. Refresh the search.") }
         }
         .navigationTitle(title)
+        .task(id: query) { await search(query) }
         .searchable(text: $query, prompt: "Species or build")
         .toolbar {
             if model.selected.count == 2 {
                 Button("Compare") { model.sheet = .compare }
             }
         }
+    }
+}
+
+extension ParetoFrontier {
+    /// Project after the full-dimensional dominance test. Both the chart
+    /// and its accessible list expand these same buckets, including ties.
+    func projection(x: PlanAxis, y: PlanAxis) -> [PlanVector: [PlanVector]] {
+        guard x != y, let i = axes.firstIndex(of: x), let j = axes.firstIndex(of: y) else { return [:] }
+        return Dictionary(grouping: vectors) { PlanVector([$0.values[i], $0.values[j]]) }
     }
 }
 
@@ -200,17 +243,9 @@ struct FrontierPlot: View {
         _vertical = State(initialValue: frontier.axes[1])
     }
 
-    /// Project only after the full-dimensional dominance test. The linked
-    /// list is the same set of buckets as the marks, including collisions.
-    private var buckets: [PlanVector: [PlanVector]] {
-        let x = frontier.axes.firstIndex(of: horizontal) ?? 0
-        let y = frontier.axes.firstIndex(of: vertical) ?? 1
-        return Dictionary(grouping: frontier.vectors) { PlanVector([$0.values[x], $0.values[y]]) }
-    }
-
     var body: some View {
         let xAxis = horizontal, yAxis = vertical
-        let groups = buckets
+        let groups = frontier.projection(x: horizontal, y: vertical)
         let points = groups.keys.sorted()
         Picker("X", selection: $horizontal) {
             ForEach(frontier.axes.filter { $0 != vertical }, id: \.self) { Text($0.label).tag($0) }

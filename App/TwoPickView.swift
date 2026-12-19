@@ -41,7 +41,9 @@ struct TwoPickView: View {
 
     var body: some View {
         Group {
-            if session.original != workspace.team {
+            if session.original.members.count == 5 && workspace.retainedAdaptive != nil {
+                Button("Review remaining requirements") { exploring = true }
+            } else if session.original != workspace.team {
                 ContentUnavailableView {
                     Label("Team changed", systemImage: "arrow.clockwise")
                 } description: {
@@ -78,7 +80,7 @@ struct TwoPickView: View {
             }
         }
         .fullScreenCover(isPresented: $exploring) {
-            AdaptiveView(workspace: workspace, existing: model, source: source, close: close)
+            AdaptiveView(workspace: workspace, existing: model, source: source, close: close, closeAfterFifth: true)
         }
         .sheet(isPresented: $editingGoals) {
             CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }

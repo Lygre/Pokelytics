@@ -106,7 +106,8 @@ struct InsightsView: View {
         .sheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
         .fullScreenCover(item: $planning) { session in
             NavigationStack {
-                if (4...5).contains(session.original.members.count) {
+                if (4...5).contains(session.original.members.count) &&
+                    !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
                     TwoPickView(workspace: workspace, session: session, source: model) { planning = nil }
                 } else {
                     AdaptiveView(workspace: workspace, source: model, close: { planning = nil })

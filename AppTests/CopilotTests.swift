@@ -7,7 +7,7 @@ final class CopilotTests: XCTestCase {
     private static let fixture = Result { try Catalog.bundled() }
 
     private func context(goals: AdaptiveGoals = .init(), draft: Bool = true, question: Bool = false,
-                         includeCards: Bool = true) throws -> CopilotContext {
+                         includeCards: Bool = true, eligibleBuildIDs: Set<String>? = nil) throws -> CopilotContext {
         let catalog = try Self.fixture.get()
         func build(_ id: String) throws -> CatalogSet {
             try XCTUnwrap(catalog.sets.first { $0.id == id })
@@ -26,7 +26,7 @@ final class CopilotTests: XCTestCase {
                         metrics: [.defense: -17, .coverage: 85, .speed: 328])
         ]
         return CopilotContext(catalog: catalog, team: team, goals: goals, evidence: draft ? .complete : .starter,
-                              cards: includeCards ? cards : [], question: question)
+                              cards: includeCards ? cards : [], question: question, eligibleBuildIDs: eligibleBuildIDs)
     }
 
     private func proposed(_ text: String, _ snapshot: CopilotContext) throws -> AdaptiveGoals {
@@ -64,16 +64,21 @@ final class CopilotTests: XCTestCase {
         XCTAssertEqual(initial.goals, start)
     }
 
-    func testExactReferenceGoalsAndVisibleBuildResolution() throws {
+    func testExactReferenceGoalsAndRankIndependentBuildResolution() throws {
         let different = try proposed("Keep these four. I need Stealth Rock and Rapid Spin on different teammates.", context())
         var expected = AdaptiveGoals()
         expected.completion.moves = ["stealthrock", "rapidspin"]
         expected.completion.differentProviders = true
         XCTAssertEqual(different, expected)
-        let capped = try proposed("Keep Blissey, but what happens if I cap Ground weaknesses at two?", context(goals: different))
+        let prompt = "Keep Blissey, but what happens if I cap Ground weaknesses at two?"
+        let capped = try proposed(prompt, context(goals: different, eligibleBuildIDs: ["blissey-support"]))
         expected.requiredBuilds = ["blissey-support"]
         expected.weaknessCaps = [.ground: 2]
         XCTAssertEqual(capped, expected)
+        XCTAssertEqual(try proposed(prompt, context(goals: different, includeCards: false,
+                                                    eligibleBuildIDs: ["blissey-support"])), expected)
+        let ambiguous = try context(goals: different, eligibleBuildIDs: ["blissey-support", "blissey-calm"])
+        XCTAssertNil(CopilotRules.interpret(prompt, in: ambiguous).command)
         XCTAssertEqual(try proposed("Clear the extra restrictions", context(goals: capped)), different)
         let pivot = try proposed("Keep pivot Rotom-Wash fifth, but split Rocks and Spin.", context())
         var pinned = different
@@ -335,5 +340,50 @@ extension CopilotTests {
             XCTAssertEqual(try proposed(prompt, current), expected)
         }
         XCTAssertEqual(try proposed("Drop hazard removal", context(goals: expected)), goals)
+    }
+}
+
+extension CopilotTests {
+    func testNamedSpeciesRequirementsDoNotBecomeSpecificBuildsWhenVisible() throws {
+        for showing in [false, true] {
+            let screen = try context(includeCards: showing)
+            let any = try proposed("Require Blissey", screen)
+            XCTAssertEqual(any.requiredSpecies, ["blissey"])
+            XCTAssertEqual(any.requiredBuilds, [])
+            XCTAssertNil(CopilotRules.interpret("Keep Blissey", in: screen).command)
+            let exact = try proposed("Keep support Blissey", screen)
+            XCTAssertEqual(exact.requiredBuilds, ["blissey-support"])
+        }
+    }
+
+    func testRemovingSlotRequirementNeverPinsThatBuild() throws {
+        for prompt in ["Remove pivot Rotom-Wash fifth", "Drop pivot Rotom-Wash sixth"] {
+            XCTAssertNil(CopilotRules.interpret(prompt, in: try context()).command)
+            var existing = AdaptiveGoals()
+            existing.completion.fifth.pinnedSet = "rotomwash-pivot"
+            XCTAssertNil(CopilotRules.interpret(prompt, in: try context(goals: existing)).command)
+        }
+    }
+
+    func testSpeedThresholdChangesPreserveExistingMinimumCount() throws {
+        let two = try proposed("Two special attackers with Speed above 350", context())
+        XCTAssertEqual(two.fastSpecial, .init(count: 2, threshold: 350, inclusive: false))
+        var prior = AdaptiveGoals()
+        prior.fastSpecial = .init(count: 3, threshold: 320, inclusive: false)
+        let raised = try proposed("Actually use Speed at least 360", context(goals: prior))
+        XCTAssertEqual(raised.fastSpecial, .init(count: 3, threshold: 360, inclusive: true))
+    }
+
+    func testKeepSixWithGoalsPreservesCurrentRolesAndAddsTheSpokenCap() throws {
+        let catalog = try Self.fixture.get()
+        let team = Team(members: catalog.sets.prefix(6).map { Member(set: $0.set) })
+        var prior = AdaptiveGoals()
+        prior.completion.requiredRoles = [.screens]
+        let current = CopilotContext(catalog: catalog, team: team, goals: prior, evidence: .complete)
+        let result = CopilotRules.interpret("Keep all six and cap Ground weaknesses at two", in: current)
+        prior.weaknessCaps[.ground] = 2
+        XCTAssertEqual(result.command, .keepSix(prior))
+        XCTAssertTrue(result.message.contains("Ground"))
+        XCTAssertNil(CopilotRules.interpret("Keep all six and add Rapid Spin", in: current).command)
     }
 }
