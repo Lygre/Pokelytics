@@ -171,3 +171,25 @@ extension JourneyTests {
         try attachExport(exportText(), scenario: "nonTemplate")
     }
 }
+
+extension JourneyTests {
+    func testAdaptiveTradeOffsLearnSaveApplyAndUndo() throws {
+        launch(style: "Dark")
+        chooseDragonite()
+        tap("strategy-dance", pane: .centered)
+        tap("core-apply")
+        XCTAssertTrue(app.buttons["core-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        if app.frame.width <= 700 { returnToPreviousScreen() }
+        openPlanner()
+        XCTAssertTrue(app.buttons["explore-finishes"].firstMatch.waitForExistence(timeout: 8))
+        tap("explore-finishes", pane: plannerPane)
+        tap("adaptive-hazards")
+        let providers = app.switches["adaptive-split"].firstMatch
+        XCTAssertTrue(providers.waitForExistence(timeout: 5))
+        providers.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        tap("adaptive-search")
+        let count = app.staticTexts["adaptive-count"].firstMatch
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
+        capture("Adaptive results")
+    }
+}

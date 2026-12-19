@@ -9,6 +9,7 @@ struct FinishPreview: View {
     let pair: CompletionPair
     let close: () -> Void
     let refresh: () -> Void
+    var reviewedApply: ((Bool) throws -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
 
@@ -64,7 +65,8 @@ struct FinishPreview: View {
 
     private func apply(firstOnly: Bool) {
         do {
-            try model.apply(pair, firstOnly: firstOnly, session: session, in: workspace)
+            if let reviewedApply { try reviewedApply(firstOnly) }
+            else { try model.apply(pair, firstOnly: firstOnly, session: session, in: workspace) }
             if firstOnly { refresh() } else { close() }
         } catch { self.error = error.localizedDescription }
     }
