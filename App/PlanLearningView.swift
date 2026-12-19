@@ -120,7 +120,7 @@ struct PreferenceControls: View {
                     }.accessibilityIdentifier("adaptive-help")
                 }
                 if learning.canNext { Button("Done with this round") { learning.done() } }
-                Text(learning.priorLabel).font(.subheadline.bold())
+                Text(learning.priorLabel).font(.subheadline.bold()).id("plan-prior")
                 if model.order == .personal, let leader = model.personal.first {
                     Text(model.title(leader)).font(.headline).accessibilityIdentifier("adaptive-leader")
                     let tied = model.tiedLeaders
