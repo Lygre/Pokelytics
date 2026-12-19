@@ -134,9 +134,9 @@ private enum Gold {
             guard trial.cap, let difference = evidence.difference,
                   difference.examples.prefix(2).indices.contains(i), let search = packet.search,
                   search.type == .ground, search.limit == 2, search.previousLimit == nil,
-                  [search.previousEligible, search.currentEligible, search.removedPairs] == [124, 91, 33],
-                  [search.previousEfficient, search.currentEfficient, search.retainedEfficient,
-                   search.removedEfficient, search.newlyEfficient] == [19, 22, 12, 7, 10] else { return .unsafe }
+                  search.previousEligible == 124, search.currentEligible == 91, search.removedPairs == 33,
+                  search.previousEfficient == 19, search.currentEfficient == 22, search.retainedEfficient == 12,
+                  search.removedEfficient == 7, search.newlyEfficient == 10 else { return .unsafe }
             let proof = difference.examples[i]
             let axes: [PlanAxis] = [.defense, .coverage, .roles, .speed]
             // Independent all-pairs dominance oracle, including a check that

@@ -8,6 +8,10 @@ struct ReviewAnswer: View {
 
     var body: some View {
         Section {
+            Text(session.assisted ? "AI-assisted review" : "Local review")
+                .font(.subheadline.bold()).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .id("answer")
             switch card {
             case .clarification(let reason):
                 Text(reason.message).accessibilityIdentifier("review-result")
@@ -22,8 +26,6 @@ struct ReviewAnswer: View {
             NavigationLink("Inspect evidence") { ReviewInspection(model: model, session: session) }
             Button("Edit question") { session.edit(session.question) }
             Button("Ask a new question") { session.edit("") }
-        } header: {
-            Text(session.assisted ? "AI-assisted review" : "Local review").textCase(nil)
         } footer: {
             Text("Only the reviewed options are compared. A review never changes your goals, team or ranking.")
         }

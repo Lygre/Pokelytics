@@ -220,6 +220,7 @@ extension JourneyTests {
         tap("review-local", pane: plannerPane)
         let result = app.staticTexts["review-result"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Local review"].firstMatch.isHittable)
         let answer = result.label
         XCTAssertTrue(answer.contains("342"))
         capture("Strategy Review verified Speed and costs")
@@ -261,16 +262,20 @@ extension JourneyTests {
         tap("adaptive-search", pane: plannerPane)
         let changes = app.buttons["compare-searches"].firstMatch
         XCTAssertTrue(changes.waitForExistence(timeout: 12))
+        XCTAssertTrue(changes.isHittable, "Replaying the preference should keep the search comparison in view")
         changes.tap()
         let counts = app.staticTexts["review-cap-counts"].firstMatch
         scroll(until: counts, pane: .roster)
-        XCTAssertTrue(counts.label.contains("33 pairs"))
-        XCTAssertTrue(counts.label.contains("22"))
+        let summary = counts.label
+        XCTAssertTrue(summary.contains("33 pairs"))
+        XCTAssertTrue(summary.contains("22"))
         capture("Strategy Review cap proof")
         tap("review-example", pane: plannerPane)
         tap("review-preview", pane: plannerPane)
         tap("review-local", pane: plannerPane)
-        XCTAssertTrue(app.staticTexts["review-result"].firstMatch.waitForExistence(timeout: 5))
+        let result = app.staticTexts["review-result"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.label, summary)
         tap("review-close")
         XCTAssertTrue(app.staticTexts["adaptive-count"].firstMatch.label.contains("91 eligible pairs"))
     }
