@@ -181,3 +181,47 @@ final class PlanningTests: XCTestCase {
         }
     }
 }
+
+extension PlanningTests {
+    private func splitPlanner(_ work: Workspace) -> AdaptivePlanner {
+        let planner = AdaptivePlanner(workspace: work)
+        planner.draft.completion.useHazards()
+        planner.draft.completion.differentProviders = true
+        return planner
+    }
+
+    func testExploreReusesStandardAndRejectsOldHandlesAfterEditUndoAndPins() async throws {
+        let work = try workspace()
+        let planner = splitPlanner(work)
+        let original = work.team
+        await planner.search()
+        let pool = try XCTUnwrap(planner.pool)
+        XCTAssertEqual(pool.rows.count, 124)
+        XCTAssertEqual(planner.front?.count, 19)
+        let row = try XCTUnwrap(pool.rows.first)
+        let preview = try planner.checked(row)
+        XCTAssertEqual(Array(preview.members.prefix(4)), original.members)
+        let before = planner.pairs.report?.requestID
+        await planner.project([.defense])
+        XCTAssertEqual(planner.pairs.report?.requestID, before)
+        XCTAssertEqual(planner.front?.vectors.count, 1)
+        XCTAssertEqual(try planner.checked(row), preview)
+        planner.draft.weaknessCaps[.ground] = 2
+        XCTAssertThrowsError(try planner.checked(row))
+        await planner.search()
+        XCTAssertEqual(planner.pairs.report?.requestID, before)
+        XCTAssertEqual(planner.pool?.rows.count, 91)
+        XCTAssertEqual(planner.front?.count, 22)
+        XCTAssertThrowsError(try planner.checked(row))
+        let pinned = try XCTUnwrap(planner.pool?.rows.first)
+        let target = ThreatTarget.species("blissey")
+        XCTAssertTrue(work.analysis.pin(target, for: original.id))
+        XCTAssertThrowsError(try planner.checked(pinned))
+        await planner.search()
+        let refreshed = try XCTUnwrap(planner.pool?.rows.first)
+        work.update(original.members[0].id) { $0.locked.toggle() }
+        work.undo()
+        XCTAssertEqual(work.team.members, original.members)
+        XCTAssertThrowsError(try planner.apply(refreshed))
+    }
+}

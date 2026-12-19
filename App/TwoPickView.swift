@@ -8,6 +8,7 @@ struct TwoPickView: View {
     let close: () -> Void
     @State private var session: PlanningSession
     @State private var model: TwoPickModel
+    @State private var exploring = false
     @State private var editingGoals = false
     @State private var slot: FinishSlot?
     @State private var preview: CompletionPair?
@@ -74,6 +75,9 @@ struct TwoPickView: View {
                     .accessibilityIdentifier("pair-filters")
             }
         }
+        .fullScreenCover(isPresented: $exploring) {
+            AdaptiveView(workspace: workspace, existing: model, close: close)
+        }
         .sheet(isPresented: $editingGoals) {
             CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }
         }
@@ -139,6 +143,10 @@ struct TwoPickView: View {
                 if compact {
                     TeamSpriteStrip(sets: session.original.members.map(\.set), catalog: catalog)
                 }
+                Button { exploring = true } label: {
+                    Label("Explore finishes", systemImage: "chart.xyaxis.line")
+                }
+                .accessibilityIdentifier("explore-finishes")
                 Button { editingGoals = true } label: {
                     LabeledContent("Goals for six", value: goalLabel)
                 }
