@@ -59,31 +59,45 @@ struct AdaptiveView: View {
                         }.frame(width: min(420, size.size.width * 0.41))
                         Divider()
                     }
-                    List {
-                        if !wide { roster }
-                        if model.current && model.selected.count == 2 {
-                            Section("Selected for comparison") {
-                                Text("A · " + model.title(model.selected[0]))
-                                Text("B · " + model.title(model.selected[1]))
-                                Button("Discuss this comparison") { model.sheet = .compare }
-                                Button("Clear comparison") { model.select([]) }
+                    ScrollViewReader { proxy in
+                        List {
+                            if !wide { roster }
+                            if model.current && model.selected.count == 2 {
+                                Section("Selected for comparison") {
+                                    Text("A · " + model.title(model.selected[0]))
+                                    Text("B · " + model.title(model.selected[1]))
+                                    Button("Discuss this comparison") { model.sheet = .compare }
+                                    Button("Clear comparison") { model.select([]) }
+                                }
+                            }
+                            AskPlanner(model: model)
+                            if model.mode == .starter {
+                                FavoritePicker(model: model)
+                            } else { requirements }
+                            if let notice = model.notice { Text(notice).font(.callout) }
+                            if model.current, let pool = model.pool, let front = model.front {
+                                results(pool, front, wide: wide)
+                            }
+                            if !model.current || !model.learning.eligible || model.pool?.rows.isEmpty == true {
+                                Section { PreferencePrivacy(model: model) }
+                            }
+                            if let previous = model.previous {
+                                Section("Earlier comparison · expired") {
+                                    Text(previous.labels.joined(separator: " vs "))
+                                    Text(previous.requirements.joined(separator: " · ")).font(.footnote)
+                                }
                             }
                         }
-                        AskPlanner(model: model)
-                        if model.mode == .starter {
-                            FavoritePicker(model: model)
-                        } else { requirements }
-                        if let notice = model.notice { Text(notice).font(.callout) }
-                        if model.current, let pool = model.pool, let front = model.front {
-                            results(pool, front, wide: wide)
+                        // The results can start below the fold. Recenter after an
+                        // explicit search, answer or undo, never after rotation.
+                        .onChange(of: model.pending) {
+                            if !model.pending && model.current && model.front != nil {
+                                proxy.scrollTo("plan-results", anchor: .top)
+                            }
                         }
-                        if !model.current || !model.learning.eligible || model.pool?.rows.isEmpty == true {
-                            Section { PreferencePrivacy(model: model) }
-                        }
-                        if let previous = model.previous {
-                            Section("Earlier comparison · expired") {
-                                Text(previous.labels.joined(separator: " vs "))
-                                Text(previous.requirements.joined(separator: " · ")).font(.footnote)
+                        .onChange(of: model.learning.count) {
+                            if model.current && !model.pending && model.learning.eligible {
+                                proxy.scrollTo("plan-prior", anchor: .top)
                             }
                         }
                     }
@@ -211,7 +225,7 @@ struct AdaptiveView: View {
         let noun = model.mode == .finish && model.session.original.members.count == 4 ? "pairs" : "plans"
         Section {
             Text("\(pool.rows.count) eligible \(noun) · \(front.count) efficient \(noun)")
-                .font(.headline.monospacedDigit()).accessibilityIdentifier("adaptive-count")
+                .font(.headline.monospacedDigit()).accessibilityIdentifier("adaptive-count").id("plan-results")
             if let limits = pool.bounds {
                 Text("Best trade-offs among searched plans").bold()
                 Text("Width \(limits.width) · \(limits.cores) cores · \(limits.examined) examined · \(limits.skipped) branches skipped").font(.footnote)
