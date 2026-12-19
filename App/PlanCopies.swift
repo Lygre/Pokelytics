@@ -59,7 +59,7 @@ struct SavePlans: View {
             do { copies = try model.prepareCopies(rows) }
             catch { failure = error.localizedDescription }
         }
-        .accessibilityIdentifier("adaptive-copies")
+        .accessibilityIdentifier(rows.count == 2 ? "adaptive-copies" : "adaptive-single-copy")
         .sheet(item: $copies) { receipt in
             ConfirmCopies(model: model, receipt: receipt)
         }
