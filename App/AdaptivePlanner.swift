@@ -33,7 +33,12 @@ final class AdaptivePlanner {
     var singleDraft: AdaptiveGoals
     var beamWidth = 12
     var confirmation: UUID?
-    let learning = PreferenceSession()
+    let copilot: CopilotSession
+    var response: String?
+    var favorites: [CatalogSet] = []
+    var openKeep = false
+    var highlighted: PlanHandle?
+    let learning: PreferenceSession
     let workspace: Workspace
     var catalog: Catalog { workspace.catalog }
     private(set) var session: PlanningSession
@@ -51,12 +56,17 @@ final class AdaptivePlanner {
     private(set) var pending = false
     var notice: String?
     var order = PlanOrder.explore
-    var sheet: PlannerSheet?
+    var sheet: PlannerSheet? {
+        didSet { if oldValue?.id != sheet?.id { copilot.cancel() } }
+    }
     private(set) var generation = UUID()
     @ObservationIgnored private var stop: (() -> Void)?
     @ObservationIgnored private var job: Task<Void, Never>?
 
-    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil) {
+    init(workspace: Workspace, existing: TwoPickModel? = nil, source: InsightsModel? = nil,
+         client: (any PlannerLanguageClient)? = nil, preferences: PreferenceSession? = nil) {
+        copilot = CopilotSession(client: client)
+        learning = preferences ?? PreferenceSession()
         self.workspace = workspace
         session = PlanningSession(team: workspace.team)
         let goals = existing?.goals ?? workspace.finishGoals ?? .init()
@@ -128,6 +138,10 @@ final class AdaptivePlanner {
         job?.cancel()
         job = nil
         confirmation = nil
+        copilot.cancel()
+        response = nil
+        favorites = []
+        highlighted = nil
         learning.invalidate()
         pending = false
         input = nil
@@ -209,6 +223,7 @@ final class AdaptivePlanner {
     func project(_ requested: [PlanAxis]) async {
         guard current, let pool, !requested.isEmpty, requested != axes else { return }
         stop?()
+        copilot.cancel()
         generation = UUID()
         let token = generation
         pending = true
@@ -284,11 +299,13 @@ final class AdaptivePlanner {
 }
 
 enum PlannerSheet: Identifiable {
+    case copies(CopyPreview)
     case preview(PlanRow), compare, goals, question(PreferenceQuestion), favorite(CatalogSet, PlannerInput), filters
     var id: String {
         switch self {
         case .preview(let row): "preview-" + row.key
         case .compare: "compare"
+        case .copies(let receipt): receipt.id.uuidString
         case .filters: "filters"
         case .favorite(let build, _): build.id
         case .goals: "goals"

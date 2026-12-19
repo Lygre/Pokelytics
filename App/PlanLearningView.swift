@@ -183,12 +183,16 @@ struct PreferenceQuestionView: View {
                         }
                     }
                     Section {
+                        if let highlighted = model.highlighted {
+                            Text("Selected " + (highlighted == a.id ? "A" : "B") + " · Confirm your preference below.")
+                        }
                         Button("Prefer A") { model.respond(question, prefer: question.a) }.accessibilityIdentifier("prefer-a")
                         Button("Prefer B") { model.respond(question, prefer: question.b) }.accessibilityIdentifier("prefer-b")
                         Button("No preference") { model.respond(question, prefer: nil) }
                         Button("Skip") { model.respond(question, prefer: nil) }
                         PreferenceMessage(model: model)
                     } footer: { Text("Only Prefer A or Prefer B changes your ranking. Your roster stays untouched.") }
+                    AskPlanner(model: model, title: "Discuss this comparison")
                     PlanDifferences(model: model, a: a, b: b)
                     DisclosureGroup("Full evidence") {
                         PlanCard(model: model, row: a, detailed: true, selectable: false)

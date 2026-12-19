@@ -184,7 +184,8 @@ final class PlanningTests: XCTestCase {
 
 extension PlanningTests {
     private func splitPlanner(_ work: Workspace) -> AdaptivePlanner {
-        let planner = AdaptivePlanner(workspace: work)
+        let planner = AdaptivePlanner(workspace: work, preferences: PreferenceSession(directory:
+            FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
         planner.draft.completion.useHazards()
         planner.draft.completion.differentProviders = true
         return planner
@@ -356,5 +357,31 @@ extension PlanningTests {
         work.undo()
         work.undo()
         XCTAssertEqual(work.team.members.map(\.set), [favorite.set])
+    }
+}
+
+extension PlanningTests {
+    func testCopilotUsesVisibleChoicesWithoutImplicitTrainingOrSaving() async throws {
+        let work = try workspace(), p = splitPlanner(work)
+        let original = work.team
+        await p.search()
+        p.ask()
+        let question = try XCTUnwrap(p.learning.question)
+        let rows = p.discussion
+        XCTAssertEqual(rows.map(\.key), [question.a.key, question.b.key])
+        let lookup = ["card-left": rows[0], "card-right": rows[1]]
+        p.perform(.highlight("card-right"), lookup: lookup)
+        XCTAssertEqual(p.highlighted, rows[1].id)
+        XCTAssertEqual(p.learning.count, 0)
+        p.perform(.proposeCopies("card-left", "card-right"), lookup: lookup)
+        guard case .copies(let receipt) = p.sheet else { return XCTFail("Expected a confirmation, never a write") }
+        XCTAssertTrue(work.savedTeams.isEmpty)
+        XCTAssertEqual(work.team, original)
+        p.select(Array(rows.reversed()))
+        XCTAssertThrowsError(try p.save(receipt))
+        p.draft.weaknessCaps[.ground] = 2
+        p.perform(.preview("card-right"), lookup: lookup)
+        XCTAssertThrowsError(try p.checked(rows[1]))
+        XCTAssertEqual(p.learning.count, 0)
     }
 }

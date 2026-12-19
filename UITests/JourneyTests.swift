@@ -14,7 +14,7 @@ final class JourneyTests: XCTestCase {
         super.tearDown()
     }
 
-    func launch(style: String = "Light", largeText: Bool = false) {
+    func launch(style: String = "Light", largeText: Bool = false, plannerArguments: [String] = []) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         #if targetEnvironment(simulator)
@@ -34,6 +34,7 @@ final class JourneyTests: XCTestCase {
         // used for accessibility checks. Do not change its system preference.
         let category = largeText ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", category]
+        app.launchArguments += plannerArguments
         app.launch()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
     }
