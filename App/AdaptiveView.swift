@@ -59,6 +59,7 @@ struct AdaptiveView: View {
                     }
                     List {
                         if !wide { roster }
+                        AskPlanner(model: model)
                         if model.mode == .starter {
                             FavoritePicker(model: model)
                         } else { requirements }
@@ -93,6 +94,9 @@ struct AdaptiveView: View {
                 model.notice = "The draft, pins or available builds changed. Refresh to continue."
             }
         }
+        .onChange(of: model.openKeep) {
+            if model.openKeep { close() }
+        }
         .onDisappear { model.invalidate() }
     }
 
@@ -119,7 +123,7 @@ struct AdaptiveView: View {
         if options.count > 1 {
             Picker("Plan", selection: Binding(get: { model.mode }, set: model.changeMode)) {
                 ForEach(options, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.menu)
+            }.pickerStyle(.menu).accessibilityIdentifier("adaptive-mode")
         }
         if model.mode == .bounded {
             Text("Bounded search · up to \(model.beamWidth) cores at each depth, then every legal finish for each retained four.").font(.footnote)
@@ -213,7 +217,12 @@ struct AdaptiveView: View {
                 DisclosureGroup("Trade-off chart") { FrontierPlot(model: model, frontier: front).id(front.axes) }
             }
             ForEach(model.visible) { row in
-                Section { PlanCard(model: model, row: row, detailed: true) }
+                Section {
+                    if row.id == model.visible.first?.id && model.mode == .bounded {
+                        Button("Preview plan") { model.sheet = .preview(row) }.accessibilityIdentifier("adaptive-first-plan")
+                    }
+                    PlanCard(model: model, row: row, detailed: true)
+                }
             }
             Section {
                 NavigationLink("All efficient plans · \(front.count)") {
@@ -240,6 +249,8 @@ struct AdaptiveView: View {
 
     @ViewBuilder private func display(_ sheet: PlannerSheet) -> some View {
         switch sheet {
+        case .copies(let receipt):
+            ConfirmCopies(model: model, receipt: receipt)
         case .goals:
             AdaptiveRequirements(model: model)
         case .favorite(let build, let snapshot):
@@ -281,6 +292,7 @@ struct ComparisonView: View {
         NavigationStack {
             List {
                 if model.current, model.selected.count == 2 {
+                    AskPlanner(model: model, title: "Discuss this comparison")
                     ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
                         Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     }
