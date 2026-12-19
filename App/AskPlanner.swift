@@ -142,6 +142,11 @@ struct AskPlanner: View {
                         .accessibilityIdentifier("adaptive-send")
                 }
             }
+            if case .compare = model.sheet, model.current, model.learning.question == nil, model.selected.count == 2 {
+                Button { model.openReview(rows: model.selected, baseline: nil) } label: {
+                    Label("Strategy Review", systemImage: "text.magnifyingglass")
+                }.accessibilityIdentifier("review-comparison")
+            }
             if let answer = model.response { Text(answer).font(.callout).accessibilityIdentifier("adaptive-response") }
             ForEach(model.favorites) { build in
                 Button(model.catalog.finishName(build) + " · " + model.catalog.finishDetail(build)) {

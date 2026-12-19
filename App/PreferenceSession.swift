@@ -3,8 +3,19 @@ import Observation
 import PokelyticsCore
 
 struct PreferenceChange {
+    /// These identities and the unrounded explanation stay in memory. Only
+    /// PreferenceEvent's scaled answer delta can enter the opt-in archive.
+    let question: PreferenceQuestion
+    let previousLeaders: [PreferenceCandidate]
     let winner, loser, oldLeader, newLeader, reference: PreferenceCandidate
+    let scales, previousWeights, currentWeights: [Double]
     let before, after: [Double]
+
+    var baseline: String { winner == question.a ? "A" : "B" }
+    var alreadyFirst: Bool { previousLeaders.contains(newLeader) }
+    var signedDifference: [Int] {
+        zip(newLeader.vector.values, reference.vector.values).map { $0 - $1 }
+    }
 }
 
 @MainActor @Observable
@@ -17,6 +28,8 @@ final class PreferenceSession {
     private(set) var paused = false
     private(set) var remembering = false
     private(set) var question: PreferenceQuestion?
+    private(set) var lastDisplayed: PreferenceQuestion?
+    var lastDisplayedID: UUID? { lastDisplayed?.id }
     private(set) var lastChange: PreferenceChange?
     private(set) var message: String?
     private(set) var revision: UInt64 = 0
@@ -105,6 +118,7 @@ final class PreferenceSession {
 
     func invalidate() {
         invalidateQuestion()
+        lastDisplayed = nil
         lastChange = nil
         candidates = []
         ranking = []
@@ -170,6 +184,9 @@ final class PreferenceSession {
             return
         }
         issued = (requestID, revision)
+        // Keep the actual A/B order even if B wins or the player skips.
+        // The ranked list can change before a review opens.
+        lastDisplayed = next
         question = next
         roundCount += 1
     }
@@ -202,13 +219,24 @@ final class PreferenceSession {
             }
             previous = snapshot
             histories[profile] = Array((history + [event]).suffix(64))
+            let previousLeaders = leaders
             replay(prior)
+            lastChange = nil
             if let newLeader = ranking.first {
-                let reference = newLeader == oldLeader ? (newLeader == loser ? winner : loser) : oldLeader
-                let before = (try? posterior.contributions(newLeader.vector, over: reference.vector)) ?? []
-                lastChange = PreferenceChange(winner: winner, loser: loser, oldLeader: oldLeader,
-                                              newLeader: newLeader, reference: reference, before: before,
-                                              after: contributions(newLeader.vector, over: reference.vector))
+                // Compare the same two vectors under both weight vectors.
+                // If the leader stayed, prefer a former co-leader as a
+                // reference, then the player's choice if it differs.
+                let reference = previousLeaders.first { $0 != newLeader } ?? (newLeader == winner ? loser : winner)
+                if let updated = self.posterior,
+                   let before = try? posterior.contributions(newLeader.vector, over: reference.vector),
+                   let after = try? updated.contributions(newLeader.vector, over: reference.vector) {
+                    lastChange = PreferenceChange(question: presented, previousLeaders: previousLeaders,
+                                                  winner: winner, loser: loser, oldLeader: oldLeader,
+                                                  newLeader: newLeader, reference: reference,
+                                                  scales: axes.map { $0.scale(pinCount: pinCount) },
+                                                  previousWeights: posterior.mean, currentWeights: updated.mean,
+                                                  before: before, after: after)
+                }
             }
             revision &+= 1
         }
@@ -229,6 +257,7 @@ final class PreferenceSession {
         }
         histories[key] = previous.history
         self.previous = nil
+        lastDisplayed = nil
         lastChange = nil
         seen[key]?.remove(previous.pair)
         invalidateQuestion()
@@ -288,6 +317,7 @@ final class PreferenceSession {
         seen = [:]
         remembering = false
         previous = nil
+        lastDisplayed = nil
         lastChange = nil
         message = nil
         failure = nil

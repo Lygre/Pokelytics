@@ -33,6 +33,7 @@ final class AdaptivePlanner {
     var singleDraft: AdaptiveGoals
     var beamWidth = 12
     var confirmation: UUID?
+    var review: StrategyReviewSession?
     let copilot: CopilotSession
     var response: String?
     var favorites: [CatalogSet] = []
@@ -44,13 +45,20 @@ final class AdaptivePlanner {
     private(set) var session: PlanningSession
     private(set) var pairs: TwoPickModel
     var draft: AdaptiveGoals {
-        didSet { if draft != oldValue { invalidate() } }
+        didSet { if draft != oldValue { invalidate(preservingCap: true) } }
     }
     private(set) var input: PlannerInput?
     var reviewed: AdaptiveGoals?
     private(set) var pool: AdaptivePool?
     private(set) var front: ParetoFrontier?
     private(set) var suggestions: [PlanRow] = []
+    private(set) var capDifference: CapSearchDifference?
+    // Incomparable searches retain a read-only count summary. No historical
+    // rows may become candidates for a comparison, preview or copied team.
+    private(set) var earlierSearch: (eligible: Int, efficient: Int, requirements: [String])?
+    // Prepared off the main actor while the report is still current. Only
+    // this compact value can outlive a change to the reviewed cap.
+    @ObservationIgnored private var capSource: (input: PlannerInput, baseline: CapSearchBaseline)?
     private var requestedAxes: [PlanAxis]?
     private(set) var selected: [PlanRow] = []
     private(set) var previous: PreviousComparison?
@@ -60,7 +68,7 @@ final class AdaptivePlanner {
         didSet { if oldValue != order { clearDiscussion() } }
     }
     var sheet: PlannerSheet? {
-        didSet { if oldValue?.id != sheet?.id { copilot.cancel() } }
+        didSet { if oldValue?.id != sheet?.id { closeReview(); copilot.cancel() } }
     }
     private(set) var generation = UUID()
     @ObservationIgnored private var stop: (() -> Void)?
@@ -143,12 +151,24 @@ final class AdaptivePlanner {
     }
 
     func clearDiscussion() {
+        closeReview()
         copilot.cancel()
         response = nil
         highlighted = nil
     }
 
-    func invalidate() {
+    func invalidate(preservingCap: Bool = false) {
+        closeReview()
+        if preservingCap, !pending, mode == .finish, let pool, let front, let reviewed, input == live {
+            earlierSearch = (pool.rows.count, front.count, reviewed.labels(catalog))
+        } else if !preservingCap || mode != .finish {
+            earlierSearch = nil
+        }
+        if !preservingCap || pending || mode != .finish || capSource?.input != live
+            || capSource?.baseline.accepts(draft) != true {
+            capSource = nil
+        }
+        capDifference = nil
         if !selected.isEmpty, let reviewed {
             previous = PreviousComparison(labels: selected.map(title), requirements: reviewed.labels(catalog))
         }
@@ -178,7 +198,7 @@ final class AdaptivePlanner {
     }
 
     func start() {
-        invalidate()
+        invalidate(preservingCap: true)
         job = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.search()
@@ -186,10 +206,12 @@ final class AdaptivePlanner {
     }
 
     func search() async {
+        closeReview()
         guard !Task.isCancelled else { return }
         let token = UUID()
         generation = token
         let frozen = live, goals = draft
+        capDifference = nil
         input = frozen
         reviewed = goals
         session = PlanningSession(team: frozen.team)
@@ -250,6 +272,8 @@ final class AdaptivePlanner {
         guard current, let pool, !requested.isEmpty, requested != axes else { return }
         stop?()
         clearDiscussion()
+        capSource = nil
+        capDifference = nil
         learning.invalidate()
         generation = UUID()
         let token = generation
@@ -264,11 +288,17 @@ final class AdaptivePlanner {
 
     private func publish(_ result: AdaptivePool, axes: [PlanAxis], token: UUID) async throws {
         guard !axes.isEmpty else { front = nil; return }
-        let (next, cards) = try await background {
+        let previous = mode == .finish && capSource?.input == live ? capSource?.baseline : nil
+        let (next, cards, baseline, difference) = try await background {
             let frontier = try result.frontier(axes: axes)
-            return (frontier, frontier.explore())
+            let capture = try CapSearchBaseline(pool: result, frontier: frontier)
+            let difference = try previous?.difference(to: result, frontier: frontier)
+            return (frontier, frontier.explore(), capture, difference)
         }
         guard !Task.isCancelled, generation == token, current else { return }
+        capSource = baseline.map { (live, $0) }
+        capDifference = difference
+        if difference != nil { earlierSearch = nil }
         front = next
         suggestions = cards
         // One representative per exact group suffices for utility and

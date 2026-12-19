@@ -48,6 +48,7 @@ final class AnalysisModel {
     private let prefs: TargetPreferences
     private let compute: Compute
     private var saved: [UUID: [ThreatTarget]] = [:]
+    private(set) var pinRevision: UInt64 = 0
     private var request: UUID?
     private(set) var report: TeamReport?
     private(set) var target: ThreatTarget?
@@ -74,6 +75,7 @@ final class AnalysisModel {
     func pin(_ target: ThreatTarget, for id: UUID) -> Bool {
         let pins = pins(for: id)
         guard pins.count < 6, !pins.contains(target) else { return false }
+        pinRevision &+= 1
         saved[id] = pins + [target]
         prefs.save(pins + [target], for: id)
         return true
@@ -81,6 +83,7 @@ final class AnalysisModel {
 
     func unpin(_ target: ThreatTarget, for id: UUID) {
         let next = pins(for: id).filter { $0 != target }
+        pinRevision &+= 1
         saved[id] = next
         prefs.save(next, for: id)
     }

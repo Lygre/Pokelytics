@@ -176,8 +176,7 @@ extension JourneyTests {
 }
 
 extension JourneyTests {
-    func testAdaptiveTradeOffsLearnSaveApplyAndUndo() throws {
-        launch(style: "Dark")
+    private func searchSplitReference() {
         chooseDragonite()
         tap("strategy-dance", pane: .centered)
         tap("core-apply")
@@ -193,6 +192,92 @@ extension JourneyTests {
         tap("adaptive-search")
         let count = app.staticTexts["adaptive-count"].firstMatch
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '124 eligible pairs' AND label CONTAINS '19 efficient pairs'"), object: count)], timeout: 15)
+    }
+
+    func testAdaptiveStrategyReviewOfflineSurvivesRotationAndPreservesLeader() throws {
+        launch(plannerArguments: ["-offlineCopilot"])
+        searchSplitReference()
+        tap("adaptive-help")
+        XCTAssertTrue(app.buttons["prefer-b"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["adaptive-strategy-review"].firstMatch.exists)
+        tap("prefer-b", pane: .centered)
+        let leader = app.staticTexts["adaptive-leader"].firstMatch
+        scroll(until: leader, pane: plannerPane)
+        let before = leader.label
+        XCTAssertTrue(before.contains("Blissey + Iron Treads"))
+        tap("adaptive-strategy-review", pane: plannerPane)
+
+        let question = app.descendants(matching: .any)["review-question"].firstMatch
+        scroll(until: question, pane: plannerPane)
+        let initial = question.value as? String ?? ""
+        XCTAssertTrue(initial.isEmpty || initial == question.placeholderValue)
+        tap("review-example", pane: plannerPane)
+        let prompt = try XCTUnwrap(question.value as? String)
+        XCTAssertTrue(prompt.contains("Speed") && prompt.contains("Heal Bell") && prompt.contains("Ground"))
+        tap("review-preview", pane: plannerPane)
+        let packet = app.staticTexts["review-packet"].firstMatch
+        XCTAssertTrue(packet.waitForExistence(timeout: 8))
+        tap("review-local", pane: plannerPane)
+        let result = app.staticTexts["review-result"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        let answer = result.label
+        XCTAssertTrue(answer.contains("342"))
+        capture("Strategy Review verified Speed and costs")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertEqual(result.label, answer)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertEqual(result.label, answer)
+        tap("review-close", pane: plannerPane)
+        XCTAssertTrue(result.waitForNonExistence(timeout: 8))
+        scroll(until: leader, pane: plannerPane, upward: false)
+        XCTAssertEqual(leader.label, before)
+        tap("Undo answer", pane: plannerPane)
+        let prior = app.staticTexts["Balanced starting point"].firstMatch
+        scroll(until: prior, pane: plannerPane, upward: false)
+        XCTAssertTrue(app.buttons["2 tied for first"].firstMatch.exists)
+    }
+
+    func testReviewSelectedPairAndTighterCapStayIndependent() throws {
+        launch(plannerArguments: ["-offlineCopilot"])
+        searchSplitReference()
+        tap("adaptive-help")
+        tap("prefer-b", pane: .centered)
+        tap("adaptive-compare-winner", pane: plannerPane)
+        tap("review-comparison", pane: .centered)
+        tap("Add a third plan", pane: plannerPane)
+        tap("review-alternative", pane: .centered)
+        tap("Remove plan C", pane: plannerPane)
+        XCTAssertTrue(app.buttons["Add a third plan"].firstMatch.waitForExistence(timeout: 5))
+        tap("review-close")
+        XCTAssertTrue(app.buttons["adaptive-copies"].firstMatch.waitForExistence(timeout: 8))
+        tap("Done")
+        let goals = app.buttons["Choose goals manually"].firstMatch
+        scroll(until: goals, pane: plannerPane, upward: false)
+        goals.tap()
+        tap("Set Ground cap", pane: .centered)
+        tap("Done")
+        tap("adaptive-search", pane: plannerPane)
+        let changes = app.buttons["compare-searches"].firstMatch
+        XCTAssertTrue(changes.waitForExistence(timeout: 12))
+        changes.tap()
+        let counts = app.staticTexts["review-cap-counts"].firstMatch
+        scroll(until: counts, pane: .roster)
+        XCTAssertTrue(counts.label.contains("33 pairs"))
+        XCTAssertTrue(counts.label.contains("22"))
+        capture("Strategy Review cap proof")
+        tap("review-example", pane: plannerPane)
+        tap("review-preview", pane: plannerPane)
+        tap("review-local", pane: plannerPane)
+        XCTAssertTrue(app.staticTexts["review-result"].firstMatch.waitForExistence(timeout: 5))
+        tap("review-close")
+        XCTAssertTrue(app.staticTexts["adaptive-count"].firstMatch.label.contains("91 eligible pairs"))
+    }
+
+    func testAdaptiveTradeOffsLearnSaveApplyAndUndo() throws {
+        launch(style: "Dark")
+        searchSplitReference()
         // A player can compare actual alternatives without first answering a question.
         let compare = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Compare ' AND label CONTAINS ' + '")).firstMatch
         XCTAssertTrue(compare.waitForExistence(timeout: 8))

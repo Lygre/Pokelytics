@@ -81,6 +81,18 @@ extension AdaptivePlanner {
         return learning.leaders.flatMap { front.groups[$0.vector, default: []] }
     }
 
+    /// Resolve the original builds, not whichever member of a tied group
+    /// happens to be visible now. Never replace the two manual selections.
+    var learningReviewRows: [PlanRow] {
+        guard current, !pending, learning.question == nil, let question = learning.lastDisplayed,
+              let a = resolve(question.a), let b = resolve(question.b),
+              isMember(a), isMember(b), a.id != b.id else { return [] }
+        guard let change = learning.lastChange, question.id == change.question.id,
+              change.newLeader != question.a, change.newLeader != question.b else { return [a, b] }
+        guard let leader = resolve(change.newLeader), isMember(leader) else { return [] }
+        return [a, b, leader]
+    }
+
     func dismissQuestion(_ question: PreferenceQuestion) {
         guard learning.question == question else { return }
         clearDiscussion()
@@ -133,6 +145,19 @@ struct PreferenceControls: View {
                         .accessibilityIdentifier("adaptive-top-preview")
                     if let change = learning.lastChange { changeSummary(change, leader: leader) }
                 }
+                if let id = learning.lastDisplayedID, !model.learningReviewRows.isEmpty {
+                    let answer = learning.lastChange
+                    let baseline = answer?.question.id == id ? answer?.baseline : nil
+                    if baseline == nil {
+                        Text("No choice recorded for the last comparison. You can still review both plans.").font(.footnote)
+                    }
+                    Button("Strategy Review") {
+                        guard learning.lastDisplayedID == id else { return }
+                        model.openReview(rows: model.learningReviewRows, baseline: baseline)
+                    }
+                    .accessibilityIdentifier("adaptive-strategy-review")
+                    .accessibilityHint("Review the last comparison in its original order without recording another choice.")
+                }
                 if learning.canUndo { Button("Undo answer") { learning.undo() } }
                 if model.order != .standard { Button("Use Standard") { model.order = .standard } }
                 PreferencePrivacy(model: model)
@@ -142,8 +167,14 @@ struct PreferenceControls: View {
 
     @ViewBuilder private func changeSummary(_ change: PreferenceChange, leader: PlanRow) -> some View {
         if let winner = model.resolve(change.winner), let reference = model.resolve(change.reference) {
-            let stayed = change.oldLeader == change.newLeader
-            Text(stayed ? "Your top choice stayed the same." : model.title(leader) + " moved up.").bold()
+            let priorCount = change.previousLeaders.reduce(0) { $0 + (model.front?.groups[$1.vector]?.count ?? 0) }
+            let shared = model.tiedLeaders.count > 1
+            if change.alreadyFirst {
+                Text(shared ? "This plan still ranks first, tied with other plans." :
+                    (priorCount > 1 ? "This plan now leads on its own." : "Your top choice stayed the same.")).bold()
+            } else {
+                Text(model.title(leader) + (shared ? " moved into a tie for first." : " moved up to first.")).bold()
+            }
             if leader.id != winner.id {
                 PreferenceTradeoff(model: model, a: winner, b: leader)
                 Button("Compare with " + model.title(winner)) {
@@ -151,22 +182,72 @@ struct PreferenceControls: View {
                     model.sheet = .compare
                 }.accessibilityIdentifier("adaptive-compare-winner")
             }
-            DisclosureGroup(stayed ? "Why this stayed first" : "Why this moved up") {
-                Text("You chose " + model.title(winner) + ". One choice can suggest several priorities.")
+            DisclosureGroup(change.alreadyFirst ? "Why this stayed first" : "Why this moved up") {
+                Text("You chose \(change.baseline) · \(model.title(winner)). The same updated weights apply to every efficient plan. One answer can suggest several priorities.")
+                if priorCount > 1, let previous = model.resolve(change.oldLeader) {
+                    Text("\(model.title(previous)) shared first place with \(priorCount - 1) other \(priorCount == 2 ? "plan" : "plans") before your answer.")
+                }
                 ForEach(model.axes, id: \.self) { axis in
                     if let top = leader.evidence[axis], let alternative = reference.evidence[axis], top < alternative {
                         Text("Cost vs " + model.title(reference) + " · " + axis.label + " " +
                              axis.formatted(alternative) + " → " + axis.formatted(top))
                     }
                 }
-                Text("Weighted advantage over " + model.title(reference) + " · before → after").font(.subheadline)
-                ForEach(Array(model.axes.enumerated()), id: \.element) { i, axis in
-                    if change.before.indices.contains(i), change.after.indices.contains(i) {
-                        LabeledContent(axis.label, value: String(format: "%+.3f → %+.3f", change.before[i], change.after[i]))
-                    }
-                }
-                Text("A positive contribution favors the top choice. Hard requirements did not change.").font(.footnote)
+                PreferenceCalculation(change: change, axes: model.axes,
+                                      leader: model.title(leader), reference: model.title(reference))
             }
+        }
+    }
+}
+
+/// Local arithmetic only. The model never gets the weights or contributions.
+private struct PreferenceCalculation: View {
+    let change: PreferenceChange
+    let axes: [PlanAxis]
+    let leader, reference: String
+
+    /// Explain a sign change only when the numbers justify that conclusion.
+    private var tippingPoint: String? {
+        guard change.before.reduce(0, +) < 0, change.after.reduce(0, +) > 0 else { return nil }
+        let gains: [String] = axes.indices.compactMap { i in
+            guard change.after[i] > 0 else { return nil }
+            switch axes[i] {
+            case .defense: return "lower defensive risk"
+            case .coverage: return "better coverage"
+            case .roles: return "greater role depth"
+            case .speed: return "higher second-fastest Speed"
+            case .threats: return "greater depth against pinned threats"
+            }
+        }
+        return "The gains from \(gains.formatted()) now outweigh the costs."
+    }
+
+    var body: some View {
+        let difference = change.signedDifference
+        let total = String(format: "%+.6f → %+.6f", change.before.reduce(0, +), change.after.reduce(0, +))
+        Text("Weighted advantage of \(leader) over \(reference)").font(.subheadline.bold())
+        Text(total).monospacedDigit().accessibilityIdentifier("adaptive-weighted-advantage")
+        Text("Before → after. A positive total favors \(leader). Your requirements stayed the same.").font(.footnote)
+        if let i = axes.firstIndex(of: .coverage), change.before[i] < change.after[i], change.after[i] < 0 {
+            Text("The coverage penalty shrank because its estimated weight fell.")
+        }
+        if let tippingPoint { Text(tippingPoint) }
+        Text("Divide each signed difference by its scale, multiply by its mean weight, then add the contributions. Lower risk counts as a gain. Coverage uses quarter-points.").font(.footnote)
+        ForEach(Array(axes.enumerated()), id: \.element) { i, axis in
+            let delta = difference[i]
+            let unit = axis == .coverage ? " quarter-points" : ""
+            let amount = (delta > 0 ? "+" : "") + String(delta) + unit
+            let mean = String(format: "%.6f → %.6f", change.previousWeights[i], change.currentWeights[i])
+            let contribution = String(format: "%+.6f → %+.6f", change.before[i], change.after[i])
+            VStack(alignment: .leading, spacing: 4) {
+                Text(axis.label).bold()
+                if delta == 0 {
+                    Text("Tied at " + axis.formatted(change.newLeader.vector.values[i]))
+                }
+                Text("\(amount) ÷ \(Int(change.scales[i]))")
+                Text("Weight \(mean)")
+                Text("Contribution \(contribution)")
+            }.font(.footnote.monospacedDigit()).accessibilityElement(children: .combine)
         }
     }
 }
@@ -290,7 +371,7 @@ struct PreferenceQuestionView: View {
             .onDisappear { model.dismissQuestion(question) }
             .onChange(of: learning.question) {
                 if learning.question == nil, case .question(let presented) = model.sheet, presented.id == question.id {
-                    if learning.lastChange != nil { model.order = .personal }
+                    if learning.lastChange?.question.id == presented.id { model.order = .personal }
                     model.sheet = nil
                 }
             }

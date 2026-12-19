@@ -1,4 +1,5 @@
 import PokelyticsCore
+import SwiftData
 import XCTest
 @testable import Pokelytics
 
@@ -20,6 +21,140 @@ final class PreferenceSessionTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
+    }
+
+    private func catalogPlanner(split: Bool) async throws -> AdaptivePlanner {
+        let container = try ModelContainer(for: LocalTeamRecord.self, configurations:
+            ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let catalog = try Catalog.bundled()
+        let work = try Workspace(catalog: catalog, context: container.mainContext)
+        for id in ["dragonite-dance", "primarina-pivot", "kingambit-endgame", "dragapult-specs"] {
+            work.add(try XCTUnwrap(catalog.sets.first { $0.id == id }).set)
+        }
+        let model = AdaptivePlanner(workspace: work, client: ManualPlannerClient(),
+                                    preferences: PreferenceSession(directory: directory()))
+        model.draft.completion.useHazards()
+        model.draft.completion.differentProviders = split
+        await model.search()
+        return model
+    }
+
+    func testCompletedQuestionKeepsDisplayedBuildsAndExplainsTheThirdLeaderLocally() async throws {
+        let model = try await catalogPlanner(split: true)
+        let pool = try XCTUnwrap(model.pool)
+        let session = model.learning
+        let original = model.workspace.team
+        let initial = session.ranking
+        let tied = model.tiedLeaders.map(\.key)
+        XCTAssertEqual(pool.rows.count, 124)
+        XCTAssertEqual(model.front?.count, 19)
+        XCTAssertEqual(tied, ["irontreads-lead|torkoal-sun", "glimmora-lead|irontreads-support"])
+        let selected = Array(pool.rows.prefix(2))
+        model.select(selected)
+        model.ask()
+        let question = try XCTUnwrap(session.question)
+        XCTAssertTrue(model.learningReviewRows.isEmpty)
+        model.respond(question, prefer: question.b)
+        let change = try XCTUnwrap(session.lastChange)
+        XCTAssertEqual(change.question, question)
+        XCTAssertEqual(change.baseline, "B")
+        XCTAssertFalse(change.alreadyFirst)
+        XCTAssertEqual(change.previousLeaders.map(\.key), tied)
+        XCTAssertEqual(change.reference, question.a)
+        XCTAssertEqual(change.signedDifference, [3, -12, 1, 0])
+        XCTAssertEqual(change.scales, [4, 8, 2, 80])
+        XCTAssertEqual(change.previousWeights, [0.25, 0.25, 0.25, 0.25])
+        XCTAssertEqual(change.currentWeights, session.weights)
+        XCTAssertEqual(change.before.reduce(0, +), -0.062500, accuracy: 1e-12)
+        XCTAssertEqual(change.after.reduce(0, +), 0.12730169714502265, accuracy: 1e-12)
+        XCTAssertEqual(model.tiedLeaders.map(\.key), ["blissey-support|irontreads-support"])
+
+        let rows = model.learningReviewRows
+        XCTAssertEqual(rows.map(\.key), ["irontreads-lead|torkoal-sun", "blissey-support|tentacruel-spin",
+                                         "blissey-support|irontreads-support"])
+        let exports = try rows.map { ShowdownCodec.export(try model.checked($0), catalog: model.catalog) }
+        XCTAssertTrue(exports[0].contains("Iron Treads @ Booster Energy"))
+        XCTAssertTrue(exports[2].contains("Iron Treads @ Leftovers"))
+        let ranking = session.ranking
+        let revision = session.revision
+        model.openReview(rows: rows, baseline: change.baseline)
+        XCTAssertNotNil(model.review)
+        model.closeReview()
+        XCTAssertNil(model.review)
+        XCTAssertEqual(session.revision, revision)
+        XCTAssertEqual(session.ranking, ranking)
+        XCTAssertEqual(model.order, .personal)
+        model.order = .standard
+        XCTAssertEqual(model.learningReviewRows.map(\.id), rows.map(\.id))
+        XCTAssertEqual(model.selected.map(\.id), selected.map(\.id))
+        try model.save(model.prepareCopies(selected))
+        XCTAssertEqual(session.count, 1)
+        XCTAssertEqual(session.ranking, ranking)
+        XCTAssertEqual(model.workspace.team, original)
+        XCTAssertEqual(try rows.map { ShowdownCodec.export(try model.checked($0), catalog: model.catalog) }, exports)
+        session.undo()
+        XCTAssertEqual(model.tiedLeaders.map(\.key), tied)
+        XCTAssertEqual(session.ranking, initial)
+        XCTAssertEqual(session.count, 0)
+        XCTAssertTrue(model.learningReviewRows.isEmpty)
+        XCTAssertNil(session.lastDisplayedID)
+        XCTAssertNil(session.lastChange)
+
+        // Selecting the already tied leader never creates a duplicate C.
+        model.ask()
+        let again = try XCTUnwrap(session.question)
+        model.respond(again, prefer: again.a)
+        XCTAssertEqual(session.lastChange?.baseline, "A")
+        XCTAssertTrue(try XCTUnwrap(session.lastChange).alreadyFirst)
+        XCTAssertEqual(model.learningReviewRows.map(\.key), [again.a.key, again.b.key])
+        model.draft.weaknessCaps[.ground] = 2
+        XCTAssertNil(session.lastDisplayedID)
+        XCTAssertNil(session.lastChange)
+        XCTAssertTrue(model.learningReviewRows.isEmpty)
+    }
+
+    func testUnchangedLeaderAndNeutralReviewDoNotInventPreferenceChanges() async throws {
+        let model = try await catalogPlanner(split: false)
+        let session = model.learning
+        XCTAssertEqual(model.pool?.rows.count, 499)
+        XCTAssertEqual(model.front?.count, 27)
+        let initial = session.ranking
+        let leader = try XCTUnwrap(initial.first)
+        XCTAssertEqual(leader.key, "landorustherian-scarf|torkoal-sun")
+        for baseline in ["A", "B"] {
+            model.ask()
+            let question = try XCTUnwrap(session.question)
+            let pick = baseline == "A" ? question.a : question.b
+            model.respond(question, prefer: pick)
+            let change = try XCTUnwrap(session.lastChange)
+            XCTAssertEqual(change.baseline, baseline)
+            XCTAssertTrue(change.alreadyFirst)
+            XCTAssertEqual(change.oldLeader, leader)
+            XCTAssertEqual(change.newLeader, leader)
+            XCTAssertEqual(change.reference, pick)
+            XCTAssertEqual(model.learningReviewRows.map(\.key), [question.a.key, question.b.key, leader.key])
+            session.undo()
+        }
+        model.ask()
+        let skipped = try XCTUnwrap(session.question)
+        model.respond(skipped, prefer: nil)
+        XCTAssertEqual(model.learningReviewRows.map(\.key), [skipped.a.key, skipped.b.key])
+        XCTAssertEqual(session.lastDisplayedID, skipped.id)
+        model.openReview(rows: model.learningReviewRows, baseline: nil)
+        XCTAssertNotNil(model.review)
+        model.closeReview()
+        XCTAssertNil(session.lastChange)
+        XCTAssertEqual(session.ranking, initial)
+        XCTAssertEqual(session.count, 0)
+        model.ask(next: true)
+        let active = try XCTUnwrap(session.question)
+        XCTAssertTrue(model.learningReviewRows.isEmpty)
+        model.dismissQuestion(active)
+        XCTAssertEqual(model.learningReviewRows.map(\.key), [active.a.key, active.b.key])
+        XCTAssertEqual(session.count, 0)
+        session.reset()
+        XCTAssertTrue(model.learningReviewRows.isEmpty)
+        XCTAssertNil(session.lastDisplayedID)
     }
 
     func testSessionOnlyByDefaultQuestionsConsumeOnceAndUndoIsIndependent() throws {
