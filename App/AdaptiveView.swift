@@ -366,11 +366,11 @@ struct ComparisonView: View {
             List {
                 if model.current, model.selected.count == 2 {
                     AskPlanner(model: model, title: "Discuss this comparison")
-                    ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
-                        Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
-                    }
                     if model.pool?.readiness.evidence == .complete && (model.mode != .add || model.session.original.members.count == 5) {
                         SavePlans(model: model, rows: model.selected)
+                    }
+                    ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
+                        Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     }
                     let a = model.selected[0], b = model.selected[1]
                     PlanDifferences(model: model, a: a, b: b)
