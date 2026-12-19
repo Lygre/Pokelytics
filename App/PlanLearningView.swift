@@ -268,7 +268,7 @@ struct PreferencePrivacy: View {
                     }
                 }
                 Text("The weights estimate your priorities. They do not predict win chances. Only an explicit preference teaches the model. Answers stay in this session unless you opt in.").font(.footnote)
-                Toggle("Pause learning", isOn: Binding(get: { learning.paused }, set: learning.setPaused))
+                Toggle("Pause learning", isOn: Binding(get: { learning.paused }, set: { learning.setPaused($0) }))
                 Toggle("Remember my choices on this device", isOn: Binding(get: { learning.remembering }, set: { enabled in
                     if enabled && learning.hasSessionAnswers { include = true }
                     else { learning.setRemembering(enabled) }

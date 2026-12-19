@@ -70,7 +70,7 @@ final class AdaptiveEngineTests: XCTestCase {
         }
     }
 
-    func testNonConvexAndRandomAgainstAllPairs() throws {
+    func testNonConvexAndRandomAgainstAllPairs() async throws {
         let triangle = [[0, 4], [1, 1], [4, 0]].map(PlanVector.init)
         XCTAssertEqual(try ParetoFrontier.survivors(triangle).vectors, triangle)
         for dimension in 1...5 {

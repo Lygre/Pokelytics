@@ -155,7 +155,7 @@ struct AdaptiveView: View {
     @ViewBuilder private var requirements: some View {
         let options = PlanningMode.options(model.workspace.team.members.count)
         if options.count > 1 {
-            Picker("Plan", selection: Binding(get: { model.mode }, set: model.changeMode)) {
+            Picker("Plan", selection: Binding(get: { model.mode }, set: { model.changeMode($0) })) {
                 ForEach(options, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.menu).accessibilityIdentifier("adaptive-mode")
         }

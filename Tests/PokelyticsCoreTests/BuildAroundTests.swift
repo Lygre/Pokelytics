@@ -48,7 +48,7 @@ final class BuildAroundTests: XCTestCase {
         _ = try await ideas(.knownMoves)
     }
 
-    func testKeepExactSetPreservesAllFieldsAndOrder() throws {
+    func testKeepExactSetPreservesAllFieldsAndOrder() async throws {
         let catalog = try Catalog.bundled()
         var custom = PokemonSet(species: "dragonite", nickname: "Sky", gender: "F", level: 99, item: "leftovers",
                                 evs: Stats(hp: 32), ivs: Stats(atk: 20), teraType: .steel,
@@ -74,7 +74,7 @@ final class BuildAroundTests: XCTestCase {
         XCTAssertFalse(anchor.matches(changed, catalog: catalog))
     }
 
-    func testBlankFavoriteSupportsStrategiesWithoutChangingLocks() throws {
+    func testBlankFavoriteSupportsStrategiesWithoutChangingLocks() async throws {
         let catalog = try Catalog.bundled()
         let member = Member(set: .init(species: "dragonite"))
         let team = Team(catalogRevision: catalog.revision, members: [member])
@@ -102,7 +102,7 @@ final class BuildAroundTests: XCTestCase {
         XCTAssertThrowsError(try BuildAroundPlan(team: changed, anchor: locked, choice: .build("dragonite-band"), catalog: catalog))
     }
 
-    func testFormAndPartnerIdentityArePreserved() throws {
+    func testFormAndPartnerIdentityArePreserved() async throws {
         let catalog = try Catalog.bundled()
         let base = Member(set: .init(species: "ogerpon"))
         var team = Team(catalogRevision: catalog.revision, members: [base])

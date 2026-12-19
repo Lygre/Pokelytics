@@ -136,7 +136,7 @@ struct StrategyReviewView: View {
     private var question: some View {
         Section {
             if cap == nil {
-                Picker("Reference for gains and losses", selection: Binding(get: { session.baseline }, set: session.reference)) {
+                Picker("Reference for gains and losses", selection: Binding(get: { session.baseline }, set: { session.reference($0) })) {
                     Text("Choose a plan").tag(nil as String?)
                     ForEach(evidence.aliases, id: \.self) { alias in Text("Plan " + alias).tag(Optional(alias)) }
                 }
@@ -148,7 +148,7 @@ struct StrategyReviewView: View {
                     }
                 }
             }
-            TextField("Ask about this comparison", text: Binding(get: { session.question }, set: session.edit), axis: .vertical)
+            TextField("Ask about this comparison", text: Binding(get: { session.question }, set: { session.edit($0) }), axis: .vertical)
                 .lineLimit(1...6).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .accessibilityIdentifier("review-question")
             Button { session.edit(example); focused = false } label: {

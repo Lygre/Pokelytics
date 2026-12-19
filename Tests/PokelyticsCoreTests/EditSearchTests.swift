@@ -33,7 +33,7 @@ final class EditSearchTests: XCTestCase {
         XCTAssertFalse(hit.limitations.isEmpty)
     }
 
-    func testToxicDebrisCountsExactlyOnceInLastProviderRanking() throws {
+    func testToxicDebrisCountsExactlyOnceInLastProviderRanking() async throws {
         let catalog = try Catalog.bundled()
         let set = try XCTUnwrap(catalog.sets.first { $0.id == "glimmora-meteor" }?.set)
         let member = Member(set: set)
@@ -141,7 +141,7 @@ final class EditSearchTests: XCTestCase {
         XCTAssertEqual(plan.after.speeds[kingdra.id]?.effective, 538)
     }
 
-    func testInvalidBoostCandidateCannotInvalidateAllResults() throws {
+    func testInvalidBoostCandidateCannotInvalidateAllResults() async throws {
         let c = try Catalog.bundled()
         let team = try faultLine(c)
         let member = team.members[1]
