@@ -56,7 +56,7 @@ package enum EditBench {
         var args = [String: String]()
         let allowed = switch mode {
         case "timing": ["--suite", "--seed", "--output", "--memory-policy"]
-        case "replay": ["--manifest", "--output"]
+        case "replay": ["--manifest", "--output", "--only", "--max-leaves"]
         default: ["--suite", "--seed", "--output", "--cases", "--max-leaves", "--max-candidates"]
         }
         var rest = arguments.dropFirst().makeIterator()
@@ -76,7 +76,12 @@ package enum EditBench {
         let manifest: Manifest
         if mode == "replay" {
             guard let file = args["--manifest"] else { throw BenchmarkError("Specify --manifest <path>") }
-            manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
+            let source = URL(fileURLWithPath: file).standardizedFileURL
+            guard source != output.appendingPathComponent("manifest.json").standardizedFileURL else {
+                throw BenchmarkError("Replay into a new directory to preserve the input manifest")
+            }
+            let saved = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: source))
+            manifest = try Manifest(replaying: saved, only: args["--only"], leaves: args["--max-leaves"])
         } else {
             let suite = args["--suite"] ?? (mode == "timing" ? "finalists" : "compact")
             guard let seed = UInt64(args["--seed"] ?? "19122026"),
@@ -93,7 +98,10 @@ package enum EditBench {
             case ("quality", "compact"):
                 fixtures = try Fixtures.anchors(base).filter { ["irontreads", "dragonite", "beam", "quick-pair"].contains($0.id) }
             case ("timing", "finalists"):
-                fixtures = try Fixtures.anchors(base).filter { ["irontreads", "dragonite", "beam", "mixed"].contains($0.id) }
+                let controlled = try Fixtures.anchors(base).filter { ["irontreads", "dragonite", "beam", "mixed"].contains($0.id) }
+                // Include the first training roster from each ordinary stratum
+                // without conditioning the latency sample on search outcomes.
+                fixtures = try controlled + Fixtures.generated(base, seed: seed, cases: 5)
             default: throw BenchmarkError("Use quality --suite compact|anchors|generated or timing --suite finalists")
             }
             manifest = try Manifest(suite: suite, seed: seed, maxLeaves: leaves, maxCandidates: candidates,

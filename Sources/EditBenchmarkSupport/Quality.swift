@@ -192,8 +192,9 @@ enum Quality {
                             explain: { deep.trace.blocker($0, quick: quick.trace) })
                         if union?.blocker == "unresolved" || residual?.blocker == "unresolved" {
                             // Change one cap only. Keep ambiguous diagnoses ambiguous.
-                            let wider = Policy("wider", states: policy.states, perField: policy.perField,
-                                fields: policy.fields, perMember: max(96, policy.perMember), beam: policy.beam,
+                            let probeWidth = policy.perMember < 96 ? 96 : (policy.perMember == Int.max ? 96 : policy.perMember + 1)
+                            let wider = Policy("width-probe", states: policy.states, perField: policy.perField,
+                                fields: policy.fields, perMember: probeWidth, beam: policy.beam,
                                 experiment: policy.experiment)
                             let alt = try await Section(Trace.deep(request, catalog: c, budget: wider.budget,
                                 experiment: wider.experiment), fixture: f, catalog: c, reference: exact, valid: valid)

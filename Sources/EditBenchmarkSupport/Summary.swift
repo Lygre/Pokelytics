@@ -47,6 +47,7 @@ enum Summary {
             for view in View.allCases {
                 struct Point {
                     let work, quality: Double
+                    let requests: Set<String>
                     let fields: [String]
                 }
                 var points = [Point]()
@@ -103,14 +104,17 @@ enum Summary {
                     fields += paired(deltas, sampled: sampled)
                     fields += paired(missDeltas, sampled: sampled)
                     fields += paired(workDeltas, sampled: sampled)
-                    points.append(Point(work: work, quality: quality, fields: fields))
+                    points.append(Point(work: work, quality: quality, requests: Set(samples.map(\.id)), fields: fields))
                 }
                 for point in points {
-                    let dominated = points.contains {
+                    // A targeted probe may cover just one anchor within a stratum.
+                    // Comparing it with a policy averaged over three is misleading.
+                    let peers = points.filter { $0.requests == point.requests }
+                    let dominated = peers.contains {
                         $0.work <= point.work && $0.quality >= point.quality &&
                         ($0.work < point.work || $0.quality > point.quality)
                     }
-                    let frontier = point.quality.isFinite && point.work.isFinite ? String(!dominated) : ""
+                    let frontier = peers.count > 1 && point.quality.isFinite && point.work.isFinite ? String(!dominated) : ""
                     lines.append((point.fields + [frontier]).map(csv).joined(separator: ","))
                 }
             }

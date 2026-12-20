@@ -35,6 +35,16 @@ final class ManifestTests: XCTestCase {
         let decoded = try JSONDecoder().decode(Manifest.self, from: bytes)
         try decoded.validate(c)
         XCTAssertEqual(try StableJSON.normalized(decoded), bytes)
+        let subset = try Manifest(replaying: decoded, only: "roundtrip", leaves: "1000")
+        XCTAssertEqual(subset.cases[0].fixtureSHA256, decoded.cases[0].fixtureSHA256)
+        XCTAssertEqual(subset.maxLeaves, 1000)
+        XCTAssertThrowsError(try Manifest(replaying: decoded, only: "missing", leaves: nil))
+        var moves = c.moves
+        moves.removeValue(forKey: "voltswitch")
+        let removed = Catalog(revision: c.revision, species: c.species, moves: moves,
+            items: c.items, abilities: c.abilities, natures: c.natures, sets: c.sets,
+            learnsets: c.learnsets, aliases: c.aliases, sourceRevision: c.sourceRevision)
+        XCTAssertThrowsError(try decoded.validate(removed))
         let r = try XCTUnwrap(decoded.cases.first?.fixture.request)
         XCTAssertEqual(r.context, left.request.context)
         XCTAssertEqual(r.team, team)
