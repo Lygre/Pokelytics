@@ -291,6 +291,11 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("rotomwash\n")
+        // Wait for the filtered collection to finish replacing its rows before
+        // asking XCTest for a hit point on the second result.
+        let scarf = app.buttons["library-set-rotomwash-scarf"].firstMatch
+        XCTAssertTrue(scarf.waitForExistence(timeout: 8))
+        XCTAssertTrue(scarf.label.contains("Choice Scarf"))
         tap("library-set-rotomwash-scarf")
         tap("library-apply")
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 8))
@@ -325,8 +330,19 @@ final class JourneyTests: XCTestCase {
         let original = exportText()
         func applyPair(capturePreview: Bool = false) {
             tab("Insights")
-            if !app.buttons["run-quick"].exists {
-                app.segmentedControls.buttons["Keep My Six"].tap()
+            let quick = app.buttons["run-quick"].firstMatch
+            if !quick.waitForExistence(timeout: 2) || !quick.isHittable {
+                // Insights can restore the previous results' scroll position
+                // after Undo. Start from the picker before looking down the
+                // list, and wait for the goal controls to replace swap results.
+                let keep = app.segmentedControls.buttons["Keep My Six"].firstMatch
+                scroll(until: keep, upward: false)
+                if !keep.isSelected { keep.tap() }
+                let target = app.steppers.firstMatch
+                if !target.waitForExistence(timeout: 4), keep.exists, !keep.isSelected {
+                    keep.tap()
+                }
+                XCTAssertTrue(target.waitForExistence(timeout: 8))
             }
             tap("run-quick")
             let plan = app.buttons["quick-plan-0"].firstMatch
