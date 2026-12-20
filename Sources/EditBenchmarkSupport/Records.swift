@@ -123,6 +123,32 @@ struct Manifest: Codable, Sendable {
             else { throw BenchmarkError("Domain or fixture mismatch for \(row.fixture.id)") }
         }
     }
+
+    /// Narrow a frozen run or raise a proof limit without resampling. Keep
+    /// the original policies, fixture digests and candidate digests verbatim.
+    init(replaying original: Manifest, only: String?, leaves: String?) throws {
+        version = original.version
+        domainVersion = original.domainVersion
+        scoringVersion = original.scoringVersion
+        suite = original.suite
+        sourceRevision = original.sourceRevision
+        contentRevision = original.contentRevision
+        analysisVersion = original.analysisVersion
+        seed = original.seed
+        maxCandidates = original.maxCandidates
+        guard let limit = Int(leaves ?? String(original.maxLeaves)), limit >= 0 else {
+            throw BenchmarkError("Invalid --max-leaves")
+        }
+        maxLeaves = limit
+        let ids = only.map { Set($0.split(separator: ",").map(String.init)) }
+        let rows = original.cases.filter { ids?.contains($0.fixture.id) ?? true }
+        guard !rows.isEmpty, rows.count == (ids?.count ?? rows.count) else {
+            throw BenchmarkError("Unknown fixture in --only")
+        }
+        cases = rows
+        let keys = Set(rows.flatMap(\.policies))
+        configurations = original.configurations.filter { keys.contains($0.key) }
+    }
 }
 
 /// Stream results one request at a time, including for capped traversals.

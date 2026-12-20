@@ -172,17 +172,27 @@ struct Fixture: Codable, Sendable {
         struct Candidates: Encodable {
             let revision: String
             let templates: [CatalogSet]
-            let moves: [String: [String]]
-            let natures: [String]
-            let abilities: [String: [String]]
+            let learnsets: [String: [String]]
+            let moves: [String: MoveRecord]
+            let natures: [String: NatureRecord]
+            let species: [String: SpeciesRecord]
+            let aliases: [String: String]
+            let items, abilities: [String: EffectRecord]
             let fixture: Inputs
         }
         let c = catalog(base)
         let species = Set(request.team.members.compactMap { c.effectiveSpecies(for: $0.set)?.id })
         let sets = c.sets.filter { $0.validated && species.contains(c.effectiveSpecies(for: $0.set)?.id ?? "") }
+        let learnsets = c.learnsets.filter { species.contains($0.key) }.mapValues { $0.sorted() }
+        let moves = Set(learnsets.values.joined())
+        let records = c.species.filter { species.contains($0.key) }
+        let abilities = Set(records.values.flatMap(\.abilities))
+        let items = Set((sets.map(\.set) + request.team.members.map(\.set)).compactMap { $0.item.map(c.resolve) } + ["choicescarf"])
+        let ids = moves.union(abilities).union(items).union(species).union(c.natures.keys)
         let rows = Candidates(revision: c.revision, templates: sets.sorted { $0.id < $1.id },
-            moves: c.learnsets.filter { species.contains($0.key) }.mapValues { $0.sorted() },
-            natures: c.natures.keys.sorted(), abilities: c.species.filter { species.contains($0.key) }.mapValues(\.abilities),
+            learnsets: learnsets, moves: c.moves.filter { moves.contains($0.key) }, natures: c.natures, species: records,
+            aliases: c.aliases.filter { ids.contains($0.value) }, items: c.items.filter { items.contains($0.key) },
+            abilities: c.abilities.filter { abilities.contains($0.key) },
             fixture: inputs)
         return try StableJSON.normalized(rows)
     }
