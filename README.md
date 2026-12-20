@@ -275,6 +275,8 @@ xcodebuild -project Pokelytics.xcodeproj -scheme Pokelytics -configuration Relea
 
 #### Search measurements
 
+The [exact Keep My Six benchmark](Benchmarks/ExactEditSearch.md) documents the opt-in quality, replay and timing commands, the finite reference domains and measured search errors. For a compact check, run `swift run -c release RecommendationBenchmark quality --suite compact --output .build/editbench/compact`. Quick and Deep remain separate in the app.
+
 On 13 December 2026 the Release benchmark ran on an Apple M1 Mac mini, macOS 27.3 build 26C60, with catalog `10a37449d4ee` and analysis `gen9ou-context-1`. A cold SQLite load and feature compilation took 57.5 ms. Each row below is in milliseconds. The first run is excluded from the 30 warm trials. Discovery is when the engine found a complete solution. Completion includes ordering and constructing the returned plans. The UI publishes a finished section, so discovery alone cannot measure when a player sees it.
 
 | Workload | First run | Warm median | Warm p95 | Discovery p95 |
