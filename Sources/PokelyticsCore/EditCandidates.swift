@@ -2,6 +2,13 @@ import Foundation
 
 public enum EditCandidates {
     public static func generate(for member: Member, request: EditRequest, catalog: Catalog) throws -> [MemberEdit] {
+        try generate(for: member, request: request, catalog: catalog, visit: {})
+    }
+
+    /// Charge attempted projections (including duplicates) before validating or
+    /// retaining them so a bounded reference run can stop inside generation.
+    package static func generate(for member: Member, request: EditRequest, catalog: Catalog,
+                                 visit: () throws -> Void) throws -> [MemberEdit] {
         try request.validate(catalog: catalog)
         guard request.team.members.contains(member) else { throw EditError.stale }
         guard !member.locked, let species = catalog.effectiveSpecies(for: member.set) else { return [] }
@@ -15,6 +22,7 @@ public enum EditCandidates {
         var unique = [PokemonSet: MemberEdit]()
         func add(_ set: PokemonSet, template: CatalogSet? = nil) throws {
             try Task.checkCancellation()
+            try visit()
             guard unique[set] == nil, let edit = MemberEdit(member: member, proposed: set, catalog: catalog, template: template),
                   request.permits(edit, catalog: catalog) else { return }
             // The effective form and identity cannot change, so eligibility for this
