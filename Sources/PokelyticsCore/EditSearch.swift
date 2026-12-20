@@ -2,13 +2,19 @@ import Foundation
 
 public enum EditSearch {
     public static func quick(_ request: EditRequest, catalog: Catalog) async throws -> EditReport {
-        var search = try EditEvaluation(request, catalog: catalog)
+        try quick(request, catalog: catalog, observe: nil)
+    }
+
+    package static func quick(_ request: EditRequest, catalog: Catalog,
+                              observe: ((EditTraceEvent) -> Void)?) throws -> EditReport {
+        var search = try EditEvaluation(request, catalog: catalog, observe: observe)
         if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
         var lists: [[EditOption]] = []
         for member in search.unlocked {
             let pool = try search.options(for: member)
             for option in pool { try search.consider([option]) }
             let retained = search.shortlist(pool, limit: 12)
+            observe?(.quickPairs(member.id, keys: retained.map(\.edit.key)))
             search.progress.shortlisted += retained.count
             lists.append(retained)
         }
@@ -50,6 +56,7 @@ public enum EditSearch {
 struct EditEvaluation {
     let request: EditRequest
     let catalog: Catalog
+    let observe: ((EditTraceEvent) -> Void)?
     let before: TeamReport
     let opponents: [ThreatTarget: DefenderInput]
     let initial: [Int]
@@ -61,11 +68,12 @@ struct EditEvaluation {
     var rejected = [String: Int]()
     var progress = SearchProgress()
 
-    init(_ request: EditRequest, catalog: Catalog) throws {
+    init(_ request: EditRequest, catalog: Catalog, observe: ((EditTraceEvent) -> Void)? = nil) throws {
         try Task.checkCancellation()
         try request.validate(catalog: catalog)
         self.request = request
         self.catalog = catalog
+        self.observe = observe
         let report = TeamReport.make(team: request.team, context: request.context, catalog: catalog)
         guard report.canSearch else { throw EditError.invalid("A scenario effect is unresolved. Return to base conditions.") }
         for goal in request.objectives {
@@ -185,6 +193,10 @@ struct EditEvaluation {
         return try pool.compactMap { edit in
             try Task.checkCancellation()
             let candidate = option(edit)
+            observe?(.atom(member.id, key: edit.key, fields: edit.fields.count,
+                           template: edit.exactTemplateID != nil || edit.projectedTemplateID != nil,
+                           excluded: candidate.speed == nil && request.context.scenario.speed[member.id] != nil,
+                           satisfying: satisfies(candidate)))
             guard candidate.speed != nil || request.context.scenario.speed[member.id] == nil else {
                 rejected["The selected Speed modifiers no longer apply.", default: 0] += 1
                 return nil
@@ -216,6 +228,8 @@ struct EditEvaluation {
     mutating func consider(_ options: [EditOption]) throws {
         try Task.checkCancellation()
         progress.evaluated += 1
+        // Record membership before Speed, progress, hard constraints and display cuts.
+        observe?(.examined(options.map(\.edit.key).sorted().joined(separator: ";")))
         progress.depth = max(progress.depth, options.count)
         guard options.allSatisfy({ $0.speed != nil || request.context.scenario.speed[$0.edit.memberID] == nil }) else {
             rejected["The selected Speed modifiers no longer apply.", default: 0] += 1
@@ -239,6 +253,8 @@ struct EditEvaluation {
         }
         let rank = options.count == 1 ? options[0].rank : ranking(options, gap: gap)
         guard !best.contains(where: { $0.rank.key == rank.key }) else { return }
+        observe?(.accepted(gap: rank.gap, members: rank.members, lost: rank.lost, fields: rank.fields,
+                           points: rank.points, key: rank.key, evaluation: progress.evaluated))
         if gap == 0, progress.firstResultSeconds == nil {
             let duration = started.duration(to: .now).components
             progress.firstResultSeconds = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
