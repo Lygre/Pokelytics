@@ -94,9 +94,9 @@ enum Summary {
                     fields += [format(Double(missed) / Double(feasible.count)), String(noSolution.count),
                                String(partials.count), String(partials.filter(\.top1).count), format(mean(partials.map(\.ndcg)))]
                     fields += [String(retrieval.count), String(retrieval.filter(\.top1).count),
-                               String(retrieval.filter(\.tiedTop1).count), String(retrieval.filter(\.ordered).count),
-                               format(mean(retrieval.map(\.recall))), format(quality), String(regrets.count),
-                               format(mean(regrets.map(Double.init)))]
+                               String(retrieval.filter(\.tiedTop1).count), String(retrieval.filter(\.ordered).count)]
+                    fields += [format(mean(retrieval.map(\.recall))), format(quality),
+                               String(regrets.count), format(mean(regrets.map { Double($0) }))]
                     fields += [String(found), String(plans), format(Double(found) / Double(plans)),
                                view == .union ? String(samples.filter(\.rescue).count) : "",
                                String(regressions), String(winnersLost), format(work)]
