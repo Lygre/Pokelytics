@@ -131,6 +131,49 @@ final class ReviewValidationTests: XCTestCase {
         XCTAssertTrue(exports[2].contains("Iron Treads @ Leftovers"))
     }
 
+    func testNegatedNumericBoundsIncludeTheLimitAndKeepStrictComparisonsStrict() throws {
+        let catalog = try Catalog.bundled()
+        let cases: [(String, [Int])] = [
+            ("no more than two", [1, 2]), ("no greater than 2", [1, 2]), ("no higher than two", [1, 2]),
+            ("no fewer than two", [2, 3]), ("no less than 2", [2, 3]), ("no lower than two", [2, 3]),
+            ("at most two", [1, 2]), ("at least two", [2, 3]),
+            ("more than two", [3]), ("fewer than two", [1])
+        ]
+        for (bound, allowed) in cases {
+            let text = "Compare B with \(bound) Ground weaknesses"
+            let query = try ReviewQuery(text, catalog: catalog, cap: false)
+            for count in 1...3 {
+                let packet = ReviewPacket(schema: 1, kind: .compare, question: text, baseline: "A", plans: ["A", "B"],
+                    scope: .init(evidence: "complete", bounded: false, conditions: "default"), search: nil,
+                    facts: [ReviewFact(1, .weaknesses, term: "ground", values: ["A": 4, "B": count])])
+                XCTAssertEqual(query.permits("B", in: packet), allowed.contains(count), "\(text), B has \(count)")
+            }
+        }
+    }
+
+    func testNoMoreThanFiltersBothLocalAndModelSelections() throws {
+        let text = "Which plan has no more than two Ground weaknesses?"
+        let query = try ReviewQuery(text, catalog: Catalog.bundled(), cap: false)
+        let ground = ReviewFact(1, .weaknesses, term: "ground", values: ["A": 4, "B": 3, "C": 2])
+        let packet = ReviewPacket(schema: 1, kind: .compare, question: text, baseline: "A", plans: ["A", "B", "C"],
+            scope: .init(evidence: "complete", bounded: false, conditions: "default"), search: nil, facts: [ground])
+        let request = try ReviewRequest(packet: packet, query: query)
+        XCTAssertEqual(try request.validate(request.localSelection()),
+                       .comparison(focus: "C", baseline: "A", support: [ground], costs: []))
+        XCTAssertThrowsError(try request.validate(.compare(focus: "B", baseline: "A", support: [ground.id], cost: []))) {
+            XCTAssertEqual($0 as? ReviewFailure, .invalid)
+        }
+    }
+
+    func testNumericNegationDoesNotNegateAMoveRequirement() async throws {
+        let (model, rows, _, _) = try await reference()
+        let evidence = try ReviewEvidence(model, rows: rows, cap: false)
+        XCTAssertNoThrow(try evidence.packet(question: "Can C keep Heal Bell with no more than two Ground weaknesses?",
+                                             baseline: "B", catalog: model.catalog))
+        XCTAssertThrowsError(try evidence.packet(question: "Can C have no Heal Bell and no more than two Ground weaknesses?",
+                                                 baseline: "B", catalog: model.catalog))
+    }
+
     func testAmbiguousAndContradictoryClausesRequireEditing() async throws {
         let (model, rows, _, _) = try await reference()
         let value = try ReviewEvidence(model, rows: rows, cap: false)
