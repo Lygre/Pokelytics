@@ -33,8 +33,11 @@ public struct DefenseEvidence: Equatable, Sendable {
     public var immune: Int { multipliers.values.lazy.filter { $0 == 0 }.count }
     public var neutral: Int { multipliers.values.lazy.filter { $0 == 1 }.count }
     public var risk: Int {
-        let w = weak, answers = resistant + immune
-        return 2 * max(0, w - 1) + fourfold + max(0, min(w, 2) - answers)
+        Self.risk(weak: weak, fourfold: fourfold, answers: resistant + immune)
+    }
+    /// The pair search counts providers before constructing detailed evidence for finalists.
+    static func risk(weak: Int, fourfold: Int, answers: Int) -> Int {
+        2 * max(0, weak - 1) + fourfold + max(0, min(weak, 2) - answers)
     }
     public func providers(taking multiplier: Double) -> [UUID] {
         multipliers.keys.filter { multipliers[$0] == multiplier }.sorted { $0.uuidString < $1.uuidString }
@@ -46,7 +49,10 @@ public struct OffenseEvidence: Equatable, Sendable {
     public let stabMoves: [UUID: [String]]
     public var count: Int { moves.count }
     public var quarterPoints: Int {
-        (count > 0 ? 4 : 0) + (count > 1 ? 1 : 0) + (stabMoves.isEmpty ? 0 : 1)
+        Self.quarterPoints(count: count, hasSTAB: !stabMoves.isEmpty)
+    }
+    static func quarterPoints(count: Int, hasSTAB: Bool) -> Int {
+        (count > 0 ? 4 : 0) + (count > 1 ? 1 : 0) + (hasSTAB ? 1 : 0)
     }
 }
 

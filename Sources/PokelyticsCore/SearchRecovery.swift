@@ -80,7 +80,7 @@ extension RecommendationRequest {
         }
     }
 
-    fileprivate func setLabel(_ id: String, catalog: Catalog) -> String {
+    func setLabel(_ id: String, catalog: Catalog) -> String {
         if let build = catalog.sets.first(where: { $0.id == id }) {
             let species = catalog.effectiveSpecies(for: build.set)?.name ?? build.set.species
             let item = build.set.item.flatMap { catalog.items[$0]?.name } ?? "No item"

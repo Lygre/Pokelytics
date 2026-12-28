@@ -1,0 +1,173 @@
+import XCTest
+
+extension JourneyTests {
+    private var plannerPane: Pane { app.frame.width > 700 ? .editor : .roster }
+
+    private func chooseDragonite() {
+        tap("Add member", pane: .roster)
+        let field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
+            app.buttons["Search"].firstMatch.tap()
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("Dragonite\n")
+        tap("species-dragonite")
+        tap("Choose Dragonite")
+        XCTAssertTrue(app.buttons["suggested-build"].firstMatch.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.label.contains("Types only"))
+        tap("build-around", pane: .editor)
+    }
+
+    private func chooseFinish(_ slot: String, _ id: String) {
+        let button = app.buttons["pin-" + slot].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 12))
+        tap("pin-" + slot)
+        let field = app.textFields["finish-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(id)
+        tap("try-" + id, pane: .centered)
+        XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+    }
+
+    private func expectOptions(_ species: Int, _ builds: Int) {
+        let counter = app.staticTexts["pair-count"].firstMatch
+        let label = "\(species) species · \(builds) " + (builds == 1 ? "build" : "builds")
+        let predicate = NSPredicate(format: "exists == true AND label CONTAINS %@", label)
+        wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: counter)], timeout: 12)
+    }
+
+    private func flipProviders() {
+        let toggle = app.switches["separate-providers"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    private func previewBest() {
+        let pair = app.buttons["best-pair"].firstMatch
+        scroll(until: pair, pane: plannerPane)
+        pair.tap()
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    private func openPlanner() {
+        let start = app.buttons["builder-lookahead"].firstMatch
+        scroll(until: start, pane: plannerPane, upward: false)
+        start.tap()
+        XCTAssertTrue(app.staticTexts["pair-count"].firstMatch.waitForExistence(timeout: 12))
+    }
+
+    private func openCopy(_ strategy: String, keepingDraft: Bool) {
+        tap("saved-teams", pane: .roster)
+        let target = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dragonite · " + strategy)).firstMatch
+        scroll(until: target, pane: .centered)
+        target.tap()
+        if keepingDraft { tap("Keep as draft", pane: .centered) }
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 12))
+    }
+
+    func testSaveTwoDragonitePlansAndReopenUnfinishedFavorite() throws {
+        launch()
+        chooseDragonite()
+        tap("strategy-band", pane: .centered)
+        tap("core-cancel")
+        for strategy in ["band", "encore"] {
+            tap("strategy-" + strategy, pane: .centered)
+            tap("core-save-copy", pane: .centered)
+            XCTAssertTrue(app.descendants(matching: .any)["core-saved"].firstMatch.waitForExistence(timeout: 8))
+            tap("core-cancel")
+        }
+        tap("build-around-done")
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.label.contains("Types only"))
+        openCopy("Choice Band", keepingDraft: true)
+        try attachExport(exportText(), scenario: "band")
+        openCopy("Encore", keepingDraft: false)
+        try attachExport(exportText(), scenario: "encore")
+        tap("saved-teams", pane: .roster)
+        tap("Unfinished teams (1)", pane: .centered)
+        let draft = app.buttons.matching(NSPredicate(format: "label CONTAINS '1 members'")).firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 8))
+        draft.tap()
+        tap("Resume as copy", pane: .centered)
+        XCTAssertTrue(app.buttons["member-dragonite"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.label.contains("Types only"))
+    }
+
+    func testDragoniteLookaheadCancelApplyAndUndo() throws {
+        launch(style: artworkStyle)
+        chooseDragonite()
+        tap("strategy-dance", pane: .centered)
+        capture("Dragon Dance core")
+        tap("core-apply")
+        XCTAssertTrue(app.buttons["core-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        if app.frame.width <= 700 { returnToPreviousScreen() }
+        openPlanner()
+        tap("finish-hazards")
+        let count = app.staticTexts["pair-count"].firstMatch
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS '499'"),
+                                             object: count)], timeout: 15)
+        chooseFinish("fifth", "rotomwash-pivot")
+        expectOptions(4, 4)
+        flipProviders()
+        expectOptions(0, 0)
+        capture("Rotom and separate providers")
+        flipProviders()
+        expectOptions(4, 4)
+        chooseFinish("fifth", "greattusk-bulky")
+        expectOptions(69, 113)
+        chooseFinish("fifth", "greattusk-offensive")
+        expectOptions(15, 16)
+        chooseFinish("sixth", "clefable-rocks")
+        expectOptions(1, 1)
+        previewBest()
+        capture("Two-pick preview")
+        tap("pair-cancel")
+        previewBest()
+        tap("pair-apply")
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        tap("Undo last edit", pane: .roster)
+        openPlanner()
+        chooseFinish("fifth", "greattusk-offensive")
+        chooseFinish("sixth", "clefable-rocks")
+        previewBest()
+        tap("pair-apply")
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        tap("Save changes", pane: .roster)
+        app.terminate()
+        launch()
+        let team = exportText()
+        XCTAssertTrue(team.contains("Great Tusk"))
+        XCTAssertTrue(team.contains("Clefable"))
+        try attachExport(team, scenario: "dance")
+        tab("Insights")
+        XCTAssertTrue(app.buttons["Swap"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Keep My Six"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["insights-lookahead"].firstMatch.exists)
+    }
+
+    func testLookaheadFromInsightsKeepsOriginalMembers() throws {
+        launch()
+        try importFixture("ground-six", firstMembers: 4)
+        tab("Insights")
+        tap("insights-lookahead")
+        chooseFinish("fifth", "greattusk-offensive")
+        chooseFinish("sixth", "clefable-rocks")
+        previewBest()
+        tap("pair-first-only", pane: .centered)
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        expectOptions(1, 1)
+        tap("finish-close")
+        tab("Builder")
+        XCTAssertTrue(app.buttons["suggested-build"].firstMatch.waitForExistence(timeout: 10))
+        openPlanner()
+        expectOptions(1, 1)
+        previewBest()
+        tap("pair-apply")
+        XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        try attachExport(exportText(), scenario: "nonTemplate")
+    }
+}

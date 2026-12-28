@@ -14,6 +14,10 @@ struct Benchmark {
     }
 
     static func main() async throws {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        guard arguments.isEmpty || arguments == ["--lookahead"] else {
+            throw Failure("Usage: RecommendationBenchmark [--lookahead]")
+        }
         let environment = ProcessInfo.processInfo.environment
         guard let runs = Int(environment["POKELYTICS_BENCHMARK_RUNS"] ?? "30"), runs > 0 else {
             throw Failure("POKELYTICS_BENCHMARK_RUNS must be a positive integer.")
@@ -31,11 +35,14 @@ struct Benchmark {
         print("Revision · \(catalog.revision) · \(AnalysisContext.version)")
         print("Cold SQLite load and feature compilation · \(format(load)) ms")
         print("First runs excluded from warm percentiles. Times in ms. RSS is the process high-water mark in KiB.")
-        print("First result measures engine discovery of a complete solution. Completion measures return to the caller.")
         if runs < 30 { print("Smoke run only · fewer than 30 warm trials") }
-        try await swaps(catalog, index, runs: runs)
-        try await additions(catalog, index, runs: runs)
-        try await edits(catalog, runs: runs)
+        if arguments.isEmpty {
+            print("First result measures engine discovery of a complete solution. Completion measures return to the caller.")
+            try await swaps(catalog, index, runs: runs)
+            try await additions(catalog, index, runs: runs)
+            try await edits(catalog, runs: runs)
+        }
+        try await finishes(catalog, index, runs: runs)
         print("Peak process RSS · \(try peakRSS()) KiB")
     }
 
@@ -177,6 +184,116 @@ struct Benchmark {
             }
             _ = try RecommendationEngine.apply(choice, currentRequest: request, team: &team, catalog: catalog)
         }
+    }
+
+    /// Use the exact four from the authored plan for both the existing one-pick
+    /// search and the planner. The fifth-only case starts from an applied result.
+    static func finishes(_ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        let favorite = Member(set: .init(species: "dragonite"))
+        let draft = Team(catalogRevision: catalog.revision, members: [favorite])
+        let anchor = try BuildAnchor(team: draft, memberID: favorite.id, catalog: catalog)
+        let plan = try BuildAroundPlan(team: draft, anchor: anchor, choice: .strategy(.dance), catalog: catalog)
+        let core = plan.proposed
+        var singleTimes = [Double]()
+        var singleIDs = [String]()
+        for trial in 0...runs {
+            let request = RecommendationRequest(team: core)
+            let start = ContinuousClock.now
+            let result = try await RecommendationEngine.search(request, catalog: catalog, index: index)
+            let duration = milliseconds(start.duration(to: .now))
+            if trial == 0 { singleIDs = result.ranked.map(\.id) }
+            else { singleTimes.append(duration) }
+            guard !singleIDs.isEmpty, result.ranked.map(\.id) == singleIDs else {
+                throw Failure("Unstable single-add baseline for Dragon Dance.")
+            }
+        }
+        print("Dance · ordinary Add · warm n=\(runs) \(summary(singleTimes)) · eligible=\(singleIDs.count)")
+
+        @discardableResult
+        func measure(_ label: String, _ team: Team, _ goals: CompletionConstraints,
+                     expectRecovery: Bool = false) async throws -> (CompletionRequest, CompletionReport) {
+            let request = CompletionRequest(team: team, constraints: goals)
+            let start = ContinuousClock.now
+            let reference = try await CompletionEngine.search(request, catalog: catalog, index: index)
+            let firstRun = milliseconds(start.duration(to: .now))
+            let details: String
+            if expectRecovery {
+                var relaxed = goals
+                relaxed.differentProviders = false
+                guard reference.ranked.isEmpty, let repair = reference.repairs.first(where: { $0.constraints == relaxed }) else {
+                    throw Failure("No separate-provider recovery for \(label).")
+                }
+                details = "restored builds=\(repair.count) species=\(repair.speciesCount)"
+            } else {
+                guard let pair = reference.ranked.first else { throw Failure("No result for \(label).") }
+                let preview = try reference.preview(pair)
+                var applied = team
+                _ = try reference.apply(pair, currentRequest: request, team: &applied, catalog: catalog)
+                let after = TeamAnalyzer.analyze(applied, catalog: catalog)
+                let score = TeamScorer.compare(before: TeamAnalyzer.analyze(team, catalog: catalog),
+                                               after: after, profile: goals.profile, evidence: pair.evidence)
+                guard applied.members.count == 6, applied.members.starts(with: team.members),
+                      preview.after == after, preview.score == score, pair.quarterPoints == score.quarterPoints else {
+                    throw Failure("Applied roster or score differs from preview for \(label).")
+                }
+                let ids = [pair.first?.id, pair.second.id].compactMap { $0 }.joined(separator: " + ")
+                details = "\(ids) · quarter points=\(pair.quarterPoints)"
+            }
+
+            // Exclude the independent replay, request construction and consistency checks.
+            var samples = [Double]()
+            for _ in 0..<runs {
+                let next = CompletionRequest(team: team, constraints: goals)
+                let start = ContinuousClock.now
+                let result = try await CompletionEngine.search(next, catalog: catalog, index: index)
+                samples.append(milliseconds(start.duration(to: .now)))
+                guard result.requestID == next.id, result.evaluatedPairs == reference.evaluatedPairs,
+                      result.eligiblePairs == reference.eligiblePairs, result.speciesPairs == reference.speciesPairs,
+                      result.ranked.elementsEqual(reference.ranked, by: { $0.id == $1.id && $0.quarterPoints == $1.quarterPoints }),
+                      result.repairs.elementsEqual(reference.repairs, by: {
+                          $0.title == $1.title && $0.count == $1.count && $0.speciesCount == $1.speciesCount
+                      }) else { throw Failure("Unstable ranking, counts or recovery for \(label).") }
+            }
+            print("Finish · \(label) · first run \(format(firstRun)) · warm n=\(runs) \(summary(samples)) · " +
+                  "tested=\(reference.evaluatedPairs) eligible=\(reference.eligiblePairs) species=\(reference.speciesPairs) · " +
+                  "\(details) · peakRSS=\(try peakRSS())")
+            return (request, reference)
+        }
+
+        var goals = CompletionConstraints()
+        try await measure("unrestricted", core, goals)
+        goals.moves = ["stealthrock", "rapidspin"]
+        try await measure("Rock + Spin", core, goals)
+        goals.differentProviders = true
+        try await measure("different providers", core, goals)
+        goals.fifth.pinnedSet = "greattusk-offensive"
+        let (pinned, result) = try await measure("offensive Great Tusk fifth", core, goals)
+        goals.fifth.pinnedSet = "rotomwash-pivot"
+        try await measure("no finish for Rotom-Wash", core, goals, expectRecovery: true)
+        goals.fifth.pinnedSet = nil
+        guard let pair = result.ranked.first else { throw Failure("Missing pinned finish.") }
+        var five = core
+        _ = try result.apply(pair, currentRequest: pinned, team: &five, catalog: catalog, firstOnly: true)
+        guard five.members.count == 5 else { throw Failure("The first pick was not applied alone.") }
+        try await measure("sixth for offensive Great Tusk", five, goals)
+        try await cancelFinish(core, catalog, index, runs: runs)
+    }
+
+    static func cancelFinish(_ core: Team, _ catalog: Catalog, _ index: RecommendationIndex, runs: Int) async throws {
+        var samples = [Double]()
+        // A heavily loaded host may finish the search before the timer fires.
+        // Do not report an already-completed task as a fast cancellation.
+        for _ in 0..<(runs * 2) {
+            let request = CompletionRequest(team: core)
+            let worker = Task { try await CompletionEngine.search(request, catalog: catalog, index: index) }
+            try await Task.sleep(for: .milliseconds(1))
+            let start = ContinuousClock.now
+            worker.cancel()
+            do { _ = try await worker.value }
+            catch is CancellationError { samples.append(milliseconds(start.duration(to: .now))) }
+            if samples.count == runs { break }
+        }
+        print("Finish cancellation · n=\(samples.count) \(summary(samples))")
     }
 
     /// Keep the same source revision for benchmark-only template restrictions.
