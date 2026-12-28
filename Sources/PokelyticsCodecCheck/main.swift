@@ -1,0 +1,71 @@
+import Foundation
+import PokelyticsCore
+
+struct Exchange: Encodable {
+    let sets: [PokemonSet]
+    let text: String
+}
+
+@main
+struct CodecCheck {
+    static func main() async throws {
+        guard [2, 3, 5].contains(CommandLine.arguments.count) else {
+            throw UsageError()
+        }
+        let catalog = try Catalog.load(from: URL(fileURLWithPath: CommandLine.arguments[1]), requireComplete: true)
+        if CommandLine.arguments.count == 3 {
+            guard CommandLine.arguments[2] == "--catalog" else { throw UsageError() }
+            let pool = catalog.sets.filter(\.validated).map {
+                Exchange(sets: [$0.set], text: ShowdownCodec.export($0.set, catalog: catalog))
+            }
+            FileHandle.standardOutput.write(try JSONEncoder().encode(pool))
+            return
+        }
+        let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        let preview = ImportPreview(text: text, mode: .newTeam, active: Team(), catalog: catalog)
+        guard preview.canConfirm else {
+            let messages = preview.diagnostics.filter { $0.severity == .blocking }.map { "L\($0.line) \($0.field): \($0.message)" }
+            FileHandle.standardError.write(Data((messages.joined(separator: "\n") + "\n").utf8))
+            throw ImportPreview.ConfirmationError.blocked
+        }
+        var team = preview.proposed
+        if CommandLine.arguments.count == 5 {
+            let arguments = CommandLine.arguments
+            guard arguments[2] == "--swap", let slot = Int(arguments[4]), team.members.indices.contains(slot) else {
+                throw UsageError()
+            }
+            let before = team
+            var options = SearchOptions(mode: .swap)
+            options.pinnedSet = arguments[3]
+            options.pinnedOutgoing = team.members[slot].id
+            let request = RecommendationRequest(team: team, options: options)
+            let report = try await RecommendationEngine.search(request, catalog: catalog)
+            guard report.ranked.count == 1, let change = report.ranked.first, team == before else {
+                throw CheckError("Expected one swap and an untouched preview baseline.")
+            }
+            let undo = try RecommendationEngine.apply(change, currentRequest: request, team: &team, catalog: catalog)
+            try undo.restore(team: &team)
+            guard team.id == before.id, team.members == before.members else {
+                throw CheckError("Undo failed to restore original roster identities.")
+            }
+            let refreshed = RecommendationRequest(team: team, options: options)
+            let retried = try await RecommendationEngine.search(refreshed, catalog: catalog)
+            guard let reviewed = retried.ranked.first else { throw CheckError("Swap was lost after undo.") }
+            _ = try RecommendationEngine.apply(reviewed, currentRequest: refreshed, team: &team, catalog: catalog)
+            let restored = try JSONDecoder().decode(Team.self, from: JSONEncoder().encode(team))
+            guard restored == team else { throw CheckError("Encoded team failed to reload.") }
+            team = restored
+        }
+        let payload = Exchange(sets: team.members.map(\.set), text: ShowdownCodec.export(team, catalog: catalog))
+        FileHandle.standardOutput.write(try JSONEncoder().encode(payload))
+    }
+
+    struct CheckError: LocalizedError {
+        let errorDescription: String?
+        init(_ detail: String) { errorDescription = detail }
+    }
+
+    struct UsageError: LocalizedError {
+        var errorDescription: String? { "Pass a complete catalog.sqlite path and pipe in Showdown text." }
+    }
+}

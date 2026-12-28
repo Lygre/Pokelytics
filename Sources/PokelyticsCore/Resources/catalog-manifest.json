@@ -1,0 +1,234 @@
+{
+  "contentSHA256": "48ce91829edb9076fe031f2df34b65abc14a6278a75665235a6e64eb6a1f456c",
+  "counts": {
+    "ability": 311,
+    "aliases": 2222,
+    "item": 540,
+    "learnsets": 46803,
+    "move": 950,
+    "nature": 25,
+    "set": 24,
+    "species": 1419
+  },
+  "eligible": {
+    "ability": 305,
+    "item": 246,
+    "move": 668,
+    "species": 842
+  },
+  "formatID": "gen9ou",
+  "quarantined": [],
+  "revision": "24c80eefdadc02bbcac1d3a3e69c9f89dad244f7",
+  "rules": [
+    [
+      "-ability:arenatrap",
+      ""
+    ],
+    [
+      "-ability:moody",
+      ""
+    ],
+    [
+      "-ability:sandveil",
+      "Evasion Abilities Clause"
+    ],
+    [
+      "-ability:shadowtag",
+      ""
+    ],
+    [
+      "-ability:snowcloak",
+      "Evasion Abilities Clause"
+    ],
+    [
+      "-item:brightpowder",
+      "Evasion Items Clause"
+    ],
+    [
+      "-item:kingsrock",
+      ""
+    ],
+    [
+      "-item:laxincense",
+      "Evasion Items Clause"
+    ],
+    [
+      "-item:razorfang",
+      ""
+    ],
+    [
+      "-move:acupressure",
+      "Evasion Moves Clause"
+    ],
+    [
+      "-move:batonpass",
+      ""
+    ],
+    [
+      "-move:darkvoid",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:doubleteam",
+      "Evasion Moves Clause"
+    ],
+    [
+      "-move:fissure",
+      "OHKO Clause"
+    ],
+    [
+      "-move:grasswhistle",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:guillotine",
+      "OHKO Clause"
+    ],
+    [
+      "-move:horndrill",
+      "OHKO Clause"
+    ],
+    [
+      "-move:hypnosis",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:lastrespects",
+      ""
+    ],
+    [
+      "-move:lovelykiss",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:minimize",
+      "Evasion Moves Clause"
+    ],
+    [
+      "-move:shedtail",
+      ""
+    ],
+    [
+      "-move:sheercold",
+      "OHKO Clause"
+    ],
+    [
+      "-move:sing",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:sleeppowder",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:spore",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-move:terablast",
+      ""
+    ],
+    [
+      "-move:yawn",
+      "Sleep Moves Clause"
+    ],
+    [
+      "-nonexistent",
+      "Obtainable"
+    ],
+    [
+      "-tag:ag",
+      ""
+    ],
+    [
+      "-tag:uber",
+      ""
+    ],
+    [
+      "-tag:unobtainable",
+      "Obtainable"
+    ],
+    [
+      "-unreleased",
+      "Obtainable"
+    ],
+    [
+      "cancelmod",
+      "Standard AG"
+    ],
+    [
+      "endlessbattleclause",
+      "Standard AG"
+    ],
+    [
+      "evasionabilitiesclause",
+      ""
+    ],
+    [
+      "evasionitemsclause",
+      "Standard"
+    ],
+    [
+      "evasionmovesclause",
+      "Standard"
+    ],
+    [
+      "evlimit",
+      "Obtainable"
+    ],
+    [
+      "hppercentagemod",
+      "Standard AG"
+    ],
+    [
+      "nicknameclause",
+      "Standard"
+    ],
+    [
+      "obtainable",
+      "Standard AG"
+    ],
+    [
+      "obtainableabilities",
+      "Obtainable"
+    ],
+    [
+      "obtainableformes",
+      "Obtainable"
+    ],
+    [
+      "obtainablemisc",
+      "Obtainable"
+    ],
+    [
+      "obtainablemoves",
+      "Obtainable"
+    ],
+    [
+      "ohkoclause",
+      "Standard"
+    ],
+    [
+      "sleepmovesclause",
+      ""
+    ],
+    [
+      "speciesclause",
+      "Standard"
+    ],
+    [
+      "standard",
+      ""
+    ],
+    [
+      "standardag",
+      "Standard"
+    ],
+    [
+      "teampreview",
+      "Standard AG"
+    ]
+  ],
+  "schemaVersion": 1,
+  "source": "https://github.com/smogon/pokemon-showdown"
+}

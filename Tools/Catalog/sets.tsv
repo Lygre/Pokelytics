@@ -1,0 +1,25 @@
+id	purpose	species	item	ability	nature	evs	tera	moves
+kingambit-endgame	Finish weakened teams with priority and Swords Dance.	Kingambit	Black Glasses	Supreme Overlord	Adamant	252 HP / 252 Atk / 4 SpD	Dark	Kowtow Cleave / Sucker Punch / Iron Head / Swords Dance
+irontreads-support	Set Stealth Rock, clear opposing hazards and remove items.	Iron Treads	Leftovers	Quark Drive	Jolly	252 HP / 4 Atk / 252 Spe	Water	Rapid Spin / Stealth Rock / Earthquake / Knock Off
+dragonite-dance	Set up behind Multiscale and clean with priority.	Dragonite	Heavy-Duty Boots	Multiscale	Adamant	252 Atk / 4 SpD / 252 Spe	Normal	Earthquake / Extreme Speed / Dragon Dance / Ice Spinner
+primarina-pivot	Absorb special attacks and pivot out with Flip Turn.	Primarina	Assault Vest	Torrent	Modest	248 HP / 252 SpA / 8 SpD	Steel	Moonblast / Surf / Flip Turn / Psychic Noise
+dragapult-specs	Force progress with fast special attacks and U-turn.	Dragapult	Choice Specs	Infiltrator	Timid	252 SpA / 4 SpD / 252 Spe	Ghost	Shadow Ball / Draco Meteor / Flamethrower / U-turn
+clefable-rocks	Keep Stealth Rock up and spread paralysis.	Clefable	Leftovers	Magic Guard	Bold	252 HP / 252 Def / 4 SpD	Water	Moonblast / Moonlight / Stealth Rock / Thunder Wave
+rillaboom-band	Use terrain-boosted priority and pivot into teammates.	Rillaboom	Choice Band	Grassy Surge	Adamant	252 Atk / 4 SpD / 252 Spe	Grass	Grassy Glide / Wood Hammer / Knock Off / U-turn
+rillaboom-dance	Boost against passive targets and threaten Steel-types.	Rillaboom	Life Orb	Grassy Surge	Adamant	252 Atk / 4 SpD / 252 Spe	Fighting	Swords Dance / Grassy Glide / Drain Punch / Knock Off
+greattusk-bulky	Clear hazards while checking physical attackers.	Great Tusk	Heavy-Duty Boots	Protosynthesis	Impish	252 HP / 252 Def / 4 Spe	Water	Rapid Spin / Earthquake / Knock Off / Stealth Rock
+greattusk-offensive	Pressure spinblockers with attacking investment.	Great Tusk	Booster Energy	Protosynthesis	Jolly	252 Atk / 4 Def / 252 Spe	Ground	Headlong Rush / Ice Spinner / Rapid Spin / Close Combat
+corviknight-pivot	Scout physical attackers, clear hazards and pivot.	Corviknight	Rocky Helmet	Pressure	Impish	252 HP / 252 Def / 4 SpD	Dragon	Roost / U-turn / Defog / Body Press
+skarmory-spikes	Stack Spikes and force out boosted attackers.	Skarmory	Rocky Helmet	Sturdy	Impish	252 HP / 252 Def / 4 SpD	Water	Spikes / Whirlwind / Roost / Body Press
+tinglu-phaze	Absorb special hits and force switches through hazards.	Ting-Lu	Leftovers	Vessel of Ruin	Careful	252 HP / 4 Def / 252 SpD	Poison	Spikes / Whirlwind / Earthquake / Ruination
+glimmora-lead	Establish entry hazards and clear the field with Mortal Spin.	Glimmora	Focus Sash	Toxic Debris	Timid	4 Def / 252 SpA / 252 Spe	Ghost	Stealth Rock / Mortal Spin / Earth Power / Power Gem
+ninetalesalola-veil	Protect setup teammates with Aurora Veil in snow.	Ninetales-Alola	Light Clay	Snow Warning	Timid	252 HP / 4 SpA / 252 Spe	Water	Aurora Veil / Freeze-Dry / Moonblast / Encore
+grimmsnarl-screens	Provide both screens and slow opposing setup with Taunt.	Grimmsnarl	Light Clay	Prankster	Careful	252 HP / 4 Def / 252 SpD	Steel	Reflect / Light Screen / Taunt / Parting Shot
+blissey-support	Heal team status and absorb special attacks.	Blissey	Heavy-Duty Boots	Natural Cure	Bold	4 HP / 252 Def / 252 SpD	Dark	Heal Bell / Soft-Boiled / Seismic Toss / Stealth Rock
+slowkinggalar-pivot	Use Future Sight and Chilly Reception to support breakers.	Slowking-Galar	Heavy-Duty Boots	Regenerator	Sassy	252 HP / 16 Def / 240 SpD	Water	Future Sight / Chilly Reception / Sludge Bomb / Thunder Wave
+rotomwash-pivot	Burn physical attackers and keep momentum with Volt Switch.	Rotom-Wash	Leftovers	Levitate	Bold	248 HP / 252 Def / 8 Spe	Steel	Hydro Pump / Volt Switch / Will-O-Wisp / Pain Split
+gholdengo-scarf	Control speed and disrupt walls with Trick.	Gholdengo	Choice Scarf	Good as Gold	Timid	252 SpA / 4 SpD / 252 Spe	Steel	Make It Rain / Shadow Ball / Focus Blast / Trick
+gholdengo-setup	Break passive teams with Nasty Plot and recovery.	Gholdengo	Air Balloon	Good as Gold	Timid	252 SpA / 4 SpD / 252 Spe	Fairy	Nasty Plot / Shadow Ball / Make It Rain / Recover
+alomomola-wish	Pass large Wishes and bring teammates in with Flip Turn.	Alomomola	Heavy-Duty Boots	Regenerator	Relaxed	4 HP / 252 Def / 252 SpD	Flying	Wish / Protect / Flip Turn / Scald
+cinderace-pivot	Shift hazards with Court Change and preserve momentum.	Cinderace	Heavy-Duty Boots	Libero	Jolly	252 Atk / 4 SpD / 252 Spe	Fire	Pyro Ball / U-turn / Court Change / Sucker Punch
+zapdos-bulky	Threaten physical attackers with Static and reliable recovery.	Zapdos	Heavy-Duty Boots	Static	Bold	248 HP / 252 Def / 8 Spe	Steel	Discharge / Hurricane / Roost / Volt Switch

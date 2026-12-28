@@ -1,0 +1,17 @@
+Pika (Ogerpon) @ Wellspring Mask
+Ability: Water Absorb
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Ivy Cudgel
+- Horn Leech
+- Knock Off
+- Swords Dance
+
+Keldeo @ Choice Specs
+Ability: Justified
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Secret Sword
+- Hydro Pump
+- Surf
+- Flip Turn
