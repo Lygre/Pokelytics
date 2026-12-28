@@ -27,6 +27,7 @@ struct CompletionGoalsView: View {
     let workspace: Workspace
     @State var goals: CompletionConstraints
     let save: (CompletionConstraints) -> Void
+    var includeSlots = true
     @Environment(\.dismiss) private var dismiss
     private var catalog: Catalog { workspace.catalog }
 
@@ -61,13 +62,15 @@ struct CompletionGoalsView: View {
                     roleControls("Required team roles", $goals.requiredRoles)
                     typeControls("Keep attacking coverage", $goals.keepCoverage)
                 }
+                if includeSlots {
                 Section {
-                    if workspace.team.members.count == 4 { slot("Fifth", $goals.fifth) }
+                    if workspace.team.members.count <= 4 { slot("Fifth", $goals.fifth) }
                     slot("Sixth", $goals.sixth)
                 } header: {
                     Text("Individual requirements")
                 } footer: {
                     Text("Pin a build from the results screen. Use Swap to replace a member or reduce the number already weak to a type.")
+                }
                 }
                 Section {
                     Picker("Search in", selection: $goals.scope) {

@@ -6,16 +6,19 @@ import SwiftUI
 struct TwoPickView: View {
     let workspace: Workspace
     let close: () -> Void
+    let source: InsightsModel?
     @State private var session: PlanningSession
     @State private var model: TwoPickModel
+    @State private var exploring = false
     @State private var editingGoals = false
     @State private var slot: FinishSlot?
     @State private var preview: CompletionPair?
     @Environment(\.dynamicTypeSize) private var textSize
 
-    init(workspace: Workspace, session: PlanningSession, close: @escaping () -> Void) {
+    init(workspace: Workspace, session: PlanningSession, source: InsightsModel? = nil, close: @escaping () -> Void) {
         self.workspace = workspace
         self.close = close
+        self.source = source
         _session = State(initialValue: session)
         let retained = session.original.members.count == 5 ? workspace.finishGoals : nil
         _model = State(initialValue: TwoPickModel(goals: retained ?? .init()))
@@ -38,7 +41,9 @@ struct TwoPickView: View {
 
     var body: some View {
         Group {
-            if session.original != workspace.team {
+            if session.original.members.count == 5 && workspace.retainedAdaptive != nil {
+                Button("Review remaining requirements") { exploring = true }
+            } else if session.original != workspace.team {
                 ContentUnavailableView {
                     Label("Team changed", systemImage: "arrow.clockwise")
                 } description: {
@@ -73,6 +78,9 @@ struct TwoPickView: View {
                 Button { editingGoals = true } label: { Label("Goals", systemImage: "slider.horizontal.3") }
                     .accessibilityIdentifier("pair-filters")
             }
+        }
+        .fullScreenCover(isPresented: $exploring) {
+            AdaptiveView(workspace: workspace, existing: model, source: source, close: close, closeAfterFifth: true)
         }
         .sheet(isPresented: $editingGoals) {
             CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }
@@ -139,6 +147,10 @@ struct TwoPickView: View {
                 if compact {
                     TeamSpriteStrip(sets: session.original.members.map(\.set), catalog: catalog)
                 }
+                Button { exploring = true } label: {
+                    Label("Explore finishes", systemImage: "chart.xyaxis.line")
+                }
+                .accessibilityIdentifier("explore-finishes")
                 Button { editingGoals = true } label: {
                     LabeledContent("Goals for six", value: goalLabel)
                 }

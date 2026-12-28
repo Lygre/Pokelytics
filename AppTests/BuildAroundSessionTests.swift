@@ -125,3 +125,73 @@ final class BuildAroundSessionTests: XCTestCase {
         XCTAssertNil(workspace.finishGoals)
     }
 }
+
+extension BuildAroundSessionTests {
+    func testImportedFavoriteAndPendingFieldsSurviveBoundedApplyAndUndo() async throws {
+        let work = try workspace()
+        var original = try XCTUnwrap(work.catalog.sets.first { $0.id == "rotomwash-pivot" }?.set)
+        original.nickname = "My pivot"
+        original.moves = Array(original.moves.reversed().prefix(2))
+        // Short movesets are legal. Leave a required field explicitly unresolved.
+        original.nature = nil
+        let second = try XCTUnwrap(work.catalog.sets.first { $0.id == "kingambit-endgame" }?.set)
+        let imported = Team(catalogRevision: work.catalog.revision,
+                            members: [Member(set: original), Member(set: second, locked: true)])
+        XCTAssertTrue(work.open(imported))
+        let id = imported.members[0].id
+        try work.beginPlan(memberID: id)
+        XCTAssertEqual(work.anchor?.policy, .exact)
+
+        let planner = AdaptivePlanner(workspace: work, client: ManualPlannerClient())
+        planner.changeMode(.bounded)
+        planner.draft.completion.fifth.pinnedSet = "greattusk-offensive"
+        planner.draft.completion.sixth.pinnedSet = "clefable-rocks"
+        await planner.search()
+        let proposal = try XCTUnwrap(planner.visible.first, planner.notice ?? "")
+        XCTAssertEqual(planner.pool?.readiness.evidence, .knownMoves)
+        XCTAssertEqual(planner.pool?.readiness.pending.map(\.field), ["Nature"])
+        XCTAssertFalse(planner.learning.canAsk)
+        XCTAssertThrowsError(try planner.prepareCopies([proposal]))
+        let checked = try planner.checked(proposal)
+        XCTAssertEqual(Array(checked.members.prefix(2)), imported.members)
+        XCTAssertEqual(checked.members.count, 6)
+        try planner.apply(proposal)
+        XCTAssertEqual(work.team.members, checked.members)
+        work.undo()
+        XCTAssertEqual(work.team.members, imported.members)
+        XCTAssertEqual(work.anchor?.set, original)
+    }
+
+    #if DEBUG
+    func testDelayedTurnCannotPatchAfterReanchoringOrClosingThePlanner() async throws {
+        let work = try workspace()
+        let id = try XCTUnwrap(work.selection)
+        let client = ScriptedPlannerClient { _, _, _ in
+            try await Task.sleep(for: .milliseconds(40))
+            throw CopilotFailure.unavailable
+        }
+        let planner = AdaptivePlanner(workspace: work, client: client)
+        let prompt = "I need Stealth Rock and Rapid Spin on different teammates."
+        let initial = planner.draft
+        planner.submit(prompt)
+        XCTAssertTrue(planner.copilot.busy)
+        work.endPlan()
+        try work.beginPlan(memberID: id)
+        for _ in 0..<200 where planner.copilot.busy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(planner.copilot.busy)
+        XCTAssertEqual(planner.draft, initial)
+        XCTAssertNil(planner.response)
+
+        planner.submit(prompt)
+        planner.invalidate()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(planner.draft, initial)
+        XCTAssertNil(planner.response)
+        planner.submit(prompt)
+        for _ in 0..<200 where planner.copilot.busy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(planner.draft.completion.moves, ["stealthrock", "rapidspin"])
+        XCTAssertTrue(planner.draft.completion.differentProviders)
+        XCTAssertEqual(work.team.members.count, 1)
+    }
+    #endif
+}

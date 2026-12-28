@@ -14,7 +14,7 @@ final class JourneyTests: XCTestCase {
         super.tearDown()
     }
 
-    func launch(style: String = "Light", largeText: Bool = false) {
+    func launch(style: String = "Light", largeText: Bool = false, plannerArguments: [String] = []) {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         #if targetEnvironment(simulator)
@@ -34,6 +34,7 @@ final class JourneyTests: XCTestCase {
         // used for accessibility checks. Do not change its system preference.
         let category = largeText ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", category]
+        app.launchArguments += plannerArguments
         app.launch()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 30))
     }
@@ -76,9 +77,21 @@ final class JourneyTests: XCTestCase {
         }
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: startY))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.40))
-        for _ in 0..<16 {
-            if element.exists && element.isHittable { return }
-            if upward { low.press(forDuration: 0.03, thenDragTo: high) }
+        for step in 0..<16 {
+            // Import can restore the old scroll offset or return to the top.
+            // On short screens the first member isn't loaded until we move
+            // past the suggestion. Sweep back down if searching up missed it.
+            var swipeUp = upward || (pane == .roster && step >= 8)
+            if element.exists {
+                if element.isHittable { return }
+                // Builder's recommendation and planner controls can leave the
+                // first roster cell underneath the tab bar, even at the top.
+                // Follow the cell once it is laid out instead of overscrolling.
+                if pane == .roster, !element.frame.isEmpty {
+                    swipeUp = element.frame.midY > app.frame.midY
+                }
+            }
+            if swipeUp { low.press(forDuration: 0.03, thenDragTo: high) }
             else { high.press(forDuration: 0.03, thenDragTo: low) }
         }
         XCTFail("Expected a visible control: \(element)", file: file, line: line)
@@ -278,6 +291,11 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("rotomwash\n")
+        // Wait for the filtered collection to finish replacing its rows before
+        // asking XCTest for a hit point on the second result.
+        let scarf = app.buttons["library-set-rotomwash-scarf"].firstMatch
+        XCTAssertTrue(scarf.waitForExistence(timeout: 8))
+        XCTAssertTrue(scarf.label.contains("Choice Scarf"))
         tap("library-set-rotomwash-scarf")
         tap("library-apply")
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 8))
@@ -312,8 +330,19 @@ final class JourneyTests: XCTestCase {
         let original = exportText()
         func applyPair(capturePreview: Bool = false) {
             tab("Insights")
-            if !app.buttons["run-quick"].exists {
-                app.segmentedControls.buttons["Keep My Six"].tap()
+            let quick = app.buttons["run-quick"].firstMatch
+            if !quick.waitForExistence(timeout: 2) || !quick.isHittable {
+                // Insights can restore the previous results' scroll position
+                // after Undo. Start from the picker before looking down the
+                // list, and wait for the goal controls to replace swap results.
+                let keep = app.segmentedControls.buttons["Keep My Six"].firstMatch
+                scroll(until: keep, upward: false)
+                if !keep.isSelected { keep.tap() }
+                let target = app.steppers.firstMatch
+                if !target.waitForExistence(timeout: 4), keep.exists, !keep.isSelected {
+                    keep.tap()
+                }
+                XCTAssertTrue(target.waitForExistence(timeout: 8))
             }
             tap("run-quick")
             let plan = app.buttons["quick-plan-0"].firstMatch

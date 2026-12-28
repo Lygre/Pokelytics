@@ -22,6 +22,7 @@ final class Workspace {
                 if team.id != oldValue.id || team.catalogRevision != oldValue.catalogRevision ||
                     team.members.count != 5 {
                     finishGoals = nil
+                    retainedAdaptive = nil
                 }
                 if let current = anchor, !current.matches(team, catalog: catalog) {
                     // Deliberate manual edits and Undo rebase to the exact
@@ -47,6 +48,7 @@ final class Workspace {
     // A name-only import can look identical to a new, blank species pick.
     // Only this session's untouched picker entries default to species mode.
     private var freshPicks: Set<UUID> = []
+    var retainedAdaptive: AdaptiveGoals?
     var finishGoals: CompletionConstraints?
     private(set) var anchorToken = UUID()
     private(set) var anchor: BuildAnchor? {

@@ -15,8 +15,8 @@ struct Benchmark {
 
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        guard arguments.isEmpty || arguments == ["--lookahead"] else {
-            throw Failure("Usage: RecommendationBenchmark [--lookahead]")
+        guard arguments.isEmpty || arguments == ["--lookahead"] || arguments == ["--adaptive"] else {
+            throw Failure("Usage: RecommendationBenchmark [--lookahead | --adaptive]")
         }
         let environment = ProcessInfo.processInfo.environment
         guard let runs = Int(environment["POKELYTICS_BENCHMARK_RUNS"] ?? "30"), runs > 0 else {
@@ -42,7 +42,12 @@ struct Benchmark {
             try await additions(catalog, index, runs: runs)
             try await edits(catalog, runs: runs)
         }
-        try await finishes(catalog, index, runs: runs)
+        if arguments == ["--adaptive"] {
+            try await adaptive(catalog, index, runs: runs)
+            try await PreferenceEvaluation.run(catalog: catalog)
+        } else {
+            try await finishes(catalog, index, runs: runs)
+        }
         print("Peak process RSS · \(try peakRSS()) KiB")
     }
 
