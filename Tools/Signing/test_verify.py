@@ -18,6 +18,7 @@ def settings(sync=False, pcc=True):
     return {
         "SRCROOT": str(ROOT), "PRODUCT_BUNDLE_IDENTIFIER": gate.BUNDLE, "DEVELOPMENT_TEAM": TEAM,
         "POKELYTICS_CLOUDKIT": "YES" if sync else "NO", "POKELYTICS_PCC": "YES" if pcc else "NO",
+        "POKELYTICS_CLOUD_ENVIRONMENT": "Development",
         "POKELYTICS_CONTAINER": CONTAINER, "CODE_SIGN_ENTITLEMENTS": paths[sync, pcc],
         "SDK_VERSION": "27.0", "CODE_SIGNING_ALLOWED": "YES", "PLATFORM_NAME": "iphoneos",
         "EXPANDED_CODE_SIGN_IDENTITY": "fixture",
@@ -106,3 +107,88 @@ class SigningGateTests(unittest.TestCase):
         profile["Entitlements"][gate.CONTAINERS] = ["iCloud.other"]
         with self.assertRaises(ValueError):
             gate.check_product(info, profile, signed, TEAM, CONTAINER)
+
+
+def development_fixture(mac):
+    info, profile, signed = fixture(sync=True)
+    info["PokelyticsCloudEnvironment"] = "Development"
+    if mac:
+        del info["UIBackgroundModes"]
+        signed[gate.MAC_APP_ID] = signed.pop(gate.APP_ID)
+        del signed[gate.PUSH]
+    del signed[gate.PCC]
+    signed[gate.MAC_PUSH if mac else gate.PUSH] = "development"
+    profile["Entitlements"] = copy.deepcopy(signed)
+    if mac:
+        signed.update({gate.SANDBOX: True, gate.USER_FILES: True})
+    return info, profile, signed
+
+
+class CloudKitTests(unittest.TestCase):
+    def test_mac_preflight_uses_real_entitlement_files(self):
+        for sync in (False, True):
+            name = "MacCloudKit" if sync else "Mac"
+            env = {**settings(sync, False), "PLATFORM_NAME": "macosx",
+                   "CODE_SIGN_ENTITLEMENTS": f"Config/{name}.entitlements"}
+            self.assertIsNone(gate.check_settings(env))
+            if sync:
+                for key, value in [("EXPANDED_CODE_SIGN_IDENTITY", "-"), ("DEVELOPMENT_TEAM", ""),
+                                   ("POKELYTICS_CONTAINER", "$(CONTAINER)"),
+                                   ("POKELYTICS_CLOUD_ENVIRONMENT", "Release"),
+                                   ("CODE_SIGN_ENTITLEMENTS", "App/Pokelytics.entitlements"),
+                                   ("POKELYTICS_PCC", "YES"), ("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "")]:
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        gate.check_settings({**env, key: value})
+                env["CODE_SIGNING_ALLOWED"] = "NO"
+                with self.assertRaises(ValueError):
+                    gate.check_settings(env)
+                env["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " POKELYTICS_UNSIGNED"
+                self.assertIsNone(gate.check_settings(env))
+
+    def test_mac_preflight_omits_ios_manifest(self):
+        import os
+        from unittest.mock import patch
+        env = {**settings(False, False), "PLATFORM_NAME": "macosx",
+               "CODE_SIGN_ENTITLEMENTS": "Config/Mac.entitlements"}
+        with patch.dict(os.environ, env, clear=True), patch("sys.argv", ["verify.py", "settings"]):
+            gate.main()
+
+    def test_mac_offline_product(self):
+        info = {"CFBundleIdentifier": gate.BUNDLE}
+        signed = plistlib.loads((ROOT / "Config/Mac.entitlements").read_bytes())
+        gate.check_offline_mac(info, signed)
+        for key, value in [(gate.SANDBOX, False), (gate.USER_FILES, 1), (gate.MAC_PUSH, "development"),
+                           (gate.PUSH, "development"), (gate.SERVICES, ["CloudKit"]),
+                           (gate.CONTAINERS, [CONTAINER]), (gate.PCC, True)]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                gate.check_offline_mac(info, {**signed, key: value})
+
+    def test_development_profile_and_environment(self):
+        for mac in (False, True):
+            info, profile, signed = development_fixture(mac)
+            # A profile may authorize more than the signed application claims.
+            profile["Entitlements"][gate.PCC] = True
+            profile["Entitlements"][gate.SERVICES] = "*"
+            profile["Entitlements"][gate.ENVIRONMENT] = ["Development", "Production"]
+            gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, development=True)
+            signed[gate.ENVIRONMENT] = "Development"
+            gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, development=True)
+            for where, key, value in [
+                ("info", "UIBackgroundModes", ["remote-notification"] if mac else []),
+                ("info", "PokelyticsCloudContainer", "iCloud.other"),
+                ("info", "PokelyticsCloudEnvironment", "Production"),
+                ("allowed", gate.CONTAINERS, ["iCloud.other"]),
+                ("allowed", gate.ENVIRONMENT, ["Production"]),
+                ("allowed", gate.SERVICES, ["CloudDocuments"]),
+                ("signed", gate.SERVICES, "*"),
+                ("allowed", gate.MAC_APP_ID if mac else gate.APP_ID, "TESTPREFIX.*"),
+                ("signed", gate.PCC, True), ("signed", gate.ENVIRONMENT, "Production"),
+                ("signed", gate.MAC_PUSH if mac else gate.PUSH, "production"),
+                ("signed", gate.PUSH if mac else gate.MAC_PUSH, "development"),
+                ("signed", gate.SERVICES, []), ("signed", gate.CONTAINERS, [CONTAINER, "iCloud.second"])
+            ]:
+                info, profile, signed = development_fixture(mac)
+                data = {"info": info, "allowed": profile["Entitlements"], "signed": signed}
+                data[where][key] = value
+                with self.subTest(mac=mac, where=where, key=key), self.assertRaises(ValueError):
+                    gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, development=True)
