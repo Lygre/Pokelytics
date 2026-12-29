@@ -1,0 +1,69 @@
+// Shared JavaScriptCore / Node entry point for the bundled @smogon/calc 0.12.0.
+// Only typed data crosses the bridge. No network, user scripts or UI globals.
+function matchupRange(json) {
+    'use strict';
+    const input = JSON.parse(json);
+    const calc = window.calc;
+    const gen = calc.Generations.get(9);
+    function lookup(collection, name) {
+        const value = collection.get(calc.toID(name));
+        if (!value) throw Error("Unrecognized calculator input: " + name);
+        return value;
+    }
+    function build(set) {
+        const side = set.side;
+        const options = {
+            level: set.level, nature: lookup(gen.natures, set.nature).name,
+            item: set.item ? lookup(gen.items, set.item).name : undefined,
+            ability: lookup(gen.abilities, set.ability).name,
+            gender: set.gender, evs: set.evs, ivs: set.ivs, boosts: side.boosts,
+            status: side.paralyzed ? 'par' : side.status, curHP: side.hp,
+            teraType: set.tera, alliesFainted: side.alliesFainted,
+            // 'auto' lets the calculator check the field or Booster Energy
+            // and compare staged stats. An explicit trigger is already active.
+            boostedStat: side.speedBoost ? 'spe' : 'auto'
+        };
+        const pokemon = new calc.Pokemon(gen, lookup(gen.species, set.species).name, options);
+        if (pokemon.maxHP() !== set.maxHP || (side.hp != null && side.hp !== pokemon.curHP())) {
+            throw Error('Review HP and training for ' + set.species);
+        }
+        return pokemon;
+    }
+    const a = build(input.attacker), d = build(input.defender);
+    const data = lookup(gen.moves, input.move);
+    if (data.category === 'Status') throw Error("Choose a damaging move.");
+    if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
+        throw Error('Check whether ' + d.ability + ' can absorb this hit.');
+    }
+    const multi = data.multihit;
+    let hits = input.hits;
+    if (Array.isArray(multi)) {
+        if (a.ability === 'Skill Link') hits = multi[1];
+        if (!Number.isInteger(hits) || hits < multi[0] || hits > multi[1]) {
+            throw Error('Choose a valid number of hits for ' + data.name);
+        }
+    } else if (multi && data.multiaccuracy && hits != null) {
+        if (!Number.isInteger(hits) || hits < 1 || hits > multi) throw Error('Check the hit count for ' + data.name);
+    } else {
+        // The hint is shared by every potential reply in an answers test.
+        hits = multi || 1;
+    }
+    const move = new calc.Move(gen, data.name, {ability: a.ability, item: a.item, hits});
+    function side(s) {
+        return {isTailwind: s.tailwind, isReflect: s.reflect, isLightScreen: s.lightScreen};
+    }
+    const field = new calc.Field({
+        gameType: 'Singles', weather: input.weather || undefined, terrain: input.terrain || undefined,
+        attackerSide: side(input.attacker.side), defenderSide: side(input.defender.side)
+    });
+    const result = calc.calculate(gen, a, d, move, field);
+    const [lo, hi] = result.range();
+    if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
+    // The calculator gives raw damage. Cap a guaranteed single-hit safeguard.
+    const survives = d.curHP() === d.maxHP() && move.hits === 1 &&
+        ((d.item === 'Focus Sash' && d.ability !== 'Klutz') ||
+         (result.defender.ability === 'Sturdy' && !['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(a.ability)));
+    const cap = survives ? d.curHP() - 1 : Infinity;
+    return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap});
+}

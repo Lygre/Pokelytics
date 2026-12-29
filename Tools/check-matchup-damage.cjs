@@ -1,0 +1,76 @@
+// Usage: node Tools/check-matchup-damage.cjs [built pokemon-showdown checkout]
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const repo = path.resolve(process.argv[2] || path.join(root, '.upstream/pokemon-showdown'));
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
+assert.equal(revision, '24c80eefdadc02bbcac1d3a3e69c9f89dad244f7', 'Wrong Showdown revision');
+const {Battle, Teams} = require(path.join(repo, 'dist/sim'));
+const context = vm.createContext({window: {}});
+for (const filename of ['SmogonData.js', 'SmogonCalc.js', 'SmogonBridge.js']) {
+    const source = fs.readFileSync(path.join(root, 'Sources/PokelyticsCore/Resources', filename), 'utf8');
+    vm.runInContext(source, context, {filename});
+}
+
+const team = Teams.import(fs.readFileSync(path.join(root, 'Fixtures/ground-six.txt'), 'utf8'));
+const member = name => structuredClone(team.find(set => set.species === name));
+const kingambit = member('Kingambit'), primarina = member('Primarina'), dragapult = member('Dragapult');
+const dragonite = member('Dragonite'), dancer = member('Dragonite'), iceBeam = member('Primarina');
+assert.equal(dragapult.item, 'Choice Specs');
+iceBeam.moves[2] = 'Ice Beam';
+dancer.nature = 'Jolly';
+dancer.evs.spe = 244;
+
+function combatant(pokemon, boosts = {}) {
+    const {species, nature, item, ability, evs, ivs} = pokemon.set;
+    return {species, nature, item, ability, evs, ivs, level: pokemon.level, maxHP: pokemon.maxhp,
+        side: {hp: pokemon.hp, boosts, alliesFainted: 0}};
+}
+
+function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
+    assert.ok(source.moves.includes(move), source.species + ' must know ' + move);
+    const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
+        p1: {name: 'A', team: [structuredClone(source)]}, p2: {name: 'B', team: [structuredClone(target)]}});
+    battle.makeChoices('team 1', 'team 1');
+    const attacker = battle.p1.active[0], defender = battle.p2.active[0];
+    Object.assign(attacker.boosts, boosts);
+    defender.hp -= chip;
+    const label = source.species + ' ' + move + ' vs ' + target.species + ' at ' + defender.hp + ' HP';
+
+    // Keep Showdown's damage rounding and modifiers. Supply each possible
+    // random draw only inside its randomizer, leaving all other events alone.
+    const randomizer = battle.randomizer;
+    const rolls = Array.from({length: 16}, (_, roll) => {
+        battle.randomizer = damage => randomizer.call({
+            trunc: battle.trunc,
+            random(n) { assert.equal(n, 16); return roll; },
+        }, damage);
+        const attack = battle.dex.getActiveMove(move);
+        attack.willCrit = false;
+        const damage = battle.actions.getDamage(attacker, defender, attack, true);
+        assert.ok(Number.isInteger(damage) && damage > 0, label + ' invalid Showdown roll ' + roll);
+        return damage;
+    });
+    const range = [Math.min(...rolls), Math.max(...rolls)];
+    assert.deepEqual(range, expected, label + ' changed from the Swift fixture');
+    const input = {attacker: combatant(attacker, boosts), defender: combatant(defender), move};
+    const actual = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.deepEqual([actual.minimum, actual.maximum], range, label + ' disagrees with Showdown');
+    assert.equal(actual.hp, defender.hp, label);
+    assert.equal(actual.maxHP, defender.maxhp, label);
+    console.log(label + ' · ' + range.join('–'));
+    battle.destroy();
+}
+
+check(iceBeam, dragonite, 'Ice Beam', [212, 250]);
+check(iceBeam, dragonite, 'Ice Beam', [424, 500], {chip: 1});
+check(dancer, dragapult, 'Ice Spinner', [340, 400], {boosts: {atk: 1, spe: 1}});
+check(dragapult, kingambit, 'Shadow Ball', [93, 110]);
+check(kingambit, dragapult, 'Kowtow Cleave', [476, 564]);
+check(dragapult, primarina, 'Shadow Ball', [96, 114]);
+check(primarina, dragapult, 'Moonblast', [422, 498]);
+console.log('7 matchup ranges passed against 112 Showdown rolls at ' + revision);
