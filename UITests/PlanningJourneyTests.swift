@@ -382,7 +382,10 @@ extension JourneyTests {
         tap("adaptive-use-favorite", pane: .centered)
         tap("adaptive-mode")
         tap("Plan the remaining slots")
-        tap("adaptive-search")
+        // A partially visible Search row at the bottom of a short screen
+        // can report as hittable before a tap reaches the button.
+        tap("adaptive-search", pane: plannerPane, fullyVisible: true)
+        XCTAssertTrue(app.buttons["adaptive-search"].firstMatch.waitForNonExistence(timeout: 8))
         let result = app.staticTexts["adaptive-count"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 70))
         tap("adaptive-first-plan")
