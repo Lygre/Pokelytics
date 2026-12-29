@@ -14,6 +14,7 @@ public struct SearchOptions: Equatable, Sendable {
     public var keepCoverage: Set<PokeType> = []
     public var candidateRoles: Set<UtilityRole> = []
     public var requiredRoles: Set<UtilityRole> = []
+    public var requiredMatchupTests: Set<UUID> = []
     public var excludedSpecies: Set<String> = []
     public var excludedSets: Set<String> = []
     public var pinnedSet: String?
@@ -85,6 +86,7 @@ public enum Rejection: Hashable, Sendable {
     case catalogOnly, savedOnly, pinOutgoing, excludedSet(String), excludedSpecies(String)
     case resistance(PokeType), fewerWeaknesses(PokeType), coverage(PokeType)
     case candidateRole(UtilityRole), teamRole(UtilityRole)
+    case matchup(UUID, String)
 
     public var label: String {
         switch self {
@@ -104,6 +106,7 @@ public enum Rejection: Hashable, Sendable {
         case .coverage(let type): "Keep coverage against \(type.rawValue)"
         case .candidateRole(let role): "Incoming set supplies \(role.label)"
         case .teamRole(let role): "Resulting team supplies \(role.label)"
+        case .matchup(_, let name): RequiredMatchups.label(name)
         }
     }
     fileprivate var relaxable: Bool {
@@ -122,6 +125,7 @@ public struct SearchReport: Sendable {
     public fileprivate(set) var reasons: [Rejection: Int] = [:]
     public fileprivate(set) var restoredByRemoving: [Rejection: Int] = [:]
     public fileprivate(set) var message: String?
+    public fileprivate(set) var currentPassesMatchups = true
     public var isPartial: Bool { readiness.evidence.isProvisional }
     public var exclusions: [String: Int] { labels(reasons) }
     public var relaxations: [String: Int] { labels(restoredByRemoving) }
@@ -223,6 +227,8 @@ public enum RecommendationEngine {
         let comparison = Comparison(request, catalog: catalog)
         let readiness = comparison.readiness
         var report = SearchReport(requestID: request.id, baseline: comparison.baseline, readiness: readiness)
+        let matchups = try RequiredMatchups(request.options.requiredMatchupTests, team: request.team, catalog: catalog)
+        report.currentPassesMatchups = matchups.passes(request.team.members.map(\.set))
         guard readiness.canEvaluate(request.mode) else {
             let reason = readiness.diagnostics(for: comparison.baseline)
             report.message = reason
@@ -245,7 +251,7 @@ public enum RecommendationEngine {
         for candidate in candidates {
             for slot in slots {
                 try Task.checkCancellation()
-                switch evaluate(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog) {
+                switch evaluate(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog, matchups: matchups) {
                 case .success(let choice): report.ranked.append(choice)
                 case .rejected(let failures): report.reject(failures)
                 }
@@ -266,7 +272,7 @@ public enum RecommendationEngine {
                 for slot in slots {
                     try Task.checkCancellation()
                     if case .success = evaluate(request, candidate: candidate, slot: slot,
-                                                comparison: comparison, catalog: catalog) {
+                                                comparison: comparison, catalog: catalog, matchups: matchups) {
                         report.reject([scope == .catalog ? .catalogOnly : .savedOnly])
                     }
                 }
@@ -282,11 +288,13 @@ public enum RecommendationEngine {
             }) {
                 message += " Only equipped moves can confirm coverage and team roles."
             }
-            report.message = message
+            report.message = matchups.isEmpty ? message : matchups.diagnose(message, rejected: report.exclusions)
         } else if let best = report.ranked.first?.quarterPoints, best <= 0 {
             switch request.mode {
             case .add:
                 report.message = "No addition raises the score under these preferences. Review the trade-offs before adding a teammate."
+            case .swap where !report.currentPassesMatchups:
+                report.message = "These swaps pass the required matchup tests without raising the score."
             case .swap where !readiness.blocking.isEmpty:
                 report.message = "These swaps resolve the team issues without raising the score. Review the trade-offs."
             case .swap:
@@ -335,9 +343,10 @@ public enum RecommendationEngine {
               (request.mode == .swap) == (slot != nil) else { throw RecommendationFailure.noLongerEligible }
         let comparison = Comparison(request, catalog: catalog)
         let candidate = CompiledCandidate(record, catalog: catalog)
+        let matchups = try RequiredMatchups(request.options.requiredMatchupTests, team: team, catalog: catalog)
         guard comparison.readiness.canEvaluate(request.mode),
               case .success(let checked) = evaluate(request, candidate: candidate, slot: slot,
-                                                     comparison: comparison, catalog: catalog),
+                                                     comparison: comparison, catalog: catalog, matchups: matchups),
               checked == choice else {
             throw RecommendationFailure.noLongerEligible
         }
@@ -379,8 +388,8 @@ public enum RecommendationEngine {
     private enum Evaluation { case success(Recommendation), rejected(Set<Rejection>) }
 
     private static func evaluate(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
-                                 comparison: Comparison, catalog: Catalog) -> Evaluation {
-        switch eligibility(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog) {
+                                 comparison: Comparison, catalog: Catalog, matchups: RequiredMatchups) -> Evaluation {
+        switch eligibility(request, candidate: candidate, slot: slot, comparison: comparison, catalog: catalog, matchups: matchups) {
         case .rejected(let failures):
             return .rejected(failures)
         case let .eligible(roster, validation):
@@ -401,7 +410,7 @@ public enum RecommendationEngine {
     /// Pair search reuses the full failure set for a single addition. Build the
     /// expensive dictionaries of providers only when the caller needs a preview.
     static func eligibility(_ request: RecommendationRequest, candidate: CompiledCandidate, slot: Int?,
-                            comparison: Comparison, catalog: Catalog) -> Eligibility {
+                            comparison: Comparison, catalog: Catalog, matchups: RequiredMatchups? = nil) -> Eligibility {
         let options = request.options, record = candidate.record
         let baseline = comparison.baseline, readiness = comparison.readiness
         let outgoing = slot.map { request.team.members[$0] }
@@ -462,6 +471,12 @@ public enum RecommendationEngine {
             }
             for type in options.keepCoverage where !coverage.contains(type) { failures.insert(.coverage(type)) }
             for role in options.requiredRoles where !roles.contains(role) { failures.insert(.teamRole(role)) }
+        }
+        // CompletionPool uses unfiltered seeds. A later pick can still repair a test.
+        if let matchups {
+            for id in matchups.failures(proposed.members.map(\.set)) {
+                failures.insert(.matchup(id, matchups.name(id)))
+            }
         }
         guard failures.isEmpty else { return .rejected(failures) }
         let exact = proposed.members.count == 1 && catalog.complete && catalog.sourceRevision == Catalog.pinnedRevision

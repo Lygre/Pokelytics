@@ -90,6 +90,7 @@ final class AdaptivePlanner {
         immediate.profile = options.profile
         immediate.excludedSets = options.excludedSets
         immediate.excludedSpecies = options.excludedSpecies
+        immediate.requiredMatchupTests = options.requiredMatchupTests
         let first = PlanningMode.options(workspace.team.members.count)[0]
         mode = first
         var retained = workspace.retainedAdaptive ?? .init()

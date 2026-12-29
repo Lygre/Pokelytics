@@ -3,7 +3,7 @@ import Foundation
 public enum EditSearch {
     public static func quick(_ request: EditRequest, catalog: Catalog) async throws -> EditReport {
         var search = try EditEvaluation(request, catalog: catalog)
-        if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
+        if search.alreadyMeetsGoal { return try search.finish(limits: "No changes needed.") }
         var lists: [[EditOption]] = []
         for member in search.unlocked {
             let pool = try search.options(for: member)
@@ -56,6 +56,9 @@ struct EditEvaluation {
     let unlocked: [Member]
     let original: [UUID: MemberFeatures]
     let contributions: [UUID: [Int]]
+    let matchups: RequiredMatchups
+    let initialFailures: Set<UUID>
+    var alreadyMeetsGoal: Bool { request.goal.gap(initial[0]) == 0 && initialFailures.isEmpty }
     let started = ContinuousClock.now
     var best: [RankedEdits] = []
     var rejected = [String: Int]()
@@ -66,6 +69,8 @@ struct EditEvaluation {
         try request.validate(catalog: catalog)
         self.request = request
         self.catalog = catalog
+        matchups = try RequiredMatchups(request.requiredMatchupTests, team: request.team, catalog: catalog)
+        initialFailures = Set(matchups.failures(request.team.members.map(\.set)))
         let report = TeamReport.make(team: request.team, context: request.context, catalog: catalog)
         guard report.canSearch else { throw EditError.invalid("A scenario effect is unresolved. Return to base conditions.") }
         for goal in request.objectives {
@@ -96,7 +101,7 @@ struct EditEvaluation {
         progress.members = unlocked.count
         if unlocked.isEmpty { rejected["All members or fields are protected. Review protections."] = 1 }
         if request.allowed.isEmpty { rejected["Choose at least one kind of edit."] = 1 }
-        if request.goal.gap(initial[0]) == 0 { rejected["The unchanged roster already meets the goal."] = 1 }
+        if alreadyMeetsGoal { rejected["The unchanged roster already meets the goal."] = 1 }
     }
 
     func counts(_ options: [EditOption]) -> [Int] {
@@ -113,6 +118,16 @@ struct EditEvaluation {
             if let i = result.members.firstIndex(where: { $0.id == edit.memberID }) { result.members[i].set = edit.proposed }
         }
         return result
+    }
+
+    func unmet(_ options: [EditOption]) -> Set<UUID> {
+        Set(matchups.failures(team(options.map(\.edit)).members.map(\.set)))
+    }
+
+    // Preserve the ordinary goal when fixing a failed test on an otherwise
+    // satisfactory team. A partial improvement must still pass every test.
+    private func improves(_ gap: Int) -> Bool {
+        gap < request.goal.gap(initial[0]) || (gap == 0 && !initialFailures.isEmpty)
     }
 
     func ranking(_ options: [EditOption], gap: Int) -> EditRank {
@@ -200,6 +215,14 @@ struct EditEvaluation {
         var buckets = request.objectives.enumerated().map { i, objective in
             sorted.filter { objective.decreasing ? $0.counts[i] < 0 : $0.counts[i] > 0 }
         }
+        if !matchups.isEmpty {
+            let missing = sorted.map { unmet([$0]) }
+            // Reserve space for a repair even when a different teammate must
+            // supply the primary improvement. Keep the original lanes, too.
+            for test in request.team.allMatchupTests where request.requiredMatchupTests.contains(test.id) {
+                buckets.append(sorted.indices.compactMap { missing[$0].contains(test.id) ? nil : sorted[$0] })
+            }
+        }
         buckets.append(sorted.filter { $0.rank.lost == 0 })
         buckets.append(sorted)
         var result: [EditOption] = [], seen = Set<PokemonSet>()
@@ -223,7 +246,7 @@ struct EditEvaluation {
         }
         let values = counts(options)
         let gap = request.goal.gap(values[0])
-        guard gap < request.goal.gap(initial[0]) else {
+        guard improves(gap) else {
             rejected["No improvement over the current roster", default: 0] += 1
             return
         }
@@ -233,10 +256,16 @@ struct EditEvaluation {
             return
         }
         let ordered = options.map(\.edit).sorted { $0.key < $1.key }
-        guard TeamValidator.issues(team(ordered), catalog: catalog).allSatisfy({ $0.severity == .warning }) else {
+        let proposed = team(ordered)
+        guard TeamValidator.issues(proposed, catalog: catalog).allSatisfy({ $0.severity == .warning }) else {
             rejected["Does not pass local checks", default: 0] += 1
             return
         }
+        let failures = matchups.failures(proposed.members.map(\.set))
+        for id in failures {
+            rejected[RequiredMatchups.label(matchups.name(id)), default: 0] += 1
+        }
+        guard failures.isEmpty else { return }
         let rank = options.count == 1 ? options[0].rank : ranking(options, gap: gap)
         guard !best.contains(where: { $0.rank.key == rank.key }) else { return }
         if gap == 0, progress.firstResultSeconds == nil {
@@ -254,7 +283,7 @@ struct EditEvaluation {
         let after = TeamReport.make(team: proposed, context: request.context, catalog: catalog)
         let count = request.goal.count(in: after)
         guard issues.allSatisfy({ $0.severity == .warning }), after.canSearch,
-              request.goal.gap(count) < request.goal.gap(initial[0]),
+              improves(request.goal.gap(count)), matchups.passes(proposed.members.map(\.set)),
               request.constraints.allSatisfy({ $0.gap($0.count(in: after)) == 0 }) else { throw EditError.stale }
         let score = TeamScorer.compare(before: before.base, after: after.base, profile: request.profile)
         var warnings = issues.map(\.message)
@@ -272,6 +301,7 @@ struct EditEvaluation {
         let proposals = try (complete.isEmpty ? best : complete).map { try materialize($0.edits) }
         return EditReport(requestID: request.id, baseline: before,
                           results: complete.isEmpty ? [] : proposals, partials: complete.isEmpty ? proposals : [],
-                          rejected: rejected, progress: progress, limits: limits)
+                          rejected: rejected, progress: progress,
+                          limits: complete.isEmpty ? matchups.diagnose(limits, rejected: rejected) : limits)
     }
 }

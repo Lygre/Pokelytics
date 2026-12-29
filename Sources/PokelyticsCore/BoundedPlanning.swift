@@ -136,7 +136,7 @@ extension AdaptiveEngine {
         pool.message = "No plan found within this search. Try a wider search or pin a partner."
         let compiled = try CompletionPool(request, comparison: comparison, index: index ?? RecommendationIndex(catalog: catalog),
                                           catalog: catalog)
-        let preliminary = CompletionGoals(constraints: options, team: team, comparison: comparison, catalog: catalog)
+        let preliminary = try CompletionGoals(constraints: options, team: team, comparison: comparison, catalog: catalog)
         let candidates = try compiled.candidates(for: preliminary, catalog: catalog)
         var sources = [String: PlanSource](), prefixChoices = [PlanSource]()
         var attainable = original.matches
@@ -211,6 +211,7 @@ extension AdaptiveEngine {
         }
 
         var seen = Set<String>()
+        var rejected = [String: Int]()
         for core in beam {
             try Task.checkCancellation()
             var four = team
@@ -218,7 +219,8 @@ extension AdaptiveEngine {
             let seed = RecommendationRequest(team: four, options: .init(mode: .add))
             let current = RecommendationEngine.Comparison(seed, catalog: catalog)
             guard current.readiness.canEvaluate(.add) else { skipped += 1; continue }
-            let exact = CompletionGoals(constraints: options, team: four, comparison: current, catalog: catalog)
+            let exact = try CompletionGoals(constraints: options, team: four, comparison: current,
+                                            catalog: catalog, reusing: preliminary)
             let tail = try candidates.filter { candidate in
                 try Task.checkCancellation()
                 guard let first = candidate.sources.first, let source = sources[first.record.id] else { return false }
@@ -242,9 +244,11 @@ extension AdaptiveEngine {
                 if pool.rows.count == 1, let row = pool.rows.first { onFirst?(row) }
             }
             examined += totals.evaluated
+            if !preliminary.matchups.isEmpty { rejected.merge(totals.rejected, uniquingKeysWith: +) }
         }
         pool.bounds = PlanBounds(width: width, examined: examined, skipped: skipped, cores: beam.count)
         if !pool.rows.isEmpty { pool.message = nil }
+        else { pool.message = preliminary.matchups.diagnose(pool.message ?? "", rejected: rejected) }
         var compared = 0
         try pool.rows.sort {
             compared += 1

@@ -20,7 +20,7 @@ public enum CompletionEngine {
             report.message = "The favorite changed. Review the active plan in Builder."
             return report
         }
-        let goals = CompletionGoals(constraints: options, team: team, comparison: comparison, catalog: catalog)
+        let goals = try CompletionGoals(constraints: options, team: team, comparison: comparison, catalog: catalog)
         if let reason = goals.invalidReason(catalog) {
             report.message = reason
             return report
@@ -49,6 +49,7 @@ public enum CompletionEngine {
         report.reasons = counts.rejected
         if report.ranked.isEmpty {
             try report.diagnose(pool: pool, goals: goals, catalog: catalog)
+            report.message = goals.matchups.diagnose(report.message ?? "", rejected: counts.rejected)
         } else {
             try report.rankAndIndex()
         }
@@ -122,6 +123,16 @@ public enum CompletionEngine {
             if let reason = goals.failure(first?.candidate.goals, second.candidate.goals) {
                 totals.rejected[reason, default: 0] += 1
                 return
+            }
+            if !goals.matchups.isEmpty {
+                var sets = goals.prefix
+                if let first { sets.append(first.source.record.set) }
+                sets.append(second.source.record.set)
+                let failures = goals.matchups.failures(sets)
+                for id in failures {
+                    totals.rejected[RequiredMatchups.label(goals.matchups.name(id)), default: 0] += 1
+                }
+                guard failures.isEmpty else { return }
             }
             totals.eligible += 1
             totals.species.insert(SpeciesPair(first?.candidate.number, second.candidate.number))

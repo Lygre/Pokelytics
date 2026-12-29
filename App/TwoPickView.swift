@@ -192,6 +192,9 @@ struct TwoPickView: View {
         let requirements = model.goals.requiredRoles.count + model.goals.keepCoverage.count
         var pieces = moves
         if requirements > 0 { pieces.append("\(requirements) role or coverage goals") }
+        if !model.goals.requiredMatchupTests.isEmpty {
+            pieces.append("Required matchup tests · \(model.goals.requiredMatchupTests.count)")
+        }
         return pieces.isEmpty ? "Optional" : pieces.joined(separator: " + ")
     }
 

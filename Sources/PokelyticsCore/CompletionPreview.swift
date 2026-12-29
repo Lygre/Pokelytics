@@ -105,7 +105,9 @@ extension CompletionReport {
             }))
         })
         let options = request.constraints
-        guard moveIDs == options.moves.map(catalog.resolve), providers.values.allSatisfy({ !$0.isEmpty }),
+        let matchups = try RequiredMatchups(options.requiredMatchupTests, team: request.team, catalog: catalog)
+        guard matchups.passes(proposed.members.map(\.set)),
+              moveIDs == options.moves.map(catalog.resolve), providers.values.allSatisfy({ !$0.isEmpty }),
               !options.differentProviders || Set(providers.values.joined()).count > 1,
               options.requiredRoles.allSatisfy({ after.roles[$0]?.isEmpty == false }),
               options.keepCoverage.allSatisfy({ (after.offense[$0]?.count ?? 0) > 0 }) else {

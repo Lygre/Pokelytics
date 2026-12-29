@@ -13,6 +13,7 @@ struct SearchSettings: Equatable {
     var desired: Int?
     var memberID: UUID?
     var requirements: [EditGoal] = []
+    var requiredMatchupTests: Set<UUID> = []
     var protected: [UUID: Set<EditField>] = [:]
     var allowed = Set(EditKind.allCases)
     var movePool: [UUID: Set<String>] = [:]
@@ -24,6 +25,7 @@ struct SearchSettings: Equatable {
         metric = intent?.metric ?? context.targets.first.map(AnalysisIntent.attackers) ?? .role(.hazardRemoval)
         desired = intent?.desired
         requirements = intent?.requirements ?? []
+        requiredMatchupTests = intent?.requiredMatchupTests ?? []
         for id in intent?.protecting ?? [] { protected[id] = EditField.all }
         #if DEBUG
         // The UI suite supplies a deterministic two-move pool. Production uses the full catalog.
@@ -54,7 +56,8 @@ struct SearchSettings: Equatable {
 
     func request(team: Team, desired: Int) -> EditRequest {
         EditRequest(team: team, goal: EditGoal(metric: metric, desired: desired, memberID: memberID),
-                    context: context, constraints: requirements, protected: protected, allowed: allowed, movePool: movePool)
+                    context: context, constraints: requirements, protected: protected, allowed: allowed, movePool: movePool,
+                    requiredMatchupTests: requiredMatchupTests)
     }
 }
 
@@ -102,6 +105,7 @@ final class EditSession {
             && request?.constraints == next.constraints && request?.context == next.context
             && request?.protected == next.protected && request?.allowed == next.allowed
             && request?.movePool == next.movePool && request?.profile == next.profile
+            && request?.requiredMatchupTests == next.requiredMatchupTests
         stop(in: workspace, clear: !continuing)
         let current = request ?? next
         let token = generation, catalog = workspace.catalog
@@ -246,6 +250,7 @@ struct KeepRosterView: View {
                 Button("Return to base conditions") { settings.context = AnalysisContext(targets: settings.context.targets) }
             }
         }
+        MatchupRequirementPicker(team: team, required: $session.settings.requiredMatchupTests)
         Section {
             if let update = session.progress {
                 ProgressView(update.phase)
@@ -279,6 +284,9 @@ struct KeepRosterView: View {
                 Text(report.partials.isEmpty ? "No additional plans found within this search." : "Partial improvements only")
                 Text("Review the requested count, allowed fields and requirements. Protected fields stay fixed.")
                     .font(.subheadline).foregroundStyle(.secondary)
+                ForEach(report.rejected.keys.filter { $0.hasPrefix("Matchup test · ") }.sorted(), id: \.self) { key in
+                    LabeledContent(key, value: "\(report.rejected[key, default: 0]) excluded")
+                }
             }
             let plans = report.results + report.partials
             ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
