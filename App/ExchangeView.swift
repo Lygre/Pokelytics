@@ -2,6 +2,7 @@ import PokelyticsCore
 import SwiftUI
 #if os(macOS)
 import AppKit
+import UniformTypeIdentifiers
 #else
 import UIKit
 #endif
@@ -16,6 +17,21 @@ struct ExchangeView: View {
     @State private var error: String?
     @State private var copied = false
     @ScaledMetric(relativeTo: .body) private var editorHeight = 175
+
+    #if os(macOS)
+    @State private var savingFile = false
+    @State private var readingFile = false
+    #endif
+
+    init(workspace: Workspace, initialText: String = "", exporting: Bool = false) {
+        self.workspace = workspace
+        _exporting = State(initialValue: exporting)
+        _text = State(initialValue: initialText)
+        if !initialText.isEmpty {
+            _preview = State(initialValue: ImportPreview(text: initialText, mode: .newTeam,
+                                                        active: workspace.team, catalog: workspace.catalog))
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -48,6 +64,16 @@ struct ExchangeView: View {
                 .onChange(of: text) { _, _ in preview = nil; error = nil }
             HStack {
                 Spacer()
+                #if os(macOS)
+                Button("Open text file…") { readingFile = true }
+                    .fileImporter(isPresented: $readingFile, allowedContentTypes: [.plainText]) { result in
+                        do {
+                            text = try MacShowdownFile.read(result.get())
+                            preview = nil
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                #endif
                 // Older SwiftUI runtimes can deliver paste results off the
                 // main actor. Only update the editor on its owning actor.
                 PasteButton(payloadType: String.self) { @Sendable [editor = $text] values in
@@ -70,6 +96,7 @@ struct ExchangeView: View {
             }
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("import-preview")
+            if preview == nil, let error { Label(error, systemImage: "exclamationmark.triangle") }
         }
         if let preview {
             Section("Resulting roster · \(preview.proposed.members.count) / 6") {
@@ -114,6 +141,9 @@ struct ExchangeView: View {
                             guard workspace.save(asCopy: true) else { error = workspace.message; return }
                         }
                         try workspace.commitAtomically(result, selecting: mode == .append ? workspace.selection : result.members.first?.id)
+                        #if os(macOS)
+                        workspace.destination = .builder
+                        #endif
                         dismiss()
                     } catch { self.error = error.localizedDescription }
                 }
@@ -147,6 +177,15 @@ struct ExchangeView: View {
                     #endif
                 } label: { Label(copied ? "Copied" : "Copy team", systemImage: copied ? "checkmark" : "doc.on.doc") }
                 .accessibilityIdentifier("copy-export")
+                #if os(macOS)
+                Button("Save text file…") { savingFile = true }
+                    .accessibilityIdentifier("save-export-file")
+                    .fileExporter(isPresented: $savingFile, document: MacShowdownFile(text: output),
+                                  contentType: .plainText, defaultFilename: workspace.team.name + ".txt") { result in
+                        if case .failure(let failure) = result { error = failure.localizedDescription }
+                    }
+                if let error { Label(error, systemImage: "exclamationmark.triangle") }
+                #endif
                 ShareLink(item: output)
                 Text(output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     .accessibilityIdentifier("export-text")
