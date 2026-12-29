@@ -1,6 +1,6 @@
 # Pokélytics
 
-**Version 1.3 (7)** is a Gen 9 OU singles team builder for iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
+**Version 1.3 (7)** is a Gen 9 OU singles team builder for Mac, iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
 ## Adaptive Team Builder
 
@@ -100,7 +100,41 @@ If recommendations stop, look for the named field. For example, replace an unkno
 
 ## Run from a clean checkout
 
-Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
+### Native Mac app
+
+Open `Pokelytics.xcodeproj`, select **PokelyticsMac → My Mac** and choose Run. The native SwiftUI app requires macOS 14 or later. It shares the local catalog, scoring, planners and library format with iOS. Neither an Apple Developer account nor an iCloud account is needed for the offline build. On an Intel Mac the local planner and manual commands work without Apple Intelligence.
+
+Use the sidebar for reports, saved teams, drafts, history and comparisons. In Builder, drag the divider between the roster and the set editor. Select a type in Coverage or Weakness to inspect the evidence for that row. Plan comparisons sit side by side when space permits and stack at smaller widths. Open Settings to customize the roster or check sync availability.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘1, ⌘2, ⌘3, ⌘4 | Builder, Coverage, Weakness, Insights |
+| ⌘N, ⌘S, ⇧⌘S | New team, save, save a copy |
+| ⌘O, ⇧⌘E | Review a Showdown text file for import, review an export and save it as text |
+| ⌘Z | Undo typing in a text editor or undo a roster edit |
+| ⌘, | Settings |
+
+The following commands launch the local Debug build, run the native tests and check an offline universal Release product. The Mac CI job uses Xcode 26.3. Run the UI tests in a logged-in desktop session with Xcode UI automation enabled. Keep build products outside synced folders.
+
+```sh
+script/build_and_run.sh --verify
+derived="$(mktemp -d)"
+xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Debug \
+  -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived" \
+  -parallel-testing-enabled NO test
+xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath "$derived" \
+  ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- build
+app="$derived/Build/Products/Release/PokelyticsMac.app"
+xcrun lipo "$app/Contents/MacOS/PokelyticsMac" -verify_arch arm64 x86_64
+python3 Tools/Signing/verify.py offline-mac "$app"
+```
+
+This ad hoc signature is for local use. For a shared development container on Mac and iOS, follow the [CloudKit setup and exchange checks](Tools/Signing/CloudKit.md).
+
+### iPhone and iPad
+
+Open `Pokelytics.xcodeproj`, select the shared **Pokelytics** scheme and an iPhone or iPad simulator, then Run. The deployment target is iOS/iPadOS 17. The project uses Xcode 16's synchronized folders and Swift 6. Simulator CI selects Xcode 16.4. The catalog ships in the repository, so normal builds and launches need no upstream checkout, signing account or network service.
 
 ```sh
 python3 Tools/Catalog/check.py
@@ -195,9 +229,9 @@ Upgrade reads a temporary copy of the V1 SwiftData file and its journal. V2 keep
 
 ### Optional iCloud
 
-The default build uses local storage. A provisioned device build needs the actual private CloudKit container, matching signing profile, push entitlement and background remote notifications. Configure the app target with `POKELYTICS_CLOUDKIT=YES` and `POKELYTICS_CONTAINER` set to that container's identifier. The CI placeholder tests compilation only. Simulators keep the live transport disabled.
+The default build uses local storage. For [development builds on both platforms](Tools/Signing/CloudKit.md), use the same Apple Developer team, provisioned CloudKit container and push capability. Only iOS needs the background remote notification mode. Use `POKELYTICS_CLOUDKIT=YES`, `POKELYTICS_CONTAINER=iCloud.app.pokelytics.rebuild` and `POKELYTICS_CLOUD_ENVIRONMENT=Development` for both Debug and Apple Development-signed Release builds. Keep these settings in the ignored `Config/LocalCloud.xcconfig`. Simulators and unsigned builds keep the live transport disabled.
 
-In **Saved teams → iCloud sync**, confirm separately on each device before anything transfers. The private `TeamLibraryV2` zone receives saved versions, deletion records and the latest unfinished content for each source session, including confirmed incomplete imports and preserved lines. Selection, undo, pins, analysis controls, computed reports and unconfirmed clipboard text stay local. The app persists its queue and [CKSyncEngine](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5) state locally. It requests sync after a short idle period, on backgrounding and on return. Pending changes remain queued until acknowledged.
+In **Settings → iCloud** on Mac or **Saved teams → iCloud sync** on iOS, confirm separately on each device before anything transfers. The private `TeamLibraryV2` zone receives saved versions, deletion records and the latest unfinished content for each source session, including confirmed incomplete imports and preserved lines. Selection, undo, pins, analysis controls, computed reports and unconfirmed clipboard text stay local. The app persists its queue and [CKSyncEngine](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5) state locally. It requests sync after a short idle period, on backgrounding and on return. Pending changes remain queued until acknowledged.
 
 - Check status, pending count and last completed exchange. **Pause sync** keeps local data and existing cloud records. For quota or network errors keep working locally, export important teams, fix the reported condition and use **Sync now** with the same account.
 - A changed account pauses transfers. Association with a different account requires a separate decision to upload this library. Unknown records are retained locally for recovery. A missing zone requires explicit rebuilding. Never reset a production zone as a local troubleshooting step.
@@ -205,7 +239,7 @@ In **Saved teams → iCloud sync**, confirm separately on each device before any
 
 ### Qualification and remaining checks
 
-The [verification workflow](.github/workflows/verify.yml) exercises SwiftPM, the pinned catalog and Showdown exchange on Linux, then builds and tests each simulator family on macOS. [UI tests](UITests/JourneyTests.swift) use separate disk stores and attach actual exports. Check the fresh install, disk upgrade, failed-write recovery, replay, retirement, renamed and deleted versions, concurrent saves, delayed checkpoints and offline first enable in [AppTests](AppTests).
+The [verification workflow](.github/workflows/verify.yml) exercises SwiftPM, the pinned catalog and Showdown exchange on Linux, builds and tests each simulator family on macOS, and checks the native Mac app, both Release architectures, signing fixtures and [Mac UI journeys](MacUITests/LaunchTests.swift). [UI tests](UITests/JourneyTests.swift) use separate disk stores and attach actual exports. Check the fresh install, disk upgrade, failed-write recovery, replay, retirement, renamed and deleted versions, concurrent saves, delayed checkpoints and offline first enable in [AppTests](AppTests).
 
 Local verification on 13 December 2026 used Xcode 27.3 and Swift 6.4.4. A clean checkout reproduced the reference JSON and catalog with no tracked changes. All 98 Swift package tests and seven Python checks passed before and after regeneration. The release check rejected the incomplete database. The pinned validator accepted all 124 individual Swift exports and the scripted rosters. Both the unsigned Release simulator app and the unsigned Debug device configuration with the placeholder container reported 1.1 (2). The V1 upgrade check used an on-disk store created by the original writer and confirmed the saved team, separate dirty draft, lock, extra line and selection after reopening.
 

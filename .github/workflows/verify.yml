@@ -74,3 +74,40 @@ jobs:
           name: results-${{ matrix.family }}
           path: .build/simulator/
           include-hidden-files: true
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.3'
+      - name: Check signing fixtures
+        run: python3 -m unittest discover -s Tools/Signing
+      - name: Verify the offline universal Mac app
+        run: |
+          xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/Mac" \
+            ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- build
+          app="$RUNNER_TEMP/Mac/Build/Products/Release/PokelyticsMac.app"
+          xcrun lipo "$app/Contents/MacOS/PokelyticsMac" -verify_arch arm64 x86_64
+          python3 Tools/Signing/verify.py offline-mac "$app"
+      - name: Compile the Mac development CloudKit configuration without signing
+        run: |
+          xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Release \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/MacCloud" \
+            ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO POKELYTICS_CLOUDKIT=YES \
+            POKELYTICS_CONTAINER=iCloud.offline.fixture POKELYTICS_CLOUD_ENVIRONMENT=Development build
+          info="$RUNNER_TEMP/MacCloud/Build/Products/Release/PokelyticsMac.app/Contents/Info.plist"
+          test "$(plutil -extract PokelyticsCloudContainer raw "$info")" = iCloud.offline.fixture
+          test "$(plutil -extract PokelyticsCloudEnvironment raw "$info")" = Development
+      - name: Run native Mac app and UI tests
+        run: |
+          xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/Mac" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MacTests.xcresult" \
+            CODE_SIGN_IDENTITY=- test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-macOS
+          path: ${{ runner.temp }}/MacTests.xcresult

@@ -14,6 +14,9 @@ struct SyncSettingsView: View {
         Form {
             Section {
                 LabeledContent("Status", value: sync.status)
+                if sync.available, let config = LibraryCloudConfiguration(info: Bundle.main.infoDictionary ?? [:]) {
+                    LabeledContent("iCloud environment", value: config.environment.capitalized)
+                }
                 LabeledContent("Pending", value: "\(sync.pending)")
                 LabeledContent("Last completed exchange", value: sync.lastExchange?.formatted() ?? "None")
                 if let issue = sync.issue {

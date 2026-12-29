@@ -1,8 +1,8 @@
-"""Fail closed on incorrect PCC build settings or a mismatched signing product.
+"""Verify local CloudKit builds and the separately provisioned iOS PCC path.
 
-The app phase runs before CodeSign. A separate target waits for the signed
-app, then checks what Xcode actually produced. Re-run on exported products
-because exporting can replace both the profile and the signature.
+Both apps check settings before CodeSign. A separate iOS target verifies
+the signed PCC app. Use cloud for local Apple Development builds. Re-run on
+exported products because exporting can replace the profile and signature.
 """
 import argparse
 import datetime
@@ -19,6 +19,11 @@ PCC = "com.apple.developer.private-cloud-compute"
 APP_ID = "application-identifier"
 TEAM = "com.apple.developer.team-identifier"
 PUSH = "aps-environment"
+MAC_PUSH = "com.apple.developer.aps-environment"
+MAC_APP_ID = "com.apple.application-identifier"
+SANDBOX = "com.apple.security.app-sandbox"
+USER_FILES = "com.apple.security.files.user-selected.read-write"
+ENVIRONMENT = "com.apple.developer.icloud-container-environment"
 CONTAINERS = "com.apple.developer.icloud-container-identifiers"
 SERVICES = "com.apple.developer.icloud-services"
 
@@ -28,14 +33,19 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def check_cloud(entitlements, container, scope):
+def check_cloud(entitlements, container, scope, *, mac=False):
+    push = MAC_PUSH if mac else PUSH
+    if mac:
+        require(entitlements.get(SANDBOX) is True and entitlements.get(USER_FILES) is True,
+                f"{scope} must sandbox the Mac app and support user-selected files")
+    require((PUSH if mac else MAC_PUSH) not in entitlements, f"{scope} uses the wrong platform's push key")
     if container:
-        require(entitlements.get(PUSH) in ("development", "production")
+        require(entitlements.get(push) in ("development", "production")
                 and entitlements.get(CONTAINERS) == [container]
                 and entitlements.get(SERVICES) == ["CloudKit"],
                 f"{scope} is missing the requested CloudKit container, service or push environment")
     else:
-        require(not {PUSH, CONTAINERS, SERVICES}.intersection(entitlements),
+        require(not {push, CONTAINERS, SERVICES, ENVIRONMENT}.intersection(entitlements),
                 f"{scope} unexpectedly enables push or iCloud")
 
 
@@ -48,6 +58,20 @@ def check_settings(env):
     require(("POKELYTICS_PCC" in defines) == (pcc == "YES"), "Inconsistent PCC Swift condition")
     path = env.get("CODE_SIGN_ENTITLEMENTS", "")
     ent = plistlib.loads((Path(env["SRCROOT"]) / path).read_bytes()) if path else {}
+    mac = env.get("PLATFORM_NAME") == "macosx"
+    require(("POKELYTICS_CLOUDKIT" in defines) == (sync == "YES"), "Inconsistent CloudKit Swift condition")
+    container = env.get("POKELYTICS_CONTAINER") if sync == "YES" else None
+    if sync == "YES":
+        require(container and re.fullmatch(r"iCloud\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*", container),
+                "CloudKit requires a container identifier")
+        require(env.get("POKELYTICS_CLOUD_ENVIRONMENT") in ("Development", "Production"),
+                "Choose Development or Production for the iCloud environment")
+        if env.get("CODE_SIGNING_ALLOWED") == "NO":
+            require("POKELYTICS_UNSIGNED" in defines, "Unsigned builds must disable live sync")
+        elif mac:
+            require(env.get("DEVELOPMENT_TEAM") and env.get("EXPANDED_CODE_SIGN_IDENTITY") not in (None, "", "-"),
+                    "Use Apple Development signing for Mac sync, or set POKELYTICS_CLOUDKIT=NO")
+    check_cloud(ent, "$(POKELYTICS_CONTAINER)" if container else None, "Entitlements file", mac=mac)
     if pcc == "NO":
         require(PCC not in ent, "A local build must omit the PCC entitlement")
         return None
@@ -59,18 +83,15 @@ def check_settings(env):
             "PCC requires the exact Pokélytics App ID and development team")
     require("POKELYTICS_NO_FOUNDATION_MODELS" not in defines, "PCC cannot override forced offline mode")
     require(ent.get(PCC) is True, "PCC entitlement must be Boolean true")
-    require(("POKELYTICS_CLOUDKIT" in defines) == (sync == "YES"), "Inconsistent CloudKit Swift condition")
-    container = env.get("POKELYTICS_CONTAINER") if sync == "YES" else None
-    if sync == "YES":
-        require(container and container.startswith("iCloud."), "CloudKit requires a container identifier")
-    check_cloud(ent, "$(POKELYTICS_CONTAINER)" if container else None, "Entitlements file")
     return {"team": env["DEVELOPMENT_TEAM"], "container": container}
 
 
-def check_product(info, profile, signature, team, container):
+def check_product(info, profile, signature, team, container, *, mac=False, development=False):
+    app_id = MAC_APP_ID if mac else APP_ID
+    push = MAC_PUSH if mac else PUSH
     require(info.get("CFBundleIdentifier") == BUNDLE, "Unexpected product bundle identifier")
     require(info.get("PokelyticsCloudContainer") == container and
-            ("remote-notification" in info.get("UIBackgroundModes", [])) == bool(container),
+            ("remote-notification" in info.get("UIBackgroundModes", [])) == (bool(container) and not mac),
             "Unexpected cloud container or background mode")
     expiration = profile.get("ExpirationDate")
     require(isinstance(expiration, datetime.datetime) and
@@ -79,25 +100,57 @@ def check_product(info, profile, signature, team, container):
     require(team and team in profile.get("TeamIdentifier", []), "Unexpected provisioning team")
     allowed = profile["Entitlements"]
     # App ID prefixes can differ from team IDs. A wildcard is insufficient.
-    require(allowed.get(APP_ID) in [prefix + "." + BUNDLE for prefix in profile.get("ApplicationIdentifierPrefix", [])],
+    require(allowed.get(app_id) in [prefix + "." + BUNDLE for prefix in profile.get("ApplicationIdentifierPrefix", [])],
             "An explicit provisioned Pokélytics App ID is required")
-    require(signature.get(APP_ID) == allowed[APP_ID], "Signed App ID differs from the profile")
+    require(signature.get(app_id) == allowed[app_id], "Signed App ID differs from the profile")
     for scope, value in [("Profile", allowed), ("Signature", signature)]:
         require(value.get(TEAM) == team, f"{scope} has the wrong team")
-        require(value.get(PCC) is True, f"{scope} lacks Boolean true for {PCC}")
-    check_cloud(signature, container, "Signature")
+        if not development:
+            require(value.get(PCC) is True, f"{scope} lacks Boolean true for {PCC}")
+    check_cloud(signature, container, "Signature", mac=mac)
     if container:
-        require(container in allowed.get(CONTAINERS, []) and "CloudKit" in allowed.get(SERVICES, [])
-                and allowed.get(PUSH) == signature[PUSH], "Profile does not authorize the CloudKit settings")
+        # Apple can authorize all iCloud services in a profile. The signature
+        # must still claim exactly CloudKit and the selected container.
+        services = allowed.get(SERVICES)
+        cloudkit = services == "*" or (isinstance(services, list) and "CloudKit" in services)
+        containers = allowed.get(CONTAINERS)
+        require(isinstance(containers, list) and container in containers and cloudkit
+                and allowed.get(push) == signature[push], "Profile does not authorize the CloudKit settings")
+    if development:
+        require(PCC not in signature, "The development sync build must omit PCC")
+        environments = allowed.get(ENVIRONMENT)
+        if environments is not None:
+            require(environments == "Development" or
+                    (isinstance(environments, list) and "Development" in environments),
+                    "Profile does not authorize the development database")
+        # CloudKit uses Development when a development signature omits the environment.
+        require(container and info.get("PokelyticsCloudEnvironment") == "Development"
+                and signature.get(ENVIRONMENT, "Development") == "Development"
+                and signature[push] == "development", "Expected development CloudKit and push environments")
 
 
-def verify(app, team, container):
+def signed_values(app, mac):
+    base = app / "Contents" if mac else app
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
-    profile = subprocess.check_output(["/usr/bin/security", "cms", "-D", "-i", str(app / "embedded.mobileprovision")])
     signature = subprocess.check_output(["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", str(app)])
-    check_product(plistlib.loads((app / "Info.plist").read_bytes()), plistlib.loads(profile),
-                  plistlib.loads(signature), team, container)
-    print("Verified Pokélytics App ID, provisioning and signed PCC entitlements.")
+    return plistlib.loads((base / "Info.plist").read_bytes()), plistlib.loads(signature)
+
+
+def check_offline_mac(info, signature):
+    require(info.get("CFBundleIdentifier") == BUNDLE, "Unexpected product bundle identifier")
+    require("PokelyticsCloudContainer" not in info and "PokelyticsCloudEnvironment" not in info,
+            "Unexpected CloudKit settings in the Mac app")
+    check_cloud(signature, None, "Signature", mac=True)
+    require(PCC not in signature, "The offline Mac app must omit PCC")
+
+
+def verify(app, team, container, *, mac=False, development=False):
+    info, signature = signed_values(app, mac)
+    embedded = app / ("Contents/embedded.provisionprofile" if mac else "embedded.mobileprovision")
+    profile = subprocess.check_output(["/usr/bin/security", "cms", "-D", "-i", str(embedded)])
+    check_product(info, plistlib.loads(profile), signature, team, container, mac=mac, development=development)
+    capability = "development CloudKit" if development else "PCC"
+    print(f"Verified Pokélytics App ID, provisioning and signed {capability} entitlements.")
 
 
 def main():
@@ -109,7 +162,21 @@ def main():
     product.add_argument("app", type=Path)
     product.add_argument("--team", required=True)
     product.add_argument("--container", help="Expected iCloud container if sync is enabled")
+    cloud = actions.add_parser("cloud", help="Check a local Apple Development build with sync and no PCC")
+    cloud.add_argument("app", type=Path)
+    cloud.add_argument("--team", required=True)
+    cloud.add_argument("--platform", choices=("macos", "ios"), required=True)
+    cloud.add_argument("--container", default="iCloud." + BUNDLE)
+    offline = actions.add_parser("offline-mac", help="Check a signed local-only native Mac build")
+    offline.add_argument("app", type=Path)
     args = parser.parse_args()
+    if args.action == "offline-mac":
+        check_offline_mac(*signed_values(args.app, mac=True))
+        print("Verified the Mac sandbox, user-selected files and absence of CloudKit, push and PCC.")
+        return
+    if args.action == "cloud":
+        verify(args.app, args.team, args.container, mac=args.platform == "macos", development=True)
+        return
     if args.action == "distribution":
         verify(args.app, args.team, args.container)
         return
@@ -117,6 +184,8 @@ def main():
     # don't apply to the aggregate target. Never infer intent from the output.
     if args.action == "settings":
         expected = check_settings(os.environ)
+        if os.environ.get("PLATFORM_NAME") == "macosx":
+            return
         if expected is not None:
             expected["app"] = str(Path(os.environ["TARGET_BUILD_DIR"]) / os.environ["FULL_PRODUCT_NAME"])
         Path(os.environ["SCRIPT_OUTPUT_FILE_0"]).write_text(json.dumps(expected))
