@@ -1,6 +1,9 @@
 import PokelyticsCore
 import SwiftData
 import XCTest
+#if os(macOS)
+import Darwin
+#endif
 @testable import Pokelytics
 
 @MainActor
@@ -188,6 +191,27 @@ final class PreferenceSessionTests: XCTestCase {
         XCTAssertEqual(session.count, 0)
     }
 
+    private func isExcludedFromBackup(_ directory: URL) throws -> Bool {
+        if try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true {
+            return true
+        }
+        #if os(macOS)
+        // Hosted Mac runners can deny backupd's XPC connection, making
+        // Foundation report false even when it wrote the exclusion marker.
+        // Check the persisted value, not just the presence of an attribute.
+        let key = "com.apple.metadata:com_apple_backup_excludeItem"
+        let size = getxattr(directory.path, key, nil, 0, 0, 0)
+        guard size > 0 else { return false }
+        var bytes = Data(count: size)
+        let count = bytes.withUnsafeMutableBytes { getxattr(directory.path, key, $0.baseAddress, size, 0, 0) }
+        guard count == size else { return false }
+        let marker = try PropertyListSerialization.propertyList(from: bytes, format: nil)
+        return marker as? String == "com.apple.backupd"
+        #else
+        return false
+        #endif
+    }
+
     func testOptInDisclosureRelaunchBackupExclusionProfileIsolationAndReset() throws {
         for include in [true, false] {
             let directory = directory()
@@ -207,7 +231,7 @@ final class PreferenceSessionTests: XCTestCase {
             let contents = try String(contentsOf: file, encoding: .utf8)
             XCTAssertFalse(contents.contains("blissey"))
             XCTAssertTrue(contents.contains("delta"))
-            XCTAssertTrue(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+            XCTAssertTrue(try isExcludedFromBackup(directory))
             let reopened = PreferenceSession(directory: directory)
             configure(reopened)
             XCTAssertEqual(reopened.count, include ? 2 : 1)
