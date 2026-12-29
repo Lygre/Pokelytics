@@ -205,10 +205,10 @@ struct KeepRosterView: View {
             }
         }
         .onDisappear { session.stop(in: workspace, clear: true) }
-        .sheet(item: $preview) { plan in
+        .plannerSheet(item: $preview) { plan in
             if let request = session.request { EditPlanPreview(workspace: workspace, request: request, plan: plan) }
         }
-        .sheet(isPresented: $addingRequirement) {
+        .plannerSheet(isPresented: $addingRequirement) {
             RequirementSheet(workspace: workspace, context: settings.context) { condition in
                 if !settings.requirements.contains(condition) { settings.requirements.append(condition) }
             }
@@ -417,7 +417,7 @@ private struct GoalPicker: View {
         if case .speed(let number) = metric {
             LabeledContent("Speed benchmark") {
                 TextField("Speed", value: Binding(get: { number }, set: { speed = $0; metric = .speed($0) }), format: .number)
-                    .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                    .numberPadInput().multilineTextAlignment(.trailing)
             }
         }
         Picker("Applies to", selection: $memberID) {

@@ -17,11 +17,15 @@ struct ReviewPresentation: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        content.plannerSheet(item: item, wide: true) { StrategyReviewView(model: model, session: $0) }
+        #else
         if UIDevice.current.userInterfaceIdiom == .pad {
             content.fullScreenCover(item: item) { StrategyReviewView(model: model, session: $0) }
         } else {
             content.sheet(item: item) { StrategyReviewView(model: model, session: $0) }
         }
+        #endif
     }
 }
 
@@ -65,15 +69,17 @@ struct StrategyReviewView: View {
                 }
             }
             .navigationTitle("Strategy Review")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { close() }.accessibilityIdentifier("review-close")
                 }
+                #if os(iOS)
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Hide keyboard") { focused = false }
                 }
+                #endif
             }
         }
         .onChange(of: session.current) { if !session.current { close() } }
@@ -149,7 +155,7 @@ struct StrategyReviewView: View {
                 }
             }
             TextField("Ask about this comparison", text: Binding(get: { session.question }, set: { session.edit($0) }), axis: .vertical)
-                .lineLimit(1...6).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .lineLimit(1...6).focused($focused).autocorrectionDisabled().noAutocapitalization()
                 .accessibilityIdentifier("review-question")
             Button { session.edit(example); focused = false } label: {
                 Text("Try “" + example + "”").font(.footnote).multilineTextAlignment(.leading)

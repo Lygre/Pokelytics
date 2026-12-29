@@ -69,7 +69,7 @@ struct TwoPickView: View {
             }
         }
         .navigationTitle("Finish the Six")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close", action: close).accessibilityIdentifier("finish-close")
@@ -79,13 +79,13 @@ struct TwoPickView: View {
                     .accessibilityIdentifier("pair-filters")
             }
         }
-        .fullScreenCover(isPresented: $exploring) {
+        .plannerCover(isPresented: $exploring) {
             AdaptiveView(workspace: workspace, existing: model, source: source, close: close, closeAfterFifth: true)
         }
-        .sheet(isPresented: $editingGoals) {
+        .plannerSheet(isPresented: $editingGoals) {
             CompletionGoalsView(workspace: workspace, goals: model.goals) { model.goals = $0 }
         }
-        .sheet(item: $slot) { selection in
+        .plannerSheet(item: $slot) { selection in
             if let report = current {
                 FinishPicker(slot: selection, catalog: catalog, report: report, goals: model.goals) { id in
                     if selection == .fifth { model.goals.fifth.pinnedSet = id }
@@ -94,7 +94,7 @@ struct TwoPickView: View {
                 }
             } else { expired }
         }
-        .sheet(item: $preview) { pair in
+        .plannerSheet(item: $preview) { pair in
             if let report = current, report.requestID == pair.requestID {
                 FinishPreview(workspace: workspace, model: model, session: session, report: report,
                               pair: pair, close: close, refresh: refresh)
@@ -342,7 +342,7 @@ private struct FinishPicker: View {
         NavigationStack {
             List {
                 TextField("Search species or build", text: $query)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .noAutocapitalization().autocorrectionDisabled()
                     .accessibilityIdentifier("finish-search")
                 Button("Any " + slot.rawValue + " build") { choose(nil) }
                     .accessibilityIdentifier("unpin-" + slot.rawValue)
@@ -371,7 +371,7 @@ private struct FinishPicker: View {
                 }
             }
             .navigationTitle(slot.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { Button("Cancel") { dismiss() } }
         }
     }

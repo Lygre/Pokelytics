@@ -1,6 +1,10 @@
 import PokelyticsCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 struct ExchangeView: View {
     let workspace: Workspace
@@ -25,7 +29,7 @@ struct ExchangeView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Showdown exchange")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
     }
@@ -35,7 +39,7 @@ struct ExchangeView: View {
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
+                .noAutocapitalization()
                 // Let the text scroll inside the editor. A full team can run to
                 // 70 lines and should not push Preview several screens below it.
                 .frame(height: min(editorHeight, 280))
@@ -134,8 +138,13 @@ struct ExchangeView: View {
                 ContentUnavailableView("Empty roster", systemImage: "tray", description: Text("Add a member to export your team."))
             } else {
                 Button {
+                    #if os(macOS)
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString(output, forType: .string)
+                    #else
                     UIPasteboard.general.string = output
                     copied = true
+                    #endif
                 } label: { Label(copied ? "Copied" : "Copy team", systemImage: copied ? "checkmark" : "doc.on.doc") }
                 .accessibilityIdentifier("copy-export")
                 ShareLink(item: output)

@@ -8,7 +8,12 @@ private enum BuilderSheet: String, Identifiable {
 
 struct BuilderView: View {
     let workspace: Workspace
+    #if os(macOS)
+    private let regular = true
+    #else
     @Environment(\.horizontalSizeClass) private var width
+    private var regular: Bool { width == .regular }
+    #endif
     @State private var route: BuilderSheet?
     @State private var compactEditor = false
     @State private var columns: NavigationSplitViewVisibility = .all
@@ -24,7 +29,7 @@ struct BuilderView: View {
 
     var body: some View {
         Group {
-            if width == .regular {
+            if regular {
                 NavigationSplitView(columnVisibility: $columns) {
                     roster
                         .navigationSplitViewColumnWidth(min: 270, ideal: 340)
@@ -47,10 +52,10 @@ struct BuilderView: View {
         .onChange(of: workspace.selection) {
             if workspace.selection == nil { compactEditor = false }
         }
-        .sheet(item: $comparison) { intent in
+        .plannerSheet(item: $comparison) { intent in
             BuilderComparison(workspace: workspace, intent: intent)
         }
-        .fullScreenCover(item: $planning) { session in
+        .plannerCover(item: $planning) { session in
             NavigationStack {
                 if (4...5).contains(session.original.members.count) &&
                     !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
@@ -60,7 +65,7 @@ struct BuilderView: View {
                 }
             }
         }
-        .sheet(item: $route) { sheet in
+        .plannerSheet(item: $route) { sheet in
             switch sheet {
             case .favorite: BuildAroundView(workspace: workspace)
             case .add:
@@ -119,7 +124,7 @@ struct BuilderView: View {
                 }
             }
 
-            if width != .regular && !workspace.team.members.isEmpty {
+            if !regular && !workspace.team.members.isEmpty {
                 BuilderPicks(workspace: workspace, actions: actions)
             }
 
@@ -144,7 +149,7 @@ struct BuilderView: View {
                                 Image(systemName: "star.fill").accessibilityLabel("Favorite")
                             }
                             if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
-                            if width == .regular && member.id == workspace.selection {
+                            if regular && member.id == workspace.selection {
                                 Image(systemName: "checkmark").accessibilityLabel("Selected")
                             }
                         }
@@ -183,7 +188,9 @@ struct BuilderView: View {
         }
         .navigationTitle("Builder")
         .toolbar {
+            #if os(iOS)
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
+            #endif
         }
     }
 

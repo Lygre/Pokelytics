@@ -15,3 +15,6 @@ __pycache__/
 *.pem
 *.xcuserdatad/
 .DS_Store
+
+Config/LocalCloud.xcconfig
+Pokelytics.xcodeproj/project.xcworkspace/

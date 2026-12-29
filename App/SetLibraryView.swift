@@ -95,7 +95,7 @@ struct SetLibraryView: View {
                 else { ProgressView("Grouping builds") }
             }
             .navigationTitle("Set library")
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+            .searchable(text: $query, placement: .catalogSearch,
                         prompt: "Species, role, build or move")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
@@ -217,7 +217,7 @@ private struct LibraryBuildDetail: View {
             }
         }
         .navigationTitle(species?.name ?? "Build")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .alert("Cannot add this build", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
@@ -367,7 +367,7 @@ private struct LibrarySwapPreview: View {
             } else { ProgressView("Checking the swap") }
         }
         .navigationTitle("Preview swap")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .task(id: attempt) {
             do {
                 comparison = try await LibrarySwapComparison(selection, replacing: outgoing.id, in: workspace)

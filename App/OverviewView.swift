@@ -29,7 +29,7 @@ struct OverviewSummary: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .accessibilityIdentifier("overview-review")
-            .sheet(isPresented: $reviewing) {
+            .plannerSheet(isPresented: $reviewing) {
                 NavigationStack { OverviewView(workspace: workspace) }
             }
         }

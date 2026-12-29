@@ -85,7 +85,7 @@ struct BuildAroundView: View {
                 }
             }
             .navigationTitle("Build Around")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("build-around-done")
@@ -163,6 +163,10 @@ private struct CorePreview: View {
 
     private var catalog: Catalog { workspace.catalog }
 
+    private var cancelPreview: some View {
+        Button("Cancel") { dismiss() }.accessibilityIdentifier("core-cancel")
+    }
+
     var body: some View {
         List {
             if plan.original != workspace.team || plan.anchor != workspace.anchor {
@@ -230,11 +234,13 @@ private struct CorePreview: View {
             }
         }
         .navigationTitle("Preview")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Cancel") { dismiss() }.accessibilityIdentifier("core-cancel")
-            }
+            #if os(macOS)
+            ToolbarItem(placement: .cancellationAction) { cancelPreview }
+            #else
+            ToolbarItem(placement: .topBarTrailing) { cancelPreview }
+            #endif
         }
         .safeAreaInset(edge: .bottom) {
             if plan.proposed != plan.original && plan.original == workspace.team && plan.anchor == workspace.anchor {
@@ -255,7 +261,7 @@ private struct CorePreview: View {
                 }.padding().background(.bar)
             }
         }
-        .sheet(item: $supportPreview) { intent in
+        .plannerSheet(item: $supportPreview) { intent in
             if let choice = intent.resolve(in: workspace) {
                 ChangePreview(choice: choice, workspace: workspace) {
                     do { try workspace.apply(intent); close() }

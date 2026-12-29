@@ -164,7 +164,7 @@ struct RosterPreview: View {
                 } else { Text("This preview expired. Close and refresh.") }
             }
             .navigationTitle(row.isCurrent ? "Current team" : "Preview changes")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 if !row.isCurrent && model.current {

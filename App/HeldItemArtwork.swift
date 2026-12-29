@@ -1,3 +1,4 @@
+import ImageIO
 import PokelyticsCore
 import SwiftUI
 
@@ -18,11 +19,13 @@ enum HeldItemArtwork {
               let entries = try? JSONDecoder().decode([String: Data].self, from: bytes) else { return [:] }
         return entries
     }()
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache = NSCache<NSString, CGImage>()
 
-    static func image(for id: String) -> UIImage? {
+    static func image(for id: String) -> CGImage? {
         if let cached = cache.object(forKey: id as NSString) { return cached }
-        guard let bytes = data[id], let image = UIImage(data: bytes) else { return nil }
+        guard let bytes = data[id],
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         cache.setObject(image, forKey: id as NSString)
         return image
     }
@@ -37,7 +40,7 @@ struct HeldItemIcon: View {
 
     var body: some View {
         if let image = HeldItemArtwork.image(for: id) {
-            Image(uiImage: image)
+            Image(decorative: image, scale: 1)
                 .renderingMode(.original)
                 .resizable()
                 .interpolation(.none)

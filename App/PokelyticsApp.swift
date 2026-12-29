@@ -4,7 +4,15 @@ import SwiftUI
 @main
 struct PokelyticsApp: App {
     var body: some Scene {
+        #if os(macOS)
+        Window("Pokélytics", id: "teams") {
+            AppRoot()
+                .formStyle(.grouped)
+                .frame(minWidth: 820, minHeight: 560)
+        }.defaultSize(width: 1220, height: 800)
+        #else
         WindowGroup { AppRoot() }
+        #endif
     }
 }
 

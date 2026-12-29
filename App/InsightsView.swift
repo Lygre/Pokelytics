@@ -96,15 +96,15 @@ struct InsightsView: View {
         .onChange(of: workspace.team.members.isEmpty) {
             if workspace.team.members.isEmpty { keep = false }
         }
-        .sheet(isPresented: $library) { SetLibraryView(workspace: workspace) }
+        .plannerSheet(isPresented: $library) { SetLibraryView(workspace: workspace) }
         .task(id: SearchIdentity(team: workspace.team, controls: model.token, savedTeams: workspace.savedTeams,
                                  catalogRevision: workspace.catalog.revision, keep: keep, anchorToken: workspace.anchorToken)) {
             guard action.wrappedValue != .keep else { return }
             await model.refresh(team: workspace.protectedTeam, catalog: workspace.catalog, savedTeams: workspace.savedTeams,
                                 index: workspace.recommendationIndex, anchorToken: workspace.anchorToken)
         }
-        .sheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
-        .fullScreenCover(item: $planning) { session in
+        .plannerSheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
+        .plannerCover(item: $planning) { session in
             NavigationStack {
                 if (4...5).contains(session.original.members.count) &&
                     !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
@@ -114,7 +114,7 @@ struct InsightsView: View {
                 }
             }
         }
-        .sheet(item: $preview) { choice in
+        .plannerSheet(item: $preview) { choice in
             if model.currentReport(in: workspace)?.requestID == choice.requestID {
                 ChangePreview(choice: choice, workspace: workspace) {
                     do {
@@ -265,7 +265,7 @@ struct InsightsView: View {
                     Text(choice.evidence.label).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
                 }
                 Text(choice.incoming.purpose).font(.subheadline)
-                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .foregroundStyle(Color.secondary)
                 if !choice.isStarter { TypingScoreSummary(score: choice.score) }
                 if !choice.isStarter, let gain = choice.score.strongestGain {
                     contribution(gain, symbol: "plus.circle")
@@ -361,7 +361,11 @@ struct TeammateFilters: View {
                                     .disabled(member.locked)
                             }
                         }
+                        #if os(macOS)
+                        .pickerStyle(.menu)
+                        #else
                         .pickerStyle(.navigationLink)
+                        #endif
                         .accessibilityIdentifier("pin-outgoing")
                     }
                     DisclosureGroup("Exclude sets") {
@@ -457,7 +461,7 @@ private struct IncomingSetPicker: View {
         List {
             TextField("Species, form or purpose", text: $query)
                 .accessibilityIdentifier("filter-incoming")
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .noAutocapitalization().autocorrectionDisabled()
             Button("Any set") { selected = nil; dismiss() }
             ForEach(sets.filter { record in
                 query.isEmpty || record.purpose.localizedCaseInsensitiveContains(query)
@@ -586,7 +590,7 @@ struct ChangePreview: View {
                 }.font(.footnote)
             }
             .navigationTitle("Preview change")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             // Compact toolbars can disappear while reading the evidence. Keep
             // both decisions in reach at every scroll position and text size.
             .safeAreaInset(edge: .bottom) {

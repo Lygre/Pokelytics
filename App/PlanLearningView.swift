@@ -366,7 +366,7 @@ struct PreferenceQuestionView: View {
                 } else { Text("This question is no longer active.") }
             }
             .navigationTitle("Help me choose")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { Button("Done") { model.dismissQuestion(question) } }
             .onDisappear { model.dismissQuestion(question) }
             .onChange(of: learning.question) {

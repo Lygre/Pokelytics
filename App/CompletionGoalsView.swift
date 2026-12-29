@@ -91,7 +91,7 @@ struct CompletionGoalsView: View {
                     .accessibilityIdentifier("clear-finish-goals")
             }
             .navigationTitle("Goals for six")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
