@@ -368,7 +368,11 @@ struct AdaptiveView: View {
                     model.start()
                 }, reviewedApply: { try model.apply(row, firstOnly: $0) })
             } else {
-                ContentUnavailableView("Refresh to preview", systemImage: "arrow.clockwise")
+                ContentUnavailableView {
+                    Label("Refresh to preview", systemImage: "arrow.clockwise")
+                } actions: {
+                    Button("Return to plans") { model.sheet = nil }
+                }
             }
         }
     }
@@ -385,10 +389,17 @@ struct ComparisonView: View {
                     if model.pool?.readiness.evidence == .complete && (model.mode != .add || model.session.original.members.count == 5) {
                         SavePlans(model: model, rows: model.selected)
                     }
+                    let a = model.selected[0], b = model.selected[1]
+                    #if os(macOS)
+                    MacPlanColumns {
+                        comparisonCard("Plan A", a)
+                        comparisonCard("Plan B", b)
+                    }
+                    #else
                     ForEach(Array(model.selected.enumerated()), id: \.element.id) { index, row in
                         Section(index == 0 ? "A" : "B") { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     }
-                    let a = model.selected[0], b = model.selected[1]
+                    #endif
                     PlanDifferences(model: model, a: a, b: b)
                     if let left = a.vector(axes: model.axes), let right = b.vector(axes: model.axes), model.learning.eligible {
                         Section("Estimated advantage of B · For you") {
@@ -407,6 +418,16 @@ struct ComparisonView: View {
         }
         .modifier(ReviewPresentation(model: model, fromComparison: true))
     }
+
+    #if os(macOS)
+    private func comparisonCard(_ title: String, _ row: PlanRow) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.headline).foregroundStyle(.secondary)
+            PlanCard(model: model, row: row, detailed: true, selectable: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    #endif
 }
 
 struct PlanDifferences: View {
