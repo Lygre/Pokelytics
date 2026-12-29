@@ -8,6 +8,18 @@ private enum MacSheet: String, Identifiable {
     var id: Self { self }
 }
 
+// SwiftUI compares paths across detail stacks when the sidebar changes.
+// Keep the same element type as AnalysisView even in sections that only
+// push view destinations, or switching away from a threat can trap on macOS.
+struct MacDetailStack<Content: View>: View {
+    @State private var path: [AnalysisRoute] = []
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        NavigationStack(path: $path) { content() }
+    }
+}
+
 struct MacWorkspaceView: View {
     @Bindable var workspace: Workspace
     @State private var sheet: MacSheet?
@@ -49,7 +61,7 @@ struct MacWorkspaceView: View {
                 case .builder: BuilderView(workspace: workspace)
                 case .coverage: AnalysisView(workspace: workspace, weakness: false)
                 case .weakness: AnalysisView(workspace: workspace, weakness: true)
-                case .insights: NavigationStack { InsightsView(workspace: workspace) }
+                case .insights: MacDetailStack { InsightsView(workspace: workspace) }
                 }
             }
             .navigationTitle(workspace.team.name)

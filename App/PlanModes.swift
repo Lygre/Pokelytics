@@ -152,6 +152,7 @@ struct RosterPreview: View {
         NavigationStack {
             List {
                 if let team = try? model.checked(row) {
+                    MatchupChanges(before: model.workspace.team, after: team, catalog: model.catalog)
                     Section { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     Section(model.pool?.readiness.evidence == .complete ? "Local team checks passed" : "Draft · details pending") {
                         ForEach(team.members) { member in

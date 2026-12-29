@@ -63,6 +63,7 @@ final class Workspace {
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?
     let analysis = AnalysisModel()
+    let matchupMonitor = MatchupMonitor()
     var fixIntent: FixIntent?
     var destination: Destination = .builder
     var message: String?

@@ -25,6 +25,18 @@ struct FinishPreview: View {
             List {
                 if let detail {
                     summary(detail)
+                    if !session.original.allMatchupTests.isEmpty {
+                        let middle = pair.first.map { session.original.matchupRoster(adding: $0.set, snapshot: detail.intermediate) } ?? session.original
+                        let final = middle.matchupRoster(adding: pair.second.set, snapshot: detail.after)
+                        Section("After the sixth pick") {
+                            MatchupChanges(before: session.original, after: final, catalog: catalog)
+                        }
+                        if pair.first != nil {
+                            Section("Fifth pick alone") {
+                                MatchupChanges(before: session.original, after: middle, catalog: catalog)
+                            }
+                        }
+                    }
                     if let first = pair.first, let firstScore = detail.firstScore {
                         step(first, sources: pair.firstSources, score: firstScore, title: "Fifth pick")
                     }
