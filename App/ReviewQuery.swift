@@ -58,10 +58,6 @@ struct ReviewQuery {
         roles = UtilityRole.allCases.filter { role in
             input.has(role.label.lowercased()) || (role == .teamStatusRemoval && input.has("cleric"))
         }
-        if (!moves.isEmpty || !roles.isEmpty) && input.has("no") &&
-            !PokeType.allCases.contains(where: { input.has("no " + $0.rawValue + " weaknesses") }) {
-            throw ReviewIssue.reference
-        }
         // Remove complete move names before scanning types (Stealth Rock is
         // not a request about Rock weakness, for example).
         var text = question.replacingOccurrences(of: "’", with: "'")
@@ -74,8 +70,23 @@ struct ReviewQuery {
             }
         }
         for symbol in ["≤", "≥", "<", ">"] { text = text.replacingOccurrences(of: symbol, with: " \(symbol) ") }
-        let words = text.split { !$0.isLetter && !$0.isNumber && !".≤≥<>".contains($0) }
+        var words = text.split { !$0.isLetter && !$0.isNumber && !".≤≥<>".contains($0) }
             .map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: ".")) }.filter { !$0.isEmpty }
+        // Normalize the whole bound before "no" can negate a provider or
+        // "more than" can be mistaken for a strict minimum.
+        for i in words.indices.reversed() where words[i] == "no" && i + 3 < words.count {
+            let value = words[i + 3]
+            guard words[i + 2] == "than", Double(value) != nil || input.number(value) != nil else { continue }
+            switch words[i + 1] {
+            case "more", "greater", "higher": words.replaceSubrange(i..<(i + 3), with: ["at", "most"])
+            case "less", "fewer", "lower": words.replaceSubrange(i..<(i + 3), with: ["at", "least"])
+            default: continue
+            }
+        }
+        if (!moves.isEmpty || !roles.isEmpty) && words.contains("no") &&
+            !PokeType.allCases.contains(where: { input.has("no " + $0.rawValue + " weaknesses") }) {
+            throw ReviewIssue.reference
+        }
         let typeList = PokeType.allCases.filter { words.contains($0.rawValue) }
         types = typeList
         var positions = [Int: String]()
