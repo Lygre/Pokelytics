@@ -50,6 +50,26 @@ public struct MatchupConditions: Hashable, Codable, Sendable {
     public var hits: Int?
     public var outgoingHits: Int?
     public init() {}
+
+    /// Speed previews use separate weather per row. A saved matchup has one field.
+    public static func speedPreview(own: SpeedModifiers, opponent: SpeedModifiers?,
+                                    trickRoom: Bool) -> Self? {
+        if let opponent, own.weather != opponent.weather { return nil }
+        func side(_ value: SpeedModifiers) -> MatchupSide {
+            var result = MatchupSide()
+            result.boosts.spe = value.stage
+            result.paralyzed = value.paralyzed
+            result.tailwind = value.tailwind
+            result.speedBoost = value.speedBoost
+            return result
+        }
+        var result = Self()
+        result.own = side(own)
+        if let opponent { result.opponent = side(opponent) }
+        result.weather = own.weather
+        result.trickRoom = trickRoom
+        return result
+    }
 }
 
 /// Each finish is an independent position with the same closer. No HP or

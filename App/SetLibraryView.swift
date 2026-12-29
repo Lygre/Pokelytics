@@ -359,6 +359,7 @@ private struct LibrarySwapPreview: View {
                     Text("This team or library build changed. Review the swap again before applying it.")
                     retry
                 } else if let choice = comparison.choice {
+                    RecommendedMatchupChanges(workspace: workspace, choice: choice)
                     proposal(comparison, choice)
                 } else {
                     Text(comparison.report.message ?? "This build cannot replace the selected member.")

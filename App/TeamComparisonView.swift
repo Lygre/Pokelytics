@@ -52,12 +52,13 @@ struct TeamComparisonView: View {
                 }
                 Toggle("Changes only", isOn: $changesOnly)
             } footer: {
-                Text("Both sides use your current targets and scenario. Comparing leaves the editor untouched.")
+                Text("Saved tests use their own conditions. Other comparisons use your current targets and scenario.")
             }
             if let left = options.first(where: { $0.id == leftID }),
                let right = options.first(where: { $0.id == rightID }) {
                 let context = workspace.analysis.context(for: workspace.team.id)
                 let result = TeamComparison.diff(left.team, right.team, context: context, catalog: workspace.catalog)
+                MatchupChanges(before: left.team, after: right.team, catalog: workspace.catalog)
                 Section("Sources") {
                     source("Before", left)
                     source("After", right)

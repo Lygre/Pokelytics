@@ -188,6 +188,12 @@ private struct CorePreview: View {
                     }
                 }
 
+                MatchupChanges(before: plan.original, after: plan.proposed, catalog: catalog)
+                if let full = plan.fullTeam, !full.allMatchupTests.isEmpty {
+                    Section("Full team copy") {
+                        MatchupChanges(before: plan.original, after: full, catalog: catalog)
+                    }
+                }
                 if plan.fullTeam != nil {
                     Section {
                         if let savedName {

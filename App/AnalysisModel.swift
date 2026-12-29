@@ -4,7 +4,7 @@ import PokelyticsCore
 import SwiftUI
 
 enum AnalysisRoute: Hashable {
-    case threats, threat(ThreatTarget), speed, dependencies(UUID?), tera(UUID?), defense(PokeType)
+    case threats, threat(ThreatTarget), speed, dependencies(UUID?), tera(UUID?), defense(PokeType), matchupTests
     var weakness: Bool {
         switch self {
         case .defense, .tera: true

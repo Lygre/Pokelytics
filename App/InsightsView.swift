@@ -489,6 +489,7 @@ struct ChangePreview: View {
     var body: some View {
         NavigationStack {
             List {
+                RecommendedMatchupChanges(workspace: workspace, choice: choice)
                 Section("Proposed change") {
                     BuildHeading(species: workspace.catalog.species[choice.speciesID],
                                  name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)

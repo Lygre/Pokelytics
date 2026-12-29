@@ -103,6 +103,9 @@ struct TeamTabs: View {
         }
         // The request outlives list rows, sheets and changes in split-view width.
         .task(id: workspace.builderSearch.token) { await workspace.refreshBuilder() }
+        .task(id: MatchupComparison(workspace)) {
+            await workspace.matchupMonitor.refresh(MatchupComparison(workspace), catalog: workspace.catalog)
+        }
         .alert("Pokélytics", isPresented: Binding(
             get: { workspace.message != nil },
             set: { if !$0 { workspace.message = nil } }
