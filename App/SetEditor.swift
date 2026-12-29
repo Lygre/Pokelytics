@@ -147,7 +147,9 @@ struct SetEditor: View {
             if let member {
                 let set = member.set
                 Form {
+                    #if os(iOS)
                     if let actions { BuilderPicks(workspace: workspace, actions: actions) }
+                    #endif
                     Section {
                         if let species = catalog.effectiveSpecies(for: set) {
                             NavigationLink {

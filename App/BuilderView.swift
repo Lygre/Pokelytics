@@ -9,7 +9,8 @@ private enum BuilderSheet: String, Identifiable {
 struct BuilderView: View {
     let workspace: Workspace
     #if os(macOS)
-    private let regular = true
+    @AppStorage("showTeamOverview") private var showOverview = true
+    @AppStorage("compactRoster") private var compactRoster = false
     #else
     @Environment(\.horizontalSizeClass) private var width
     private var regular: Bool { width == .regular }
@@ -29,6 +30,19 @@ struct BuilderView: View {
 
     var body: some View {
         Group {
+            #if os(macOS)
+            // On macOS 15 an empty detail can reduce the entire split view to
+            // the intrinsic size of its empty state. Keep both panes full height.
+            GeometryReader { bounds in
+                HSplitView {
+                    macRoster
+                        .frame(minWidth: 230, idealWidth: 290, maxWidth: 350, maxHeight: .infinity)
+                    NavigationStack { editor }
+                        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(width: bounds.size.width, height: bounds.size.height)
+            }
+            #else
             if regular {
                 NavigationSplitView(columnVisibility: $columns) {
                     roster
@@ -43,6 +57,7 @@ struct BuilderView: View {
                         .navigationDestination(isPresented: $compactEditor) { editor }
                 }
             }
+            #endif
         }
         .onChange(of: workspace.editorRequest, initial: true) {
             guard workspace.editorRequest != nil else { return }
@@ -106,6 +121,98 @@ struct BuilderView: View {
         member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
     }
 
+    #if os(macOS)
+    private var macRoster: some View {
+        List(selection: Binding<UUID?>(
+            get: { workspace.selection },
+            set: { if let id = $0, workspace.selection != id { workspace.select(id) } }
+        )) {
+            Section {
+                ForEach(workspace.team.members) { member in
+                    macMember(member)
+                        .tag(member.id)
+                        .contextMenu { memberActions(member) }
+                }
+                .onMove { source, destination in
+                    var team = workspace.team
+                    team.members.move(fromOffsets: source, toOffset: destination)
+                    workspace.commit(team)
+                }
+                if workspace.team.members.count < 6 {
+                    Button { route = .add } label: { Label("Add member", systemImage: "plus") }
+                        .accessibilityIdentifier("add-member")
+                }
+                Button { route = .starters } label: { Label("Browse sets", systemImage: "list.star") }
+                    .accessibilityIdentifier("browse-sets")
+            } header: {
+                HStack {
+                    Text(workspace.team.name).font(.headline).lineLimit(1)
+                    Spacer()
+                    Button {
+                        proposedName = workspace.team.name
+                        route = .name
+                    } label: { Image(systemName: "pencil") }.accessibilityLabel("Rename team")
+                }
+            }
+            if workspace.needsCatalogReview {
+                Section("Catalog updated") {
+                    Text("Review this team's sets and local validation.")
+                    Button("Mark catalog reviewed") { workspace.reviewCatalog() }
+                }
+            }
+            if !workspace.team.members.isEmpty {
+                if showOverview { OverviewSummary(workspace: workspace).buttonStyle(.plain) }
+                BuilderPicks(workspace: workspace, actions: actions)
+            }
+        }
+        .listStyle(.inset)
+        .buttonStyle(.borderless)
+        .onDeleteCommand { deletion = workspace.selectedMember }
+        .accessibilityIdentifier("team-roster")
+    }
+
+    private func macMember(_ member: Member) -> some View {
+        let species = workspace.catalog.effectiveSpecies(for: member.set)
+        return HStack(spacing: 8) {
+            PokemonSprite(species, set: member.set, size: compactRoster ? 30 : 46)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label(member)).font(.headline).lineLimit(1)
+                if !compactRoster {
+                    TypeBadges(species?.types ?? [])
+                }
+            }
+            Spacer(minLength: 2)
+            if let item = workspace.catalog.heldItem(member.set.item) {
+                HeldItemIcon(id: item.id, size: 20).help(item.name)
+            }
+            if member.id == workspace.anchor?.memberID {
+                Image(systemName: "star.fill").accessibilityLabel("Favorite")
+            }
+            if member.locked { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
+        }
+        .padding(.vertical, compactRoster ? 0 : 3)
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("member-\(member.set.species)")
+    }
+
+    @ViewBuilder private func memberActions(_ member: Member) -> some View {
+        Button("Edit set") { workspace.editMember(member.id) }
+        Button(member.locked ? "Unlock" : "Lock") { workspace.update(member.id) { $0.locked.toggle() } }
+        Divider()
+        Button("Move up") { move(member, by: -1) }.disabled(workspace.team.members.first?.id == member.id)
+        Button("Move down") { move(member, by: 1) }.disabled(workspace.team.members.last?.id == member.id)
+        Divider()
+        Button("Remove member", role: .destructive) { deletion = member }
+    }
+
+    private func move(_ member: Member, by offset: Int) {
+        var team = workspace.team
+        guard let index = team.members.firstIndex(where: { $0.id == member.id }),
+              team.members.indices.contains(index + offset) else { return }
+        team.members.swapAt(index, index + offset)
+        workspace.commit(team)
+    }
+    #else
     private var roster: some View {
         List {
             Section {
@@ -194,13 +301,33 @@ struct BuilderView: View {
         }
     }
 
+    #endif
+
     @ViewBuilder private var editor: some View {
         if let member = workspace.selectedMember {
             SetEditor(workspace: workspace, memberID: member.id, actions: actions)
                 .id(member.id)
         } else {
+            #if os(macOS)
+            ContentUnavailableView {
+                Label("Build your team", systemImage: "person.3")
+            } description: {
+                Text("Choose a verified set, build around a favorite, or bring in a Showdown team.")
+            } actions: {
+                VStack(spacing: 10) {
+                    Button("Choose a starter set") { route = .starters }
+                        .buttonStyle(.borderedProminent)
+                    Button("Start with a favorite", action: actions.showFinish)
+                        .accessibilityIdentifier("builder-adaptive")
+                    Button("Import Showdown text") { route = .exchange }
+                        .accessibilityIdentifier("start-import")
+                }
+                .controlSize(.large)
+            }
+            #else
             ContentUnavailableView("Choose a member", systemImage: "person.crop.square",
                                    description: Text("Add a species, choose a starter set, or import a Showdown team."))
+            #endif
         }
     }
 }
