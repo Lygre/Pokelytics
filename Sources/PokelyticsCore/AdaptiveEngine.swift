@@ -66,6 +66,8 @@ public struct AdaptivePool: Sendable {
     public internal(set) var bounds: PlanBounds?
     public private(set) var threatLimitation: String?
     public private(set) var supported: [PlanAxis]
+    /// Only exact catalog finishes can take part in a cap comparison.
+    var catalogFinish: CatalogFinishScope?
     private let team: Team
     private let requiredBuilds: Set<String>
     private let resolve: @Sendable (PlanRow, Catalog) throws -> Team
@@ -158,6 +160,11 @@ public enum AdaptiveEngine {
             var result = team
             try report.apply(report.ranked[row.index], currentRequest: request, team: &result, catalog: catalog)
             return result
+        }
+        if goals.completion.scope == .catalog, team.catalogRevision == report.catalog.revision {
+            pool.catalogFinish = CatalogFinishScope(team: team, anchor: request.anchor,
+                profileVersion: request.profileVersion, requiredBuilds: context.requiredBuilds,
+                pins: context.pins, evidence: report.readiness.evidence)
         }
         var cache = [String: PlanSource]()
         func resolve(_ build: CompletionBuild) -> PlanSource {
