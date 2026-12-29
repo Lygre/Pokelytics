@@ -1,6 +1,6 @@
 # Qualifying a Strategy Review build
 
-For native macOS or iOS development builds with optional library sync, follow [the CloudKit setup and product checks](CloudKit.md). Those checks keep Private Cloud Compute disabled.
+For native macOS or iOS development builds with optional library sync, follow [the CloudKit setup and product checks](CloudKit.md). Use [the TestFlight export checks](CloudKit.md#check-internal-testflight-exports) for internal testing. Both keep Private Cloud Compute disabled. The `distribution` command below is specific to the separately provisioned PCC path.
 
 Keep `POKELYTICS_PCC=NO` until eligibility, signing and the review quality checks pass. The app supports iOS and iPadOS 17. The cloud adapter requires the iOS 27 SDK, Swift 6.4 or newer, Foundation Models, a signed device build and a runtime of at least 27. Ordinary Ask stays local.
 

@@ -1,0 +1,12 @@
+// Included by the tagged archive hook only. Xcode selects the signing
+// identity and sets the APNs and CloudKit entitlements during export.
+CODE_SIGN_STYLE = Automatic
+POKELYTICS_TESTFLIGHT = YES
+POKELYTICS_CLOUDKIT = YES
+POKELYTICS_CONTAINER = iCloud.app.pokelytics.rebuild
+POKELYTICS_CLOUD_ENVIRONMENT = Production
+POKELYTICS_PCC = NO
+
+// Export can sign an initially unsigned archive. Keep its transport compiled.
+// The settings gate restricts this exception to the two Release archives.
+POKELYTICS_UNSIGNED_CONDITION_NO =

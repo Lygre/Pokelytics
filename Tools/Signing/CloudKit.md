@@ -25,7 +25,7 @@ DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CODE_SIGN_STYLE=Automatic \
     POKELYTICS_CLOUD_ENVIRONMENT=Development
 ```
 
-The signed entitlement determines the CloudKit database. `POKELYTICS_CLOUD_ENVIRONMENT` records the expected environment so the app keeps development and production checkpoints separate. A development-signed Release product still needs `Development`. Remove the local override before creating a distribution archive. The existing iOS Release distribution path uses `Production` and [separate PCC checks](README.md). Never publish a development product or use a production library for a test.
+The signed entitlement determines the CloudKit database. `POKELYTICS_CLOUD_ENVIRONMENT` records the expected environment so the app keeps development and production checkpoints separate. A development-signed Release product still needs `Development`. Remove the local override before creating a distribution archive. Reserve development signing for isolated testing.
 
 ## Verify the product
 
@@ -45,7 +45,26 @@ The offline Mac check requires sandboxing and user-selected read/write access, w
 | Native Mac | `Contents/embedded.provisionprofile` | `com.apple.application-identifier` | `com.apple.developer.aps-environment` |
 | iPhone and iPad | `embedded.mobileprovision` | `application-identifier` | `aps-environment` |
 
-Only the iOS Info.plist needs the `remote-notification` background mode. An unsigned CI build can compile against `iCloud.offline.fixture`. Live sync stays disabled on simulators and in unsigned builds. A passing compile or signature check alone cannot establish a successful exchange.
+Only the iOS Info.plist needs the `remote-notification` background mode. An unsigned CI build can compile against `iCloud.offline.fixture`. Live sync stays disabled on simulators and in unsigned development builds. A passing compile or signature check alone cannot establish a successful exchange.
+
+## Check internal TestFlight exports
+
+Before the first distribution, confirm both App IDs and profiles authorize the same container and push notifications. Review the production schema in CloudKit Console. These scripts do not deploy a schema or enable sync for a tester.
+
+The tagged archive hook creates an ignored `Config/LocalCloud.xcconfig` including [TestFlight.xcconfig](../../Config/TestFlight.xcconfig) and supplying the team ID. Both device and native Mac Release archives compile the transport for `iCloud.app.pokelytics.rebuild` with `Production` checkpoints and PCC disabled. Xcode can sign the archive again on export, so the build phase checks configuration without requiring a distribution profile. The distribution signature must select production [push](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment) and [CloudKit](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.icloud-container-environment) environments.
+
+Use [TestFlight (Internal Testing Only)](https://developer.apple.com/documentation/xcode/configuring-your-xcode-cloud-workflow-s-actions) for both archive actions. Check the signed exports using the final build numbers. These can differ from the project build number.
+
+```sh
+python3 -I Tools/Signing/verify.py testflight "$IOS_EXPORT" --platform ios \
+    --team "$DEVELOPMENT_TEAM" --version "$VERSION" --build "$IOS_BUILD"
+python3 -I Tools/Signing/verify.py testflight "$MAC_EXPORT" --platform macos \
+    --team "$DEVELOPMENT_TEAM" --version "$VERSION" --build "$MAC_BUILD"
+```
+
+Pass the exported `.ipa`, `.pkg`, signed `.app` or a directory containing exactly one such export. The command extracts packages without installation and checks the app signature, team, embedded distribution profile, platform entitlements, container and absence of PCC. It rejects development builds and debug access. Use the signed artifact before Apple re-signs the app. The [Xcode Cloud archive path](https://developer.apple.com/documentation/xcode/environment-variable-reference) alone cannot establish which entitlements the exported app carries. Keep the result pending if a signed export is unavailable.
+
+Confirm both builds reach the intended internal group. For live checks, use dedicated tester accounts and synthetic teams. Verify sync starts disabled, then enable it separately on each device and repeat the exchange checks below with **Production** selected. Keep production data separate from development fixtures.
 
 ## Verify a development exchange
 

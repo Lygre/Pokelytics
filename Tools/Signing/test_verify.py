@@ -3,7 +3,9 @@ import copy
 import datetime
 from pathlib import Path
 import plistlib
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import verify as gate
 
@@ -147,7 +149,6 @@ class CloudKitTests(unittest.TestCase):
 
     def test_mac_preflight_omits_ios_manifest(self):
         import os
-        from unittest.mock import patch
         env = {**settings(False, False), "PLATFORM_NAME": "macosx",
                "CODE_SIGN_ENTITLEMENTS": "Config/Mac.entitlements"}
         with patch.dict(os.environ, env, clear=True), patch("sys.argv", ["verify.py", "settings"]):
@@ -192,3 +193,92 @@ class CloudKitTests(unittest.TestCase):
                 data[where][key] = value
                 with self.subTest(mac=mac, where=where, key=key), self.assertRaises(ValueError):
                     gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, development=True)
+
+
+def production_fixture(mac):
+    info, profile, signed = development_fixture(mac)
+    info.update(PokelyticsCloudEnvironment="Production", CFBundleShortVersionString="1.3", CFBundleVersion="8")
+    signed[gate.ENVIRONMENT] = "Production"
+    signed[gate.MAC_PUSH if mac else gate.PUSH] = "production"
+    profile["Entitlements"].update(signed)
+    profile["Entitlements"][gate.ENVIRONMENT] = ["Production"]
+    return info, profile, signed
+
+
+class TestFlightTests(unittest.TestCase):
+    def test_archive_preserves_sync_until_distribution_signing(self):
+        for mac in (False, True):
+            env = {**settings(True, False), "POKELYTICS_TESTFLIGHT": "YES", "ACTION": "install",
+                   "POKELYTICS_CONTAINER": gate.CONTAINER, "POKELYTICS_CLOUD_ENVIRONMENT": "Production",
+                   "CODE_SIGN_STYLE": "Automatic", "CONFIGURATION": "Release", "EXPANDED_CODE_SIGN_IDENTITY": "-"}
+            if mac:
+                env.update(PLATFORM_NAME="macosx", CODE_SIGN_ENTITLEMENTS="Config/MacCloudKit.entitlements")
+            for signing in ("YES", "NO"):
+                self.assertIsNone(gate.check_settings({**env, "CODE_SIGNING_ALLOWED": signing}))
+            for key, value in [
+                ("POKELYTICS_CONTAINER", CONTAINER), ("POKELYTICS_CLOUD_ENVIRONMENT", "Development"),
+                ("OTHER_SWIFT_FLAGS", "-DPOKELYTICS_UNSIGNED"), ("CODE_SIGN_STYLE", "Manual"),
+                ("DEVELOPMENT_TEAM", ""), ("PRODUCT_BUNDLE_IDENTIFIER", "bad.app"),
+                ("POKELYTICS_PCC", "YES"), ("ACTION", "build"), ("CONFIGURATION", "Debug"),
+                ("PLATFORM_NAME", "iphonesimulator"), ("POKELYTICS_CLOUDKIT", "NO")
+            ]:
+                with self.subTest(mac=mac, key=key), self.assertRaises(ValueError):
+                    gate.check_settings({**env, key: value})
+
+    def test_production_exports_require_profile_and_signed_capabilities(self):
+        for mac in (False, True):
+            info, profile, signed = production_fixture(mac)
+            gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, testflight=True)
+            profile["Entitlements"][gate.ENVIRONMENT] = "Production"
+            gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, testflight=True)
+            with self.assertRaises(ValueError):
+                gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, development=True)
+            push = gate.MAC_PUSH if mac else gate.PUSH
+            for where, key, value in [
+                ("info", "PokelyticsCloudEnvironment", "Development"),
+                ("info", "PokelyticsCloudContainer", "iCloud.wrong"),
+                ("profile", "ProvisionedDevices", ["test"]), ("profile", "ProvisionsAllDevices", True),
+                ("allowed", gate.ENVIRONMENT, ["Development"]), ("allowed", gate.ENVIRONMENT, None),
+                ("allowed", gate.CONTAINERS, ["iCloud.other"]), ("allowed", push, "development"),
+                ("signed", gate.PCC, True), ("signed", gate.ENVIRONMENT, "Development"),
+                ("signed", gate.ENVIRONMENT, None), ("signed", push, "development"),
+                ("signed", "com.apple.security.get-task-allow" if mac else "get-task-allow", True),
+                ("signed", gate.CONTAINERS, [CONTAINER, "iCloud.other"]), ("signed", gate.TEAM, "OTHERTEAM1")
+            ]:
+                info, profile, signed = production_fixture(mac)
+                data = {"info": info, "profile": profile, "allowed": profile["Entitlements"], "signed": signed}
+                if value is None:
+                    del data[where][key]
+                else:
+                    data[where][key] = value
+                with self.subTest(mac=mac, where=where, key=key), self.assertRaises(ValueError):
+                    gate.check_product(info, profile, signed, TEAM, CONTAINER, mac=mac, testflight=True)
+
+    def test_export_verification_pins_the_signed_build(self):
+        for mac in (False, True):
+            info, profile, signed = production_fixture(mac)
+            with patch.object(gate, "signed_values", return_value=(info, signed)) as signature, \
+                    patch("subprocess.check_output", return_value=plistlib.dumps(profile)), patch("builtins.print"):
+                app = Path("Export.app")
+                gate.verify(app, TEAM, CONTAINER, mac=mac, testflight=True, version="1.3", build="8")
+                signature.assert_called_once_with(app, mac, distribution_team=TEAM)
+                for version, build in [("1.2", "8"), ("1.3", "9")]:
+                    with self.assertRaises(ValueError):
+                        gate.verify(app, TEAM, CONTAINER, mac=mac, testflight=True, version=version, build=build)
+
+    def test_unpack_one_export_without_installing(self):
+        for mac in (False, True):
+            def unpack(args, check):
+                self.assertTrue(check)
+                self.assertIn("--expand-full" if mac else "-x", args)
+                (Path(args[-1]) / "Payload" / "Export.app").mkdir(parents=True)
+
+            with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run", side_effect=unpack):
+                root = Path(tmp)
+                (root / ("Export.pkg" if mac else "Export.ipa")).touch()
+                with gate.exported_app(root, mac) as app:
+                    self.assertTrue(app.is_dir())
+                self.assertFalse(app.exists())
+                (root / "Other.app").mkdir()
+                with self.assertRaises(ValueError), gate.exported_app(root, mac):
+                    self.fail("Ambiguous exports must fail")

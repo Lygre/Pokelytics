@@ -239,6 +239,8 @@ In **Settings → iCloud** on Mac or **Saved teams → iCloud sync** on iOS, con
 
 ### Qualification and remaining checks
 
+Feature PRs target `development`. The [internal release guide](TestFlight/README.md) covers promotion to `testflight`, tagged iOS and Mac archives, production sync and tester approval before a release reaches `main`.
+
 The [verification workflow](.github/workflows/verify.yml) exercises SwiftPM, the pinned catalog and Showdown exchange on Linux, builds and tests each simulator family on macOS, and checks the native Mac app, both Release architectures, signing fixtures and [Mac UI journeys](MacUITests/LaunchTests.swift). [UI tests](UITests/JourneyTests.swift) use separate disk stores and attach actual exports. Check the fresh install, disk upgrade, failed-write recovery, replay, retirement, renamed and deleted versions, concurrent saves, delayed checkpoints and offline first enable in [AppTests](AppTests).
 
 Local verification on 13 December 2026 used Xcode 27.3 and Swift 6.4.4. A clean checkout reproduced the reference JSON and catalog with no tracked changes. All 98 Swift package tests and seven Python checks passed before and after regeneration. The release check rejected the incomplete database. The pinned validator accepted all 124 individual Swift exports and the scripted rosters. Both the unsigned Release simulator app and the unsigned Debug device configuration with the placeholder container reported 1.1 (2). The V1 upgrade check used an on-disk store created by the original writer and confirmed the saved team, separate dirty draft, lock, extra line and selection after reopening.
