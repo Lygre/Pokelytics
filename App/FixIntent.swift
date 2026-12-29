@@ -9,6 +9,7 @@ struct FixIntent: Identifiable {
     let protecting: Set<UUID>
     var desired: Int?
     var requirements: [EditGoal] = []
+    var requiredMatchupTests: Set<UUID> = []
 }
 
 /// A reorder or ordinary field edit can preserve a player's preferences.
@@ -28,10 +29,10 @@ extension Workspace {
     }
 
     func requestFix(_ intent: AnalysisIntent, context: AnalysisContext, protecting: Set<UUID> = [],
-                    desired: Int? = nil, requirements: [EditGoal] = []) {
+                    desired: Int? = nil, requirements: [EditGoal] = [], requiredMatchupTests: Set<UUID> = []) {
         activeEditID = nil
         fixIntent = FixIntent(teamID: team.id, metric: intent, context: context, protecting: protecting,
-                              desired: desired, requirements: requirements)
+                              desired: desired, requirements: requirements, requiredMatchupTests: requiredMatchupTests)
         destination = .insights
     }
 }

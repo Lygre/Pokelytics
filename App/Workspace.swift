@@ -13,6 +13,9 @@ final class Workspace {
         didSet {
             if team != oldValue {
                 activeEditID = nil
+                if team.id != oldValue.id && !builderSearch.options.requiredMatchupTests.isEmpty {
+                    builderSearch.options.requiredMatchupTests = []
+                }
                 builderSearch.invalidate()
                 freshPicks = freshPicks.filter { id in
                     guard team.id == oldValue.id, let old = oldValue.members.first(where: { $0.id == id })

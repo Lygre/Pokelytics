@@ -22,6 +22,7 @@ public struct CompletionConstraints: Equatable, Sendable {
     public var moves: [String] = []
     public var differentProviders = false
     public var requiredRoles: Set<UtilityRole> = []
+    public var requiredMatchupTests: Set<UUID> = []
     public var keepCoverage: Set<PokeType> = []
     public var scope = CandidateScope.catalog
     public var excludedSets: Set<String> = []

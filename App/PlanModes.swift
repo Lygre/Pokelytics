@@ -42,6 +42,7 @@ extension AdaptivePlanner {
         options.profile = goals.completion.profile
         options.excludedSets = goals.completion.excludedSets
         options.excludedSpecies = goals.completion.excludedSpecies
+        options.requiredMatchupTests = goals.completion.requiredMatchupTests
         return options
     }
 
@@ -121,7 +122,8 @@ extension AdaptivePlanner {
         }
         let first = goals.first ?? EditGoal(metric: .role(.hazardRemoval), desired: 1)
         workspace.requestFix(first.metric, context: AnalysisContext(targets: live.pins),
-                             desired: first.desired, requirements: Array(goals.dropFirst()))
+                             desired: first.desired, requirements: Array(goals.dropFirst()),
+                             requiredMatchupTests: draft.completion.requiredMatchupTests)
     }
 
     /// Empty drafts can only start from a chosen, real set. Confirm it using
