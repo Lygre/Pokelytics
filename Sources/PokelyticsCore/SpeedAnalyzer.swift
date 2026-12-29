@@ -34,8 +34,21 @@ public enum SpeedAnalyzer {
         line(set: set, modifiers: modifiers, tera: nil, withAbilities: true, catalog: catalog)
     }
 
+    private static func stagedStat(_ value: Int, stage: Int) -> Int {
+        value * (2 + max(0, stage)) / (2 - min(0, stage))
+    }
+
+    // The four other stats all win ties with Speed when a paradox ability activates.
+    static func speedIsHighest(_ stats: Stats, boosts: Stats) -> Bool {
+        guard (-6...6).contains(boosts.spe) else { return false }
+        let speed = stagedStat(stats.spe, stage: boosts.spe)
+        return [Stat.atk, .def, .spa, .spd].allSatisfy { stat in
+            (-6...6).contains(boosts[stat]) && speed > stagedStat(stats[stat], stage: boosts[stat])
+        }
+    }
+
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
-                     withAbilities: Bool, catalog: Catalog) -> SpeedLine {
+                     withAbilities: Bool, otherStages: Stats = .zero, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
@@ -67,7 +80,7 @@ public enum SpeedAnalyzer {
             stage = min(6, stage + 1)
             factors.append("Embody Aspect (Teal) · +1 Speed stage")
         }
-        let staged = stats.spe * (2 + max(0, stage)) / (2 - min(0, stage))
+        let staged = stagedStat(stats.spe, stage: stage)
         if stage != 0 { factors.append("Stage \(stage > 0 ? "+" : "")\(stage) → \(staged)") }
         if withAbilities, ability == nil, !transformed { limits.append("No confirmed Speed ability.") }
         if let item, catalog.items[item] == nil { return incomplete("Unknown item.", raw: stats.spe) }
@@ -84,8 +97,10 @@ public enum SpeedAnalyzer {
         }
         // A selected trigger can outlast the abilities toggle. Ignore it until abilities are enabled again.
         if withAbilities && modifiers.speedBoost {
+            var boosts = otherStages
+            boosts.spe = stage
             guard ability == "quarkdrive" || ability == "protosynthesis",
-                  staged > max(stats.atk, stats.def, stats.spa, stats.spd) else {
+                  speedIsHighest(stats, boosts: boosts) else {
                 return incomplete("For a selected Quark Drive or Protosynthesis trigger, Speed must be the highest stat after stages.", raw: stats.spe)
             }
             chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") Speed trigger ×1.5")
