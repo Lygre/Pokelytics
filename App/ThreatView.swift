@@ -69,10 +69,20 @@ struct ThreatView: View {
                     ForEach(pins.sorted { (threats[$0]?.attackerIDs.count ?? 7) < (threats[$1]?.attackerIDs.count ?? 7) }, id: \.self) { target in
                         let available = !target.typing(catalog: catalog).isEmpty
                         let count = threats[target].map { "\($0.attackerIDs.count) confirmed attackers" }
-                        choice(target, subtitle: available ? count ?? "Checking" : "Unavailable · Review pin")
+                        let subtitle = available ? count ?? "Checking" : "Unavailable · Review pin"
+                        #if os(macOS)
+                        HStack {
+                            choice(target, subtitle: subtitle)
+                            Button("Unpin") { model.unpin(target, for: team.id) }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Unpin " + target.name(catalog: workspace.catalog))
+                        }
+                        #else
+                        choice(target, subtitle: subtitle)
                             .swipeActions {
                                 Button("Unpin", role: .destructive) { model.unpin(target, for: team.id) }
                             }
+                        #endif
                     }
                 }
             }

@@ -108,17 +108,23 @@ struct EditPlanPreview: View {
 
     private func comparison(_ label: String, _ old: String, _ new: String,
                             oldType: PokeType? = nil, newType: PokeType? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let stacked = VStack(alignment: .leading, spacing: 5) {
+            editValue("Before · \(old)", type: oldType)
+            editValue("After · \(new)", type: newType).bold()
+        }
+        return VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            if width == .regular && !textSize.isAccessibilitySize {
-                HStack {
-                    editValue(old, type: oldType)
-                    Image(systemName: "arrow.right")
-                    editValue(new, type: newType).bold()
+            if width != .compact && !textSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        editValue(old, type: oldType)
+                        Image(systemName: "arrow.right")
+                        editValue(new, type: newType).bold()
+                    }
+                    stacked
                 }
             } else {
-                editValue("Before · \(old)", type: oldType)
-                editValue("After · \(new)", type: newType).bold()
+                stacked
             }
         }.accessibilityElement(children: .combine)
     }

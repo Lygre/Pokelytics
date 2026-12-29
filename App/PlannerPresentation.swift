@@ -63,3 +63,23 @@ struct MacPlanColumns<Content: View>: View {
     }
 }
 #endif
+
+/// Both launch points use the same session and planner routing. TwoPickView
+/// needs a navigation stack, while AdaptiveView already owns one.
+struct PlannerDestination: View {
+    let workspace: Workspace
+    let session: PlanningSession
+    var source: InsightsModel? = nil
+    let close: () -> Void
+
+    var body: some View {
+        let memberCount = session.original.members.count
+        if (4...5).contains(memberCount) && !(memberCount == 5 && workspace.retainedAdaptive != nil) {
+            NavigationStack {
+                TwoPickView(workspace: workspace, session: session, source: source, close: close)
+            }
+        } else {
+            AdaptiveView(workspace: workspace, source: source, close: close)
+        }
+    }
+}
