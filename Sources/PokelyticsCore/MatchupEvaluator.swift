@@ -15,7 +15,11 @@ struct CheckEvidence: Sendable {
 
 public struct MatchupEvaluator: Sendable {
     let catalog: Catalog
-    public init(catalog: Catalog) { self.catalog = catalog }
+    let damage: any DamageCalculating
+    public init(catalog: Catalog, damage: any DamageCalculating = OfflineDamageCalculator.shared) {
+        self.catalog = catalog
+        self.damage = damage
+    }
 
     public func evaluate(_ test: MatchupTest, in team: Team) -> MatchupResult {
         guard team.formatID == "gen9ou", team.catalogRevision.isEmpty || team.catalogRevision == catalog.revision else {
@@ -92,7 +96,15 @@ public struct MatchupEvaluator: Sendable {
                                   otherStages: side.boosts, catalog: catalog)
     }
 
+    func uncertainOrder(_ set: PokemonSet) -> Bool {
+        let ability = set.ability.map(catalog.resolve)
+        if ["stall", "quickdraw"].contains(ability ?? "") { return true }
+        return ability != "klutz" && ["laggingtail", "fullincense", "quickclaw", "custapberry"]
+            .contains(set.item.map(catalog.resolve) ?? "")
+    }
+
     func speed(_ rule: MatchupRule, _ set: PokemonSet) -> CheckEvidence {
+        if uncertainOrder(set) { return .review("Check action order for \(name(set)) at equal priority.") }
         let conditions = rule.conditions
         guard let own = line(set, conditions.own, conditions), let value = own.effective else {
             return .review("Check \(name(set))’s training, ability and Speed conditions.")
@@ -104,6 +116,7 @@ public struct MatchupEvaluator: Sendable {
             label = "benchmark"
         } else if let foe = rule.target?.knownSet(catalog: catalog),
                   let other = line(foe, conditions.opponent, conditions), let speed = other.effective {
+            if uncertainOrder(foe) { return .review("Check action order for \(name(foe)) at equal priority.") }
             target = speed
             label = name(foe)
             details += (other.factors + other.limitations).map { "\(label) · \($0)" }
