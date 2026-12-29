@@ -83,7 +83,7 @@ final class FixturesTests: XCTestCase {
         }
     }
 
-    func testFourthMoveGridsAgainstExistingOracle() throws {
+    func testFourthMoveGridsAgainstExistingOracle() async throws {
         let catalog = try Self.bundled.get()
         let grids = try Fixtures.anchors(catalog).filter { $0.stratum == "fourth-move" }
         XCTAssertEqual(grids.count, 10)
@@ -220,7 +220,7 @@ final class FixturesTests: XCTestCase {
         }
     }
 
-    func testGeneratedRostersAreDisjointAndRepeatable() throws {
+    func testGeneratedRostersAreDisjointAndRepeatable() async throws {
         let c = try Self.bundled.get()
         let first = try Fixtures.generated(c, seed: 19122026, cases: 240)
         let repeatDraw = try Fixtures.generated(c, seed: 19122026, cases: 16)

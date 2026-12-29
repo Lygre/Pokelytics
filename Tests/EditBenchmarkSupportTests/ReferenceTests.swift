@@ -63,7 +63,7 @@ final class ReferenceTests: XCTestCase {
         XCTAssertFalse(cancelled.proof.feasibility)
     }
 
-    func testInvalidAndAlreadyMetAreNotInfeasible() throws {
+    func testInvalidAndAlreadyMetAreNotInfeasible() async throws {
         let catalog = try Self.bundled.get()
         let sample = attackers(catalog)
         let team = sample.team
@@ -92,7 +92,7 @@ final class ReferenceTests: XCTestCase {
         XCTAssertFalse(skip.proof.feasibility)
     }
 
-    func testPrunedMatchesExhaustivePartialsAndRepairs() throws {
+    func testPrunedMatchesExhaustivePartialsAndRepairs() async throws {
         let catalog = try Self.bundled.get()
         let fixtures = try Fixtures.anchors(catalog)
         var prunes = 0
@@ -110,7 +110,7 @@ final class ReferenceTests: XCTestCase {
         XCTAssertGreaterThan(prunes, 0)
     }
 
-    func testWeaknessMinimaCanRequireASuffixRepair() throws {
+    func testWeaknessMinimaCanRequireASuffixRepair() async throws {
         let catalog = try Self.bundled.get()
         let mew = attackers(catalog).team.members[0].set
         let clod = try Fixtures.build("clodsire-unaware", catalog)
@@ -136,7 +136,7 @@ final class ReferenceTests: XCTestCase {
         }
     }
 
-    func testExplicitChangeCannotRelocateMovesOrRewriteMetadata() throws {
+    func testExplicitChangeCannotRelocateMovesOrRewriteMetadata() async throws {
         let catalog = try Self.bundled.get()
         var dragon = try Fixtures.build("dragonite-dance", catalog)
         dragon.moves[0] = "eq"

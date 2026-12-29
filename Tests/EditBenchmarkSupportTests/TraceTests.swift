@@ -4,7 +4,7 @@ import PokelyticsCore
 
 @MainActor
 final class TraceTests: XCTestCase {
-    func testCombinationBoundsIncludingSaturation() {
+    func testCombinationBoundsIncludingSaturation() async {
         let baseline = TraceBound(.init(), members: 6)
         XCTAssertEqual(baseline.within, 15_000)
         XCTAssertEqual(baseline.cross, 7_050)
@@ -21,7 +21,7 @@ final class TraceTests: XCTestCase {
         XCTAssertEqual(huge.composed, Int.max)
     }
 
-    func testRejectMalformedExperimentalLimits() throws {
+    func testRejectMalformedExperimentalLimits() async throws {
         let negative = Data(#"{"speed":0,"satisfying":1,"frontier":-1}"#.utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(EditExperiment.self, from: negative))
         let policy = EditExperiment(frontier: 32, final: 24, satisfying: 3, speed: 2)
