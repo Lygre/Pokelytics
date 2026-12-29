@@ -96,7 +96,7 @@ enum Timing {
     /// Never compare high-water marks sampled sequentially in the latency process.
     private static func memory(_ policy: Policy, manifest: Manifest, output: URL) throws -> Memory {
         let worker = Process()
-        worker.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        worker.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).absoluteURL
         let directory = output.appendingPathComponent("rss-\(policy.name)")
         worker.arguments = ["timing", "--suite", "finalists", "--seed", String(manifest.seed),
                             "--memory-policy", policy.name, "--output", directory.path]
