@@ -1,0 +1,88 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.02745,0.24706,0.33725,1.00000",
+      "srgb:0.00784,0.05490,0.14118,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "name": "Team",
+      "layers": [
+        {
+          "image-name": "Nodes.svg",
+          "name": "Nodes"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Profile",
+      "layers": [
+        {
+          "image-name": "Stats.svg",
+          "name": "Stats"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.08
+      }
+    },
+    {
+      "name": "Shell",
+      "layers": [
+        {
+          "image-name": "Coral.svg",
+          "name": "Coral"
+        },
+        {
+          "image-name": "Pearl.svg",
+          "name": "Pearl"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.58
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.08
+      }
+    },
+    {
+      "name": "Radar",
+      "layers": [
+        {
+          "image-name": "Grid.svg",
+          "name": "Grid",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
