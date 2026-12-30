@@ -5,6 +5,33 @@ import XCTest
 @testable import Pokelytics
 
 final class CloudRecordTests: XCTestCase {
+    func testCloudEnvironmentIsExplicitAndIndependentOfDebugFlag() throws {
+        let identifier = "iCloud.app.pokelytics.rebuild"
+        func config(_ id: String, _ environment: String) -> LibraryCloudConfiguration? {
+            LibraryCloudConfiguration(info: [
+                "PokelyticsCloudContainer": id, "PokelyticsCloudEnvironment": environment
+            ])
+        }
+
+        XCTAssertNil(LibraryCloudConfiguration(info: [:]))
+        XCTAssertNil(config("iCloud.$(UNRESOLVED)", "Development"))
+        XCTAssertNil(config("iCloud.", "Development"))
+        XCTAssertNil(config(identifier, "Release"))
+        let development = try XCTUnwrap(config(identifier, "Development"))
+        XCTAssertEqual(development.identifier, identifier)
+        XCTAssertEqual(development.environment, "development")
+        XCTAssertEqual(config(identifier, "Production")?.environment, "production")
+    }
+
+    func testMacDraftRoundTripsThroughTheSharedZone() throws {
+        let draft = DraftSnapshot(id: .init(source: UUID()), sequence: 1, device: "Mac", base: nil, team: Team())
+        let record = try CloudRecord.encode(.draft(draft))
+        XCTAssertEqual(record.recordID.zoneID.zoneName, "TeamLibraryV2")
+        XCTAssertEqual(record.recordType, "DraftV1")
+        XCTAssertEqual(record["deviceClass"] as? String, "Mac")
+        XCTAssertEqual(try CloudRecord.decode(record), .draft(draft))
+    }
+
     func testRecordRoundTripPreservesFieldsAndExcludesEditor() throws {
         let team = Team(members: [Member(set: .init(species: "gliscor", extraLines: ["Unknown"]), locked: true)])
         let version = TeamVersion(team: team)

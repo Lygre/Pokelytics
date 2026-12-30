@@ -1,0 +1,7 @@
+// Copy to LocalCloud.xcconfig for local use only. Remove before archiving.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+POKELYTICS_CLOUDKIT = YES
+POKELYTICS_CONTAINER = iCloud.app.pokelytics.rebuild
+POKELYTICS_CLOUD_ENVIRONMENT = Development

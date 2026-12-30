@@ -1,6 +1,9 @@
 import CloudKit
 import Foundation
 import PokelyticsCore
+#if os(macOS)
+import Security
+#endif
 
 /// System fields carry CloudKit's change tag. User-visible draft data, the
 /// local editor and the engine checkpoint have separate persistence paths.
@@ -88,9 +91,40 @@ enum CloudRecord {
     }
 }
 
+/// Release builds can still be signed for development. Never key a local
+/// checkpoint or account solely by compiler optimization or the DEBUG flag.
+struct LibraryCloudConfiguration: Equatable, Sendable {
+    let identifier: String
+    let environment: String
+
+    init?(info: [String: Any]) {
+        guard let id = info["PokelyticsCloudContainer"] as? String,
+              id.hasPrefix("iCloud."), id.count > "iCloud.".count, !id.contains("$("),
+              let environment = info["PokelyticsCloudEnvironment"] as? String,
+              environment == "Development" || environment == "Production" else { return nil }
+        self.identifier = id
+        self.environment = environment.lowercased()
+    }
+
+    #if os(macOS)
+    /// A local Mac executable can run without a provisioning profile. Keep
+    /// sync unavailable if the signed capabilities disagree with the bundle.
+    var hasMacEntitlements: Bool {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        func value(_ key: String) -> CFTypeRef? {
+            SecTaskCopyValueForEntitlement(task, key as CFString, nil)
+        }
+        let containers = value("com.apple.developer.icloud-container-identifiers") as? [String]
+        let services = value("com.apple.developer.icloud-services") as? [String]
+        let signed = value("com.apple.developer.icloud-container-environment") as? String ?? "Development"
+        return containers == [identifier] && services == ["CloudKit"] && signed.lowercased() == environment
+            && value("com.apple.developer.aps-environment") != nil
+    }
+    #endif
+}
+
 actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
-    private let identifier: String
-    private let environment: String
+    private let configuration: LibraryCloudConfiguration
     private var container: CKContainer?
     private var engine: CKSyncEngine?
     private var current: Activation?
@@ -102,30 +136,28 @@ actor CloudLibraryTransport: LibraryTransport, CKSyncEngineDelegate {
     /// The provisioned build setting also selects the signed entitlements.
     /// Never construct a CKContainer for an unsigned build or before opt-in.
     static func live() -> CloudLibraryTransport? {
-        #if POKELYTICS_CLOUDKIT && !targetEnvironment(simulator)
-        guard let id = Bundle.main.object(forInfoDictionaryKey: "PokelyticsCloudContainer") as? String,
-              id.hasPrefix("iCloud."), !id.contains("$(") else { return nil }
-        #if DEBUG
-        return CloudLibraryTransport(identifier: id, environment: "development")
-        #else
-        return CloudLibraryTransport(identifier: id, environment: "production")
+        #if POKELYTICS_CLOUDKIT && !POKELYTICS_UNSIGNED && !targetEnvironment(simulator)
+        guard let config = LibraryCloudConfiguration(info: Bundle.main.infoDictionary ?? [:]) else { return nil }
+        #if os(macOS)
+        guard config.hasMacEntitlements else { return nil }
         #endif
+        return CloudLibraryTransport(configuration: config)
         #else
         return nil
         #endif
     }
 
-    private init(identifier: String, environment: String) {
-        self.identifier = identifier
-        self.environment = environment
+    private init(configuration: LibraryCloudConfiguration) {
+        self.configuration = configuration
     }
 
     func account() async throws -> SyncAccount {
-        let cloud = container ?? CKContainer(identifier: identifier)
+        let cloud = container ?? CKContainer(identifier: configuration.identifier)
         container = cloud
         guard try await cloud.accountStatus() == .available else { throw CKError(.notAuthenticated) }
         let user = try await cloud.userRecordID()
-        return SyncAccount(id: user.recordName, environment: "\(identifier)/\(environment)")
+        return SyncAccount(id: user.recordName,
+                           environment: "\(configuration.identifier)/\(configuration.environment)")
     }
 
     private func verifyAccount(_ activation: Activation) async throws {
