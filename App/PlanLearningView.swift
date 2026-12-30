@@ -336,6 +336,12 @@ struct PreferenceQuestionView: View {
                 if model.current, learning.question == question, let a = model.resolve(question.a), let b = model.resolve(question.b) {
                     let facts = try? model.facts(a, b)
                     Section("Which trade-off suits this team?") {
+                        #if os(macOS)
+                        MacPlanColumns {
+                            choice("A", a, facts?.aHighlights ?? [])
+                            choice("B", b, facts?.bHighlights ?? [])
+                        }
+                        #else
                         if textSize.isAccessibilitySize {
                             choice("A", a, facts?.aHighlights ?? [])
                             choice("B", b, facts?.bHighlights ?? [])
@@ -346,6 +352,7 @@ struct PreferenceQuestionView: View {
                                 choice("B", b, facts?.bHighlights ?? [])
                             }
                         }
+                        #endif
                     }
                     Section {
                         if let highlighted = model.highlighted, highlighted == a.id || highlighted == b.id {

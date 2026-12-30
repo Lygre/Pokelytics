@@ -43,38 +43,36 @@ struct StrategyReviewView: View {
             GeometryReader { geometry in
                 let wide = geometry.size.width >= 790 && !typeSize.isAccessibilitySize
                 if session.current && geometry.size.width.isFinite && geometry.size.width > 0 {
+                    #if os(macOS)
+                    HSplitView {
+                        if wide {
+                            List { localComparison }
+                                .frame(minWidth: 280, idealWidth: 390, maxWidth: 520)
+                        }
+                        reviewPanel(wide: wide).frame(minWidth: 360)
+                    }
+                    #else
                     HStack(spacing: 0) {
                         if wide {
                             List { localComparison }.frame(width: min(470, geometry.size.width * 0.44))
                             Divider()
                         }
-                        ScrollViewReader { reader in
-                            List {
-                                if let card = session.card {
-                                    ReviewAnswer(model: model, session: session, card: card)
-                                }
-                                if cap?.examples.isEmpty != true {
-                                    question
-                                    if let request = session.request { preview(request) }
-                                }
-                                if !wide { localComparison }
-                            }
-                            .scrollDismissesKeyboard(.interactively)
-                            .onChange(of: session.phase) {
-                                if session.phase == .complete { reader.scrollTo("answer", anchor: .top) }
-                                if session.phase == .preview { reader.scrollTo("preview", anchor: .top) }
-                            }
-                        }
+                        reviewPanel(wide: wide)
                     }
+                    #endif
                 }
             }
             .navigationTitle("Strategy Review")
             .inlineNavigationTitle()
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { close() }.accessibilityIdentifier("review-close")
+                }
+                #else
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { close() }.accessibilityIdentifier("review-close")
                 }
-                #if os(iOS)
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Hide keyboard") { focused = false }
@@ -85,6 +83,26 @@ struct StrategyReviewView: View {
         .onChange(of: session.current) { if !session.current { close() } }
         .onChange(of: scene) { if scene == .background { close() } }
         .privacySensitive()
+    }
+
+    private func reviewPanel(wide: Bool) -> some View {
+        ScrollViewReader { reader in
+            List {
+                if let card = session.card {
+                    ReviewAnswer(model: model, session: session, card: card)
+                }
+                if cap?.examples.isEmpty != true {
+                    question
+                    if let request = session.request { preview(request) }
+                }
+                if !wide { localComparison }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: session.phase) {
+                if session.phase == .complete { reader.scrollTo("answer", anchor: .top) }
+                if session.phase == .preview { reader.scrollTo("preview", anchor: .top) }
+            }
+        }
     }
 
     private func close() {
@@ -179,6 +197,9 @@ struct StrategyReviewView: View {
                 Button("Preview question and facts") { focused = false; session.preview() }
                     .disabled(session.question.isEmpty || (cap == nil && session.baseline == nil))
                     .accessibilityIdentifier("review-preview")
+                    #if os(macOS)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    #endif
             }
         } header: { Text("Ask Pokélytics") }
         footer: {

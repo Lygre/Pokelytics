@@ -105,14 +105,7 @@ struct InsightsView: View {
         }
         .plannerSheet(isPresented: $filters) { TeammateFilters(workspace: workspace, options: $model.options) }
         .plannerCover(item: $planning) { session in
-            NavigationStack {
-                if (4...5).contains(session.original.members.count) &&
-                    !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
-                    TwoPickView(workspace: workspace, session: session, source: model) { planning = nil }
-                } else {
-                    AdaptiveView(workspace: workspace, source: model, close: { planning = nil })
-                }
-            }
+            PlannerDestination(workspace: workspace, session: session, source: model) { planning = nil }
         }
         .plannerSheet(item: $preview) { choice in
             if model.currentReport(in: workspace)?.requestID == choice.requestID {

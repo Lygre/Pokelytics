@@ -5,6 +5,10 @@ struct AnalysisView: View {
     let workspace: Workspace
     let weakness: Bool
     @State private var hideNeutral = false
+    #if os(macOS)
+    @State private var selectedType: PokeType?
+    @State private var sortOrder = [KeyPathComparator<MacAnalysisRow>]()
+    #endif
 
     var body: some View {
         @Bindable var model = workspace.analysis
@@ -64,49 +68,84 @@ struct AnalysisView: View {
         }
     }
 
-    private func results(_ report: TeamReport) -> some View {
+    @ViewBuilder private var analysisActions: some View {
         @Bindable var model = workspace.analysis
+        if weakness {
+            NavigationLink(value: AnalysisRoute.tera(nil)) { Label("Preview Tera", systemImage: "sparkles") }
+                .accessibilityIdentifier("analysis-tera")
+            Toggle("With abilities", isOn: $model.withAbilities)
+                .accessibilityIdentifier("analysis-abilities")
+            #if os(iOS)
+            Text(model.withAbilities ? "Base → effective. Tap an incoming type for sources." : "Base typing only.")
+                .font(.footnote).foregroundStyle(.secondary)
+            #endif
+        } else {
+            NavigationLink(value: AnalysisRoute.threats) { Label("Threats", systemImage: "scope") }
+                .accessibilityIdentifier("analysis-threats")
+            NavigationLink(value: AnalysisRoute.speed) { Label("Speed", systemImage: "speedometer") }
+                .accessibilityIdentifier("analysis-speed")
+            NavigationLink(value: AnalysisRoute.dependencies(nil)) { Label("Dependencies", systemImage: "person.2") }
+                .accessibilityIdentifier("analysis-dependencies")
+        }
+    }
+
+    private func results(_ report: TeamReport) -> some View {
         let snapshot = report.base
+        #if os(macOS)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                analysisActions
+                Spacer()
+                if !report.limitations.isEmpty {
+                    Label("Partial analysis", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                        .help(report.limitations.joined(separator: "\n"))
+                }
+            }
+            .buttonStyle(.bordered)
+            .padding(12)
+            Divider()
+            VSplitView {
+                MacAnalysisTable(report: report, weakness: weakness, selection: $selectedType, sortOrder: $sortOrder)
+                    .frame(minHeight: 150, idealHeight: 420)
+                List {
+                    if let type = selectedType {
+                        if weakness, let row = report.defense[type] {
+                            Section("Incoming " + type.rawValue.capitalized) {
+                                incomingEvidence(type, row: row, snapshot: snapshot)
+                            }
+                        } else if let row = snapshot.offense[type] {
+                            Section("Super-effective against " + type.rawValue.capitalized + " · Base typing") {
+                                evidence(row.moves, stab: row.stabMoves, snapshot: snapshot)
+                            }
+                        }
+                    } else {
+                        Text("Select a type above to inspect the evidence.").foregroundStyle(.secondary)
+                    }
+                    if weakness {
+                        DisclosureGroup("Matchups by member") { matchupGrid(report) }
+                    } else {
+                        utility(snapshot)
+                    }
+                    limitations(report)
+                    assumptions(report)
+                }
+                .frame(minHeight: 130, idealHeight: 220)
+            }
+        }
+        #else
         return List {
-            Section {
-                if weakness {
-                    NavigationLink(value: AnalysisRoute.tera(nil)) { Label("Preview Tera", systemImage: "sparkles") }
-                        .accessibilityIdentifier("analysis-tera")
-                    Toggle("With abilities", isOn: $model.withAbilities)
-                        .accessibilityIdentifier("analysis-abilities")
-                    Text(model.withAbilities ? "Base → effective. Tap an incoming type for sources." : "Base typing only.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    NavigationLink(value: AnalysisRoute.threats) { Label("Threats", systemImage: "scope") }
-                        .accessibilityIdentifier("analysis-threats")
-                    NavigationLink(value: AnalysisRoute.speed) { Label("Speed", systemImage: "speedometer") }
-                        .accessibilityIdentifier("analysis-speed")
-                    NavigationLink(value: AnalysisRoute.dependencies(nil)) { Label("Dependencies", systemImage: "person.2") }
-                        .accessibilityIdentifier("analysis-dependencies")
-                }
-            }
-            if !report.limitations.isEmpty {
-                Section("Partial analysis") {
-                    ForEach(report.limitations.indices, id: \.self) { Text(report.limitations[$0]) }
-                }
-            }
+            Section { analysisActions }
+            limitations(report)
             if weakness {
                 Section {
-                    Toggle("Hide neutral matchups", isOn: $hideNeutral)
-                    MatchupGrid(report: report, catalog: workspace.catalog, hideNeutral: hideNeutral)
+                    matchupGrid(report)
                 }
                 Section("Incoming matchups") {
                     ForEach(PokeType.allCases, id: \.self) { type in
                         if let row = report.defense[type] {
                             DisclosureGroup {
-                                NavigationLink("See sources and find a fix", value: AnalysisRoute.defense(type))
-                                ForEach([0.0, 0.25, 0.5, 1, 2, 4], id: \.self) { multiplier in
-                                    let ids = row.providers(taking: multiplier)
-                                    if !ids.isEmpty {
-                                        LabeledContent(multiplierText(multiplier) + " · \(ids.count)",
-                                                       value: ids.compactMap { snapshot.names[$0] }.joined(separator: ", "))
-                                    }
-                                }
+                                incomingEvidence(type, row: row, snapshot: snapshot)
                             } label: {
                                 LabeledContent { Text(defenseSummary(row)) } label: { TypeBadge(type) }
                             }
@@ -126,24 +165,58 @@ struct AnalysisView: View {
                         }
                     }
                 }
-                Section("Team utility") {
-                    ForEach(UtilityRole.allCases, id: \.self) { role in
-                        let providers = snapshot.roles[role] ?? [:]
-                        DisclosureGroup {
-                            evidence(providers, stab: [:], snapshot: snapshot)
-                        } label: { LabeledContent(role.label, value: "\(providers.count)") }
-                    }
-                }
+                utility(snapshot)
             }
-            Section("Model assumptions") {
-                if weakness { Text(MatchupResolver.assumptions) }
-                else { Text(TeamAnalyzer.assumptions) }
-                Text("Analysis \(report.analysisVersion) · Catalog \(report.catalogRevision.suffix(10))")
-                ForEach(snapshot.excludedMoves.indices, id: \.self) {
-                    Text("Excluded move · " + snapshot.excludedMoves[$0])
-                }
-            }.font(.footnote)
+            assumptions(report)
         }
+        #endif
+    }
+
+    @ViewBuilder private func limitations(_ report: TeamReport) -> some View {
+        if !report.limitations.isEmpty {
+            Section("Partial analysis") {
+                ForEach(report.limitations.indices, id: \.self) { Text(report.limitations[$0]) }
+            }
+        }
+    }
+
+    @ViewBuilder private func matchupGrid(_ report: TeamReport) -> some View {
+        Toggle("Hide neutral matchups", isOn: $hideNeutral)
+        MatchupGrid(report: report, catalog: workspace.catalog, hideNeutral: hideNeutral)
+    }
+
+    @ViewBuilder private func incomingEvidence(_ type: PokeType, row: DefenseEvidence, snapshot: TeamSnapshot) -> some View {
+        NavigationLink("See sources and find a fix", value: AnalysisRoute.defense(type))
+        ForEach([0.0, 0.25, 0.5, 1, 2, 4], id: \.self) { multiplier in
+            let ids = row.providers(taking: multiplier)
+            if !ids.isEmpty {
+                LabeledContent(multiplierText(multiplier) + " · \(ids.count)",
+                               value: ids.compactMap { snapshot.names[$0] }.joined(separator: ", "))
+            }
+        }
+    }
+
+    private func utility(_ snapshot: TeamSnapshot) -> some View {
+        Section("Team utility") {
+            ForEach(UtilityRole.allCases, id: \.self) { role in
+                let providers = snapshot.roles[role] ?? [:]
+                DisclosureGroup {
+                    evidence(providers, stab: [:], snapshot: snapshot)
+                } label: { LabeledContent(role.label, value: "\(providers.count)") }
+            }
+        }
+    }
+
+    private func assumptions(_ report: TeamReport) -> some View {
+        let snapshot = report.base
+        return Section("Model assumptions") {
+            if weakness { Text(MatchupResolver.assumptions) }
+            else { Text(TeamAnalyzer.assumptions) }
+            Text("Analysis \(report.analysisVersion) · Catalog \(report.catalogRevision.suffix(10))")
+            ForEach(snapshot.excludedMoves.indices, id: \.self) {
+                Text("Excluded move · " + snapshot.excludedMoves[$0])
+            }
+        }.font(.footnote)
     }
 
     @ViewBuilder private func evidence(_ moves: [UUID: [String]], stab: [UUID: [String]], snapshot: TeamSnapshot) -> some View {

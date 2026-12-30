@@ -71,14 +71,7 @@ struct BuilderView: View {
             BuilderComparison(workspace: workspace, intent: intent)
         }
         .plannerCover(item: $planning) { session in
-            NavigationStack {
-                if (4...5).contains(session.original.members.count) &&
-                    !(session.original.members.count == 5 && workspace.retainedAdaptive != nil) {
-                    TwoPickView(workspace: workspace, session: session) { planning = nil }
-                } else {
-                    AdaptiveView(workspace: workspace, close: { planning = nil })
-                }
-            }
+            PlannerDestination(workspace: workspace, session: session) { planning = nil }
         }
         .plannerSheet(item: $route) { sheet in
             switch sheet {

@@ -268,8 +268,11 @@ private struct CorePreview: View {
                     catch { workspace.message = error.localizedDescription; supportPreview = nil }
                 }
             } else {
-                ContentUnavailableView("Comparison changed", systemImage: "arrow.clockwise",
-                                       description: Text("Return to the latest partner ideas."))
+                ContentUnavailableView {
+                    Label("Comparison changed", systemImage: "arrow.clockwise")
+                } actions: {
+                    Button("Return to partner ideas") { supportPreview = nil }
+                }
             }
         }
         .alert("Couldn’t save changes", isPresented: Binding(get: { error != nil },

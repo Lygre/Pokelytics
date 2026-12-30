@@ -48,6 +48,25 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         capture(app, "Set editor")
         app.typeKey("s", modifierFlags: .command)
+        let window = app.windows.firstMatch
+        let frame = window.frame
+        // macOS may restore the narrower frame from the previous test run.
+        if frame.width > 1000 {
+            let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+                .withOffset(CGVector(dx: -3, dy: -3))
+            corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -270, dy: -105)))
+            XCTAssertLessThan(window.frame.width, frame.width)
+        }
+        capture(app, "Narrow editor")
+        XCTAssertTrue(field.isHittable)
+        app.typeKey("2", modifierFlags: .command)
+        XCTAssertTrue(app.descendants(matching: .any)["coverage-table"].firstMatch.waitForExistence(timeout: 12))
+        capture(app, "Coverage")
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(app.descendants(matching: .any)["weakness-table"].firstMatch.waitForExistence(timeout: 12))
+        capture(app, "Weakness")
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
         app.typeKey("e", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.buttons["save-export-file"].firstMatch.waitForExistence(timeout: 8))
         app.typeKey(.escape, modifierFlags: [])

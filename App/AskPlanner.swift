@@ -70,7 +70,7 @@ extension AdaptivePlanner {
             draft = goals
         case .search:
             // A spoken search on changed goals still needs the Search button.
-            response = current ? "These results already use the reviewed goals." : "Review the requirements, then tap Search or Refresh."
+            response = current ? "These results already use the reviewed goals." : "Review the requirements, then choose Search or Refresh."
         case .favorite(let id):
             guard workspace.team.members.isEmpty, let build = catalog.sets.first(where: { $0.id == id && $0.validated }) else { return }
             sheet = .favorite(build, live)
