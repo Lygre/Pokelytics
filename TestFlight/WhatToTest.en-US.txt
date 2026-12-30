@@ -1,0 +1,5 @@
+Try Pokélytics on iPhone, iPad and Mac. Start with a disposable team. Import it, compare plans, apply an edit, undo it and relaunch offline. On Mac, try importing and exporting a Showdown file. Pin and unpin Corviknight in Threats.
+
+Sync starts off. Use a dedicated test iCloud account and synthetic teams only. Enabling sync may upload your saved history, deletions and drafts. Enable it separately on each device and confirm Production appears. Sync a draft between devices, then edit independently offline and check that both versions survive when you reconnect. Pause sync and confirm local editing still works.
+
+Report your platform, OS version, build and the steps to reproduce any problem. Keep private teams and account details out of reports.

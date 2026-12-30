@@ -1,5 +1,13 @@
 name: Verify rebuild
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [development, testflight, main]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  workflow_dispatch:
+concurrency:
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -17,6 +25,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: Test release checks without signing or network access
+        run: python3 -m unittest discover -s ci_scripts
       - name: Test the committed offline snapshot
         run: |
           python3 Tools/Catalog/check.py
@@ -111,3 +121,20 @@ jobs:
         with:
           name: results-macOS
           path: ${{ runner.temp }}/MacTests.xcresult
+
+  release:
+    name: Release integrity
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'main'
+    needs: [package, simulator, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all verification jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release source, tag, sign-off and resulting tree
+        run: python3 ci_scripts/release.py check-pr
