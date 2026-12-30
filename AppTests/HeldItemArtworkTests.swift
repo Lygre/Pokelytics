@@ -1,5 +1,5 @@
+import CoreGraphics
 import PokelyticsCore
-import UIKit
 import XCTest
 @testable import Pokelytics
 
@@ -15,7 +15,7 @@ final class HeldItemArtworkTests: XCTestCase {
         let rgba = try XCTUnwrap(sample.data).assumingMemoryBound(to: UInt8.self)
         for item in catalog.items.values {
             XCTAssertEqual(catalog.heldItem(item.id)?.id, item.id)
-            let pixels = try XCTUnwrap(HeldItemArtwork.image(for: item.id)?.cgImage, item.name)
+            let pixels = try XCTUnwrap(HeldItemArtwork.image(for: item.id), item.name)
             sample.clear(bounds)
             sample.draw(pixels, in: bounds)
             XCTAssertTrue((0..<1024).contains { rgba[$0 * 4 + 3] > 100 }, item.name)

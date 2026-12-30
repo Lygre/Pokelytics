@@ -81,7 +81,7 @@ struct EditPlanPreview: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Review edits").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Review edits").inlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 VStack {
@@ -226,7 +226,7 @@ struct MoveImpactPreview: View {
                 }
             }
             .navigationTitle("Review move")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 VStack {

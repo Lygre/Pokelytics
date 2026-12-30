@@ -19,7 +19,7 @@ enum ReviewApple {
 
     static var device: (any StrategyReviewClient)? {
         #if compiler(>=6.2) && canImport(FoundationModels) && !POKELYTICS_NO_FOUNDATION_MODELS
-        if #available(iOS 26.0, *), !offline {
+        if #available(iOS 26.0, macOS 26.0, *), !offline {
             return DeviceReviewClient()
         }
         #endif
@@ -30,7 +30,7 @@ enum ReviewApple {
         #if POKELYTICS_PCC && compiler(>=6.4) && canImport(FoundationModels) && !POKELYTICS_NO_FOUNDATION_MODELS && os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
         // The shared scheme verifies the actual signature after CodeSign. An
         // availability check alone cannot detect a missing managed entitlement.
-        if #available(iOS 27.0, *), !offline, Bundle.main.bundleIdentifier == "app.pokelytics.rebuild" {
+        if #available(iOS 27.0, macOS 27.0, *), !offline, Bundle.main.bundleIdentifier == "app.pokelytics.rebuild" {
             return CloudReviewClient.shared
         }
         #endif
@@ -45,7 +45,7 @@ enum ReviewApple {
 #if compiler(>=6.2) && canImport(FoundationModels) && !POKELYTICS_NO_FOUNDATION_MODELS
 import FoundationModels
 
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 @Generable
 private struct GeneratedComparison {
     @Guide(description: "The qualifying alternative.", .anyOf(["A", "B", "C"]))
@@ -58,21 +58,21 @@ private struct GeneratedComparison {
     var cost: [String]
 }
 
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 @Generable
 private struct GeneratedCap {
     @Guide(description: "ID of a verified example.", .anyOf(["w1", "w2"]))
     var example: String
 }
 
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 @Generable
 private struct GeneratedClarification {
     @Guide(.anyOf(["missingBaseline", "ambiguousMove", "ambiguousPlan", "ambiguousMetric", "missingEvidence"]))
     var reason: String
 }
 
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 @Generable
 private enum GeneratedReview {
     case compare(GeneratedComparison)
@@ -93,7 +93,7 @@ private enum GeneratedReview {
 
 /// Both clients get the exact preview bytes, fresh context and no tools.
 /// Never forward model prose, transcripts or diagnostic text to the UI.
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 private struct DeviceReviewClient: StrategyReviewClient {
     func preflight() async throws -> ReviewReadiness {
         try Task.checkCancellation()
@@ -123,11 +123,11 @@ private struct DeviceReviewClient: StrategyReviewClient {
     }
 }
 
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 private func reviewFailure(_ error: Error) -> ReviewFailure {
     if let known = error as? ReviewFailure { return known }
     #if compiler(>=6.4)
-    if #available(iOS 27.0, *) {
+    if #available(iOS 27.0, macOS 27.0, *) {
         if let error = error as? LanguageModelError {
             switch error {
             case .contextSizeExceeded: return .overflow
@@ -160,7 +160,7 @@ private func reviewFailure(_ error: Error) -> ReviewFailure {
 }
 
 #if POKELYTICS_PCC && compiler(>=6.4) && os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
-@available(iOS 27.0, *)
+@available(iOS 27.0, macOS 27.0, *)
 private actor CloudReviewClient: StrategyReviewClient {
     typealias Model = PrivateCloudComputeLanguageModel
     static let shared = CloudReviewClient()

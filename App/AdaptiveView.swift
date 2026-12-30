@@ -107,7 +107,7 @@ struct AdaptiveView: View {
                 }
             }
             .navigationTitle(model.mode == .finish ? "Explore finishes" : model.mode.rawValue)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") {
                     if closeAfterFifth && model.workspace.team.members.count == 5 { close() }
@@ -120,7 +120,7 @@ struct AdaptiveView: View {
                 }
             }
         }
-        .sheet(item: $model.sheet) { sheet in display(sheet) }
+        .plannerSheet(item: $model.sheet, wide: true) { sheet in display(sheet) }
         .modifier(ReviewPresentation(model: model, fromComparison: false))
         .onChange(of: model.learning.revision) {
             if model.current { model.clearDiscussion() }
@@ -402,7 +402,7 @@ struct ComparisonView: View {
                 } else { Text("This comparison expired. Refresh and choose two plans.") }
             }
             .navigationTitle("Compare plans")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { Button("Done") { dismiss() } }
         }
         .modifier(ReviewPresentation(model: model, fromComparison: true))

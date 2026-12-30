@@ -98,7 +98,7 @@ struct SpeciesBrowser: View {
                 }
                 if rows.isEmpty { Text("No species match this search.") }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+            .searchable(text: $query, placement: .catalogSearch,
                         prompt: "Species or form")
             .navigationTitle("Choose species")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -185,10 +185,10 @@ struct SetEditor: View {
                     Button("Cancel", role: .cancel) {}
                 }
                 .navigationTitle(set.nickname ?? catalog.effectiveSpecies(for: set)?.name ?? set.species)
-                .navigationBarTitleDisplayMode(.inline)
+                .inlineNavigationTitle()
                 .toolbar {
                     if actions != nil && workspace.canUndo {
-                        ToolbarItem(placement: .topBarTrailing) {
+                        ToolbarItem(placement: .primaryAction) {
                             Button { workspace.undo() } label: {
                                 Label("Undo last edit", systemImage: "arrow.uturn.backward")
                             }
@@ -196,7 +196,7 @@ struct SetEditor: View {
                         }
                     }
                 }
-                .sheet(item: $sheet) { route in modal(route, set: set) }
+                .plannerSheet(item: $sheet) { route in modal(route, set: set) }
             }
         }
     }
@@ -497,7 +497,7 @@ private struct ExactNumber: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(title, text: $text).keyboardType(.numberPad)
+                TextField(title, text: $text).numberPadInput()
                 HStack {
                     Button("−\(stride)") { if let n = Int(text), valid(n), valid(n - stride) { text = String(n - stride) } }
                         .disabled(Int(text).map { !valid($0) || !valid($0 - stride) } ?? true)
@@ -542,7 +542,7 @@ private struct EffectPicker: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(row.name).fontWeight(.medium)
                                 Text(row.effect.isEmpty ? "Effect unavailable" : row.effect)
-                                    .font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                    .font(.subheadline).foregroundStyle(Color.secondary)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -571,7 +571,7 @@ private struct MoveKind: View {
         TypeBadge(move.type)
         Text(move.category.rawValue.capitalized)
             .font(.caption)
-            .foregroundStyle(Color(uiColor: .secondaryLabel))
+            .foregroundStyle(Color.secondary)
     }
 }
 
@@ -631,7 +631,7 @@ private struct MovePicker: View {
             }
             .searchable(text: $query, prompt: "Move name")
             .navigationTitle("Move \(slot + 1)")
-            .sheet(item: $impact) { preview in
+            .plannerSheet(item: $impact) { preview in
                 MoveImpactPreview(workspace: workspace, preview: preview) {
                     impact = nil
                     dismiss()

@@ -55,7 +55,7 @@ struct ThreatView: View {
         List {
             Section {
                 TextField("Name, alias or typing", text: $query)
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().noAutocapitalization()
                     .accessibilityIdentifier("threat-search")
                 Picker("Opponent source", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
@@ -109,9 +109,9 @@ struct ThreatView: View {
             }
         }
         .navigationTitle("Threats")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .scrollDismissesKeyboard(.interactively)
-        .sheet(isPresented: $paste) {
+        .plannerSheet(isPresented: $paste) {
             OpponentPaste(catalog: catalog) { select($0) }
         }
         .task(id: input) {
@@ -326,7 +326,7 @@ struct ThreatDetail: View {
                                 } label: {
                                     VStack(alignment: .leading) {
                                         Text(build.purpose)
-                                        SetSummary(set: build.set, catalog: catalog).font(.footnote).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                        SetSummary(set: build.set, catalog: catalog).font(.footnote).foregroundStyle(Color.secondary)
                                     }
                                 }
                                 .accessibilityIdentifier("threat-variant-" + build.id)
@@ -338,7 +338,7 @@ struct ThreatDetail: View {
             } else { ProgressView("Checking opponent") }
         }
         .navigationTitle(target.name(catalog: catalog))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .onAppear { model.select(target) }
     }
 

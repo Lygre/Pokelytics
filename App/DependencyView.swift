@@ -38,7 +38,7 @@ struct DependencyView: View {
             }
         }
         .navigationTitle("Dependencies")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .onAppear { benched = initial }
         .task(id: BenchInput(id: benched, report: input)) {
             guard let id = benched else { delta = nil; return }

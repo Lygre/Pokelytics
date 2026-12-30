@@ -40,7 +40,7 @@ struct SpeedView: View {
             Section {
                 Toggle("Trick Room", isOn: $model.trickRoom)
                 TextField("Manual benchmark", text: $benchmark)
-                    .keyboardType(.numberPad)
+                    .numberPadInput()
                     .accessibilityIdentifier("speed-benchmark")
                     .onChange(of: benchmark) { _, text in
                         model.benchmark = Int(text).flatMap { (1...10000).contains($0) ? $0 : nil }
@@ -74,9 +74,9 @@ struct SpeedView: View {
             } else { ProgressView("Comparing Speed") }
         }
         .navigationTitle("Speed")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .scrollDismissesKeyboard(.interactively)
-        .sheet(item: $focused) { source in
+        .plannerSheet(item: $focused) { source in
             switch source {
             case .member(let id):
                 SpeedControls(value: Binding(get: { model.speed[id] ?? .init() },
@@ -165,7 +165,7 @@ private struct SpeedControls: View {
                 Button("Clear conditions") { value = .init() }
             }
             .navigationTitle("Speed conditions")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }

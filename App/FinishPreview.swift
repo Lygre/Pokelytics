@@ -45,7 +45,7 @@ struct FinishPreview: View {
                 }
             }
             .navigationTitle(pair.first == nil ? "Preview sixth" : "Preview pair")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.accessibilityIdentifier("pair-cancel")

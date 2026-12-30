@@ -60,7 +60,7 @@ struct SavePlans: View {
             catch { failure = error.localizedDescription }
         }
         .accessibilityIdentifier(rows.count == 2 ? "adaptive-copies" : "adaptive-single-copy")
-        .sheet(item: $copies) { receipt in
+        .plannerSheet(item: $copies) { receipt in
             ConfirmCopies(model: model, receipt: receipt)
         }
         .alert("Couldn’t prepare copies", isPresented: .init(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
@@ -89,7 +89,7 @@ struct ConfirmCopies: View {
                 } else { Text("This selection changed. Close and review the plans again.") }
             }
             .navigationTitle("Review copies")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

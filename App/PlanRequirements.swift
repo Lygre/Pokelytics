@@ -65,7 +65,7 @@ struct AdaptiveRequirements: View {
                             Text("Above").tag(false)
                             Text("At least").tag(true)
                         }
-                        TextField("Speed threshold", value: $fast.threshold, format: .number.grouping(.never)).keyboardType(.numberPad)
+                        TextField("Speed threshold", value: $fast.threshold, format: .number.grouping(.never)).numberPadInput()
                     }
                 } footer: {
                     Text("Requires the specified Speed and an equipped ordinary special damaging move. Uncertain moves cannot meet this condition.")
@@ -74,7 +74,7 @@ struct AdaptiveRequirements: View {
                 Button("Clear all requirements") { goals = .init() }
             }
             .navigationTitle("Review goals")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -85,7 +85,7 @@ struct AdaptiveRequirements: View {
                     }.disabled(goals.fastSpecial != nil && !(0...9999).contains(fast.threshold))
                 }
             }
-            .sheet(isPresented: $editing) {
+            .plannerSheet(isPresented: $editing) {
                 CompletionGoalsView(workspace: model.workspace, goals: goals.completion,
                                     save: { goals.completion = $0 }, includeSlots: !model.mode.single)
             }

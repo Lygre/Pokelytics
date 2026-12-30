@@ -2,7 +2,9 @@ import Foundation
 import PokelyticsCore
 import SwiftData
 import SwiftUI
+#if os(iOS)
 import UIKit
+#endif
 import XCTest
 @testable import Pokelytics
 
@@ -63,8 +65,13 @@ private struct Evaluation: Codable {
     @MainActor init(_ engine: ReviewEngine) {
         self.engine = engine
         model = engine.model
+        #if os(macOS)
+        os = ProcessInfo.processInfo.operatingSystemVersionString
+        family = "Mac"
+        #else
         os = UIDevice.current.systemVersion
         family = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
         #if targetEnvironment(simulator)
         simulator = true
         #else
@@ -341,15 +348,18 @@ final class ReviewEvaluationTests: XCTestCase {
 
     private func generate(_ engine: ReviewEngine, session: StrategyReviewSession, timer: ReviewTimer,
                           request: ReviewRequest, label: String) async throws {
+        #if os(iOS)
         var presentation: UIViewController?
+        defer { presentation?.dismiss(animated: false) }
+        #endif
         defer {
-            presentation?.dismiss(animated: false)
             if session.busy { session.cancel() }
         }
         if engine == .device {
             timer.start()
             session.onDevice()
         } else {
+            #if os(iOS)
             guard engine == .pcc, session.canSend,
                   let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                     .first(where: { $0.activationState == .foregroundActive }),
@@ -361,10 +371,18 @@ final class ReviewEvaluationTests: XCTestCase {
             controller.modalPresentationStyle = .fullScreen
             presentation = controller
             host.present(controller, animated: false)
+            #else
+            throw XCTSkip("PCC evaluation requires a provisioned iOS device.")
+            #endif
         }
         while session.busy || session.phase == .preview || session.phase == .confirmLimit {
             if session.phase == .confirmLimit { timer.pause() }
-            guard UIApplication.shared.applicationState == .active, session.current else {
+            #if os(iOS)
+            let active = UIApplication.shared.applicationState == .active
+            #else
+            let active = true
+            #endif
+            guard active, session.current else {
                 timer.stopped = true
                 session.cancel()
                 break
@@ -391,6 +409,7 @@ final class ReviewEvaluationTests: XCTestCase {
     }
 }
 
+#if os(iOS)
 /// This test-only sheet is the only caller of send() in live evaluation.
 /// An environment option can show the sheet but cannot authorize a request.
 private struct TestConsent: View {
@@ -434,3 +453,4 @@ private struct TestConsent: View {
         }.padding()
     }
 }
+#endif

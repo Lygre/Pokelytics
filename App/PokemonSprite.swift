@@ -2,7 +2,6 @@ import ImageIO
 import PokelyticsCore
 import SQLite3
 import SwiftUI
-import UIKit
 
 /// A form can change without the selected set's species changing (for example, a mask).
 /// Key the image by the resolved form and just the two fields that affect its appearance.
@@ -64,22 +63,20 @@ private final class SpriteDatabase {
 actor SpriteStore {
     static let shared = SpriteStore()
     private let database = SpriteDatabase()
-    private let images = NSCache<NSString, UIImage>()
+    private let images = NSCache<NSString, CGImage>()
 
     private init() { images.totalCostLimit = 12 * 1024 * 1024 }
 
-    func image(for key: SpriteKey) -> UIImage? {
+    func image(for key: SpriteKey) -> CGImage? {
         if let image = images.object(forKey: key.cacheKey) { return image }
-        // Decode the WebP on this actor. UIKit's display preparation can reject
-        // a WebP and leave the original compressed image to decode during drawing.
+        // Decode WebP on the actor so drawing never has to decompress a sprite.
         guard !Task.isCancelled, let bytes = database?.data(for: key),
               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               let pixels = CGImageSourceCreateImageAtIndex(
                 source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
               ) else { return nil }
-        let image = UIImage(cgImage: pixels)
-        images.setObject(image, forKey: key.cacheKey, cost: pixels.bytesPerRow * pixels.height)
-        return image
+        images.setObject(pixels, forKey: key.cacheKey, cost: pixels.bytesPerRow * pixels.height)
+        return pixels
     }
 }
 
@@ -88,7 +85,7 @@ struct PokemonSprite: View {
     private let types: [PokeType]
     private let size: CGFloat
     @Environment(\.colorScheme) private var scheme
-    @State private var loaded: (key: SpriteKey, image: UIImage?)?
+    @State private var loaded: (key: SpriteKey, image: CGImage?)?
 
     init(_ species: SpeciesRecord?, set: PokemonSet? = nil, size: CGFloat = 50) {
         key = species.map { SpriteKey($0, set: set) }
@@ -107,7 +104,7 @@ struct PokemonSprite: View {
                     .padding(size * 0.035)
             }
             if let key, let loaded, loaded.key == key, let image = loaded.image {
-                Image(uiImage: image)
+                Image(decorative: image, scale: 1)
                     .renderingMode(.original)
                     .resizable().scaledToFit()
                     .shadow(color: .black.opacity(0.14), radius: size * 0.025, y: size * 0.035)

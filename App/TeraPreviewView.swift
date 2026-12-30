@@ -83,7 +83,7 @@ struct TeraPreviewView: View {
             }
         }
         .navigationTitle("Preview Tera")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .onAppear {
             if let member = input.team.members.first(where: { $0.id == initial }) { select(member) }
         }

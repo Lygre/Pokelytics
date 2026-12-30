@@ -1,9 +1,23 @@
+import CoreGraphics
 import PokelyticsCore
-import UIKit
 import XCTest
 @testable import Pokelytics
 
 final class SpriteTests: XCTestCase {
+    // Compare decoded pixels in the same color space, independent of platform
+    // image wrappers, row padding and encoded metadata.
+    private func rgba(_ image: CGImage?) throws -> Data {
+        let pixels = try XCTUnwrap(image)
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: pixels.width, height: pixels.height, bitsPerComponent: 8,
+            bytesPerRow: pixels.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setBlendMode(.copy)
+        context.draw(pixels, in: CGRect(x: 0, y: 0, width: pixels.width, height: pixels.height))
+        return Data(bytes: try XCTUnwrap(context.data), count: context.bytesPerRow * context.height)
+    }
+
     @MainActor
     func testEveryBundledFormDecodesInBothPalettes() async throws {
         let catalog = try Catalog.bundled()
@@ -21,7 +35,7 @@ final class SpriteTests: XCTestCase {
                     set.gender = gender
                     let image = await SpriteStore.shared.image(for: SpriteKey(form, set: set))
                     let label = "\(form.id), \(gender), shiny \(shiny)"
-                    let pixels = try XCTUnwrap(image?.cgImage, label)
+                    let pixels = try XCTUnwrap(image, label)
                     XCTAssertTrue((1...192).contains(pixels.width) && (1...192).contains(pixels.height), label)
                     sample.clear(bounds)
                     sample.draw(pixels, in: bounds)
@@ -42,7 +56,7 @@ final class SpriteTests: XCTestCase {
         let mask = await SpriteStore.shared.image(for: key)
         let base = try XCTUnwrap(catalog.species["ogerpon"])
         let unmasked = await SpriteStore.shared.image(for: SpriteKey(base))
-        XCTAssertNotEqual(mask?.pngData(), unmasked?.pngData())
+        XCTAssertNotEqual(try rgba(mask), try rgba(unmasked))
 
         let pikachu = try XCTUnwrap(catalog.species["pikachu"])
         var variants = Set<Data>()
@@ -50,7 +64,7 @@ final class SpriteTests: XCTestCase {
             for shiny in [false, true] {
                 let variant = PokemonSet(species: pikachu.id, gender: gender, shiny: shiny)
                 let image = await SpriteStore.shared.image(for: SpriteKey(pikachu, set: variant))
-                variants.insert(try XCTUnwrap(image?.pngData()))
+                variants.insert(try rgba(image))
             }
         }
         XCTAssertEqual(variants.count, 4)
@@ -61,6 +75,6 @@ final class SpriteTests: XCTestCase {
         female.gender = "F"
         let first = await SpriteStore.shared.image(for: SpriteKey(dragon, set: shiny))
         let second = await SpriteStore.shared.image(for: SpriteKey(dragon, set: female))
-        XCTAssertEqual(try XCTUnwrap(first?.pngData()), second?.pngData())
+        XCTAssertEqual(try rgba(first), try rgba(second))
     }
 }

@@ -144,7 +144,7 @@ struct LibraryView: View {
             }
             .navigationTitle("Saved teams")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .sheet(item: $naming) { action in
+            .plannerSheet(item: $naming) { action in
                 NavigationStack {
                     Form { TextField("Team name", text: $name) }
                         .navigationTitle(action.title)
