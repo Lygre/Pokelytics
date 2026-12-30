@@ -197,7 +197,12 @@ struct LibraryView: View {
     }
 
     private func open(_ next: Team) {
-        if workspace.open(next) { dismiss() }
+        if workspace.open(next) {
+            #if os(macOS)
+            workspace.destination = .builder
+            #endif
+            dismiss()
+        }
         else { writeError = workspace.message }
     }
 }

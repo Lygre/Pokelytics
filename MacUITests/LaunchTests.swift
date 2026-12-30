@@ -2,12 +2,57 @@ import XCTest
 
 @MainActor
 final class LaunchTests: XCTestCase {
-    func testOpensOfflineCatalog() {
+    private func launch() -> XCUIApplication {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["POKELYTICS_UI_STORE"] = UUID().uuidString
         app.launchArguments = ["-offlineCopilot"]
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["browse-sets"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["start-import"].firstMatch.waitForExistence(timeout: 15))
+        return app
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testOpensOfflineCatalog() {
+        let app = launch()
+        capture(app, "Builder")
+        let roster = app.descendants(matching: .any)["team-roster"].firstMatch
+        XCTAssertGreaterThan(roster.frame.height, app.windows.firstMatch.frame.height * 0.7)
+        app.typeKey("2", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
+            "Your roster is empty", "Your roster is empty")).firstMatch.waitForExistence(timeout: 5))
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["start-import"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testReviewImportSaveExportAndRelaunch() {
+        let app = launch()
+        app.buttons["start-import"].firstMatch.click()
+        let editor = app.descendants(matching: .any)["exchange-text"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        editor.click()
+        app.typeText("Dragonite")
+        app.buttons["import-preview"].firstMatch.click()
+        let confirm = app.buttons["confirm-import"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        if !confirm.isHittable { editor.scroll(byDeltaX: 0, deltaY: -700) }
+        confirm.click()
+        let field = app.descendants(matching: .any)["held-item"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        capture(app, "Set editor")
+        app.typeKey("s", modifierFlags: .command)
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.buttons["save-export-file"].firstMatch.waitForExistence(timeout: 8))
+        app.typeKey(.escape, modifierFlags: [])
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
     }
 }

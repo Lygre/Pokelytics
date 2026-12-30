@@ -3,13 +3,23 @@ import SwiftUI
 
 @main
 struct PokelyticsApp: App {
+    #if os(macOS)
+    @State private var workspace: Workspace?
+    #endif
+
     var body: some Scene {
         #if os(macOS)
         Window("Pokélytics", id: "teams") {
-            AppRoot()
+            AppRoot(workspace: $workspace)
                 .formStyle(.grouped)
                 .frame(minWidth: 820, minHeight: 560)
-        }.defaultSize(width: 1220, height: 800)
+        }
+        .defaultSize(width: 1220, height: 800)
+        .commands { MacCommands() }
+        Settings {
+            if let workspace { MacSettings(workspace: workspace) }
+            else { Text("Open the team library first.").padding() }
+        }
         #else
         WindowGroup { AppRoot() }
         #endif
@@ -18,17 +28,26 @@ struct PokelyticsApp: App {
 
 private struct AppRoot: View {
     @Environment(\.scenePhase) private var phase
+    #if os(macOS)
+    @Binding var workspace: Workspace?
+    #else
     @State private var workspace: Workspace?
+    #endif
     @State private var failure: String?
     @State private var attempt = 0
 
     private var storeName: String {
         #if DEBUG
-        // Each simulator journey owns one disk store, including its relaunches.
+        // Each UI journey owns a disk store, including its relaunches.
         if let name = ProcessInfo.processInfo.environment["POKELYTICS_UI_STORE"],
            let identifier = UUID(uuidString: name) {
             return "PokelyticsUITests-\(identifier.uuidString)"
         }
+        #if os(macOS)
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return "PokelyticsUnitTests-\(ProcessInfo.processInfo.globallyUniqueString)"
+        }
+        #endif
         #endif
         return "PokelyticsTeamsV1"
     }
@@ -75,6 +94,25 @@ struct TeamTabs: View {
     @Bindable var workspace: Workspace
 
     var body: some View {
+        Group {
+            #if os(macOS)
+            MacWorkspaceView(workspace: workspace)
+            #else
+            mobileTabs
+            #endif
+        }
+        // The request outlives list rows, sheets and changes in split-view width.
+        .task(id: workspace.builderSearch.token) { await workspace.refreshBuilder() }
+        .alert("Pokélytics", isPresented: Binding(
+            get: { workspace.message != nil },
+            set: { if !$0 { workspace.message = nil } }
+        )) {
+            Button("OK") { workspace.message = nil }
+        } message: { Text(workspace.message ?? "") }
+    }
+
+    #if os(iOS)
+    private var mobileTabs: some View {
         TabView(selection: $workspace.destination) {
             BuilderView(workspace: workspace)
                 .tabItem { Label("Builder", systemImage: "person.3") }
@@ -89,14 +127,6 @@ struct TeamTabs: View {
                 .tabItem { Label("Insights", systemImage: "lightbulb") }
                 .tag(Destination.insights)
         }
-        // The request outlives list rows, sheets and changes in split-view width.
-        // A new token cancels superseded work even if an edit was immediately undone.
-        .task(id: workspace.builderSearch.token) { await workspace.refreshBuilder() }
-        .alert("Pokélytics", isPresented: Binding(
-            get: { workspace.message != nil },
-            set: { if !$0 { workspace.message = nil } }
-        )) {
-            Button("OK") { workspace.message = nil }
-        } message: { Text(workspace.message ?? "") }
     }
+    #endif
 }
