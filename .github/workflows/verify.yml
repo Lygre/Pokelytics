@@ -75,7 +75,7 @@ jobs:
           path: .build/simulator/
           include-hidden-files: true
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
