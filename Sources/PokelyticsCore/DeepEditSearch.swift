@@ -3,7 +3,13 @@ import Foundation
 public enum DeepEditSearch {
     public static func run(_ request: EditRequest, catalog: Catalog, budget: SearchBudget = .init(),
                            progress: @Sendable (SearchProgress) -> Void = { _ in }) async throws -> EditReport {
-        var search = try EditEvaluation(request, catalog: catalog)
+        try search(request, catalog: catalog, budget: budget, shortlists: nil, observe: nil, progress: progress)
+    }
+
+    package static func search(_ request: EditRequest, catalog: Catalog, budget: SearchBudget,
+                               shortlists: EditShortlists?, observe: ((EditTraceEvent) -> Void)?,
+                               progress: @Sendable (SearchProgress) -> Void = { _ in }) throws -> EditReport {
+        var search = try EditEvaluation(request, catalog: catalog, observe: observe)
         if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
         let within = budget.states - min(10_000, budget.states / 5 * 2)
         var lists = [[EditOption]]()
@@ -17,12 +23,17 @@ public enum DeepEditSearch {
             atomic.formUnion(singles.map(\.edit))
             // Deep has a wider shortlist. Only exclude pairs actually examined by Quick.
             var quick = search
-            quickPairs.formUnion(quick.shortlist(singles, limit: 12).map(\.edit))
+            let pairs = quick.shortlist(singles, limit: 12)
+            quickPairs.formUnion(pairs.map(\.edit))
+            observe?(.quickPairs(member.id, keys: pairs.map(\.edit.key)))
             // Divide the remaining within-member allowance fairly. Unused capacity rolls forward.
             let allocation = (within - search.progress.composed) / (search.unlocked.count - index)
+            observe?(.allocation(member.id, attempts: allocation))
             let builds = try compose(member, from: singles, search: &search, budget: budget,
-                                     limit: search.progress.composed + allocation, progress: progress)
-            let alternatives = search.shortlist(builds, limit: budget.perMember)
+                                     shortlists: shortlists, limit: search.progress.composed + allocation, progress: progress)
+            let alternatives = search.shortlist(builds, limit: shortlists?.final ?? budget.perMember,
+                                                selecting: shortlists?.selectFinal)
+            observe?(.finalList(member.id, keys: alternatives.map(\.edit.key)))
             search.progress.shortlisted += alternatives.count
             lists.append(alternatives)
         }
@@ -34,6 +45,7 @@ public enum DeepEditSearch {
                 for option in [nil] + list.map(Optional.some) {
                     try Task.checkCancellation()
                     guard search.progress.composed < budget.states else {
+                        observe?(.globalLimit(depth: index + 1))
                         search.progress.pruned += 1
                         break outer
                     }
@@ -41,6 +53,8 @@ public enum DeepEditSearch {
                     if search.progress.composed.isMultiple(of: 128) { progress(search.progress) }
                     var options = path.options
                     if let option { options.append(option) }
+                    observe?(.cross(depth: index + 1, key: options.map(\.edit.key).sorted().joined(separator: ";"),
+                                    unchanged: option == nil))
                     search.progress.depth = max(search.progress.depth, options.count)
                     // An unchanged suffix is a complete roster too. Evaluate it immediately
                     // so exhausting the budget cannot discard an already found solution.
@@ -71,6 +85,8 @@ public enum DeepEditSearch {
                 else { others.append(path) }
             }
             beam = Array((leaders + others).prefix(budget.beam))
+            observe?(.beam(depth: index + 1, leaders: leaders.count, dropped: next.count - beam.count,
+                           kept: beam.map { $0.options.map(\.edit.key).sorted().joined(separator: ";") }))
             search.progress.pruned += next.count - beam.count
             if beam.isEmpty { break }
         }
@@ -91,7 +107,7 @@ public enum DeepEditSearch {
     }
 
     private static func compose(_ member: Member, from singles: [EditOption], search: inout EditEvaluation,
-                                budget: SearchBudget, limit: Int,
+                                budget: SearchBudget, shortlists: EditShortlists?, limit: Int,
                                 progress: @Sendable (SearchProgress) -> Void) throws -> [EditOption] {
         let reverse = search.request.context.scenario.trickRoom
         let speedGoal = search.request.objectives.contains { if case .speed = $0.metric { true } else { false } }
@@ -99,6 +115,7 @@ public enum DeepEditSearch {
         var choices = [EditOption]()
         for field in grouped.keys.sorted(by: { $0.index < $1.index }) {
             guard let bucket = grouped[field] else { continue }
+            let start = choices.count
             if speedGoal && (field == .nature || field == .evs || field == .item) {
                 let fastest = bucket.sorted {
                     if $0.speed != $1.speed {
@@ -112,6 +129,8 @@ public enum DeepEditSearch {
             } else {
                 choices += search.shortlist(bucket, limit: budget.perField)
             }
+            search.observe?(.field(member.id, index: field.index, input: bucket.count,
+                                   kept: choices[start...].map(\.edit.key)))
         }
         guard budget.fields >= 2 else { return singles }
         // Visit nature + training before expensive move products, even if
@@ -123,7 +142,7 @@ public enum DeepEditSearch {
         }
         var builds = singles
         var seen = Set(singles.map(\.edit.proposed))
-        for _ in 2...budget.fields {
+        for depth in 2...budget.fields {
             var next: [EditOption] = []
             for partial in frontier {
                 let last = partial.edit.fields.map(\.index).max() ?? -1
@@ -131,6 +150,7 @@ public enum DeepEditSearch {
                     guard let field = choice.edit.fields.first, field.index > last else { continue }
                     try Task.checkCancellation()
                     guard search.progress.composed < limit else {
+                        search.observe?(.localLimit(member.id, depth: depth))
                         search.progress.pruned += 1
                         return builds + next
                     }
@@ -138,17 +158,30 @@ public enum DeepEditSearch {
                     if search.progress.composed.isMultiple(of: 128) { progress(search.progress) }
                     var combined = partial.edit.proposed
                     field.project(choice.edit.proposed, onto: &combined)
-                    guard seen.insert(combined).inserted,
-                          let edit = MemberEdit(member: member, proposed: combined, catalog: search.catalog),
+                    let duplicate = !seen.insert(combined).inserted
+                    guard !duplicate, let edit = MemberEdit(member: member, proposed: combined, catalog: search.catalog),
                           search.request.permits(edit, catalog: search.catalog),
                           TeamValidator.issues(Team(members: [Member(id: member.id, set: combined)]),
-                                               catalog: search.catalog).allSatisfy({ $0.severity == .warning }) else { continue }
+                                               catalog: search.catalog).allSatisfy({ $0.severity == .warning }) else {
+                        // Disambiguate an attempted bundle collision from a local
+                        // limit at the very same depth. Only observers need the key.
+                        search.observe?(.within(member.id, depth: depth,
+                            key: duplicate ? MemberEdit(member: member, proposed: combined, catalog: search.catalog)?.key : nil,
+                            duplicate: duplicate, satisfying: false))
+                        continue
+                    }
                     search.progress.generated += 1
-                    next.append(search.option(edit))
+                    let option = search.option(edit)
+                    next.append(option)
+                    search.observe?(.within(member.id, depth: depth, key: edit.key,
+                                            duplicate: false, satisfying: search.satisfies(option)))
                 }
             }
             builds += next
-            frontier = search.shortlist(next, limit: budget.perMember)
+            frontier = search.shortlist(next, limit: shortlists?.frontier ?? budget.perMember,
+                                        selecting: depth < budget.fields ? shortlists?.selectFrontier : nil,
+                                        choices: choices)
+            search.observe?(.frontier(member.id, depth: depth, keys: frontier.map(\.edit.key)))
             if frontier.isEmpty { break }
         }
         return builds

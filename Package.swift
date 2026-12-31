@@ -12,7 +12,9 @@ let package = Package(
     targets: [
         .systemLibrary(name: "CSQLite", pkgConfig: "sqlite3", providers: [.apt(["libsqlite3-dev"])]),
         .target(name: "PokelyticsCore", dependencies: ["CSQLite"], resources: [.process("Resources")]),
-        .executableTarget(name: "RecommendationBenchmark", dependencies: ["PokelyticsCore"]),
+        .target(name: "EditBenchmarkSupport", dependencies: ["PokelyticsCore"]),
+        .executableTarget(name: "RecommendationBenchmark", dependencies: ["PokelyticsCore", "EditBenchmarkSupport"]),
+        .testTarget(name: "EditBenchmarkSupportTests", dependencies: ["PokelyticsCore", "EditBenchmarkSupport"]),
         .executableTarget(name: "PokelyticsCodecCheck", dependencies: ["PokelyticsCore"]),
         .testTarget(name: "PokelyticsCoreTests", dependencies: ["PokelyticsCore"], resources: [.copy("Fixtures")])
     ]

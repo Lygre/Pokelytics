@@ -1,5 +1,6 @@
 import Foundation
 import PokelyticsCore
+import EditBenchmarkSupport
 #if canImport(Darwin)
 import Darwin
 #else
@@ -15,8 +16,17 @@ struct Benchmark {
 
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if let subcommand = arguments.first, ["quality", "replay", "timing"].contains(subcommand) {
+            do {
+                try await EditBench.run(arguments, machine: host, peakRSS: { try peakRSS() })
+            } catch {
+                FileHandle.standardError.write(Data("Edit benchmark failed · \(error)\n".utf8))
+                exit(1)
+            }
+            return
+        }
         guard arguments.isEmpty || arguments == ["--lookahead"] || arguments == ["--adaptive"] else {
-            throw Failure("Usage: RecommendationBenchmark [--lookahead | --adaptive]")
+            throw Failure("Usage: RecommendationBenchmark [--lookahead | --adaptive | quality | replay | timing]")
         }
         let environment = ProcessInfo.processInfo.environment
         guard let runs = Int(environment["POKELYTICS_BENCHMARK_RUNS"] ?? "30"), runs > 0 else {

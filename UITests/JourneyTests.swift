@@ -56,7 +56,7 @@ final class JourneyTests: XCTestCase {
 
     // A split view has independently scrolling sidebar and detail panes.
     enum Pane { case sheet, roster, editor, exchange, proposal, centered }
-    func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true,
+    func scroll(until element: XCUIElement, pane: Pane = .sheet, upward: Bool = true, fullyVisible: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
         let isWide = app.frame.width > 700
         var x: CGFloat = isWide && pane == .roster ? 0.18 : isWide && pane == .editor ? 0.75 : 0.50
@@ -83,7 +83,7 @@ final class JourneyTests: XCTestCase {
             // past the suggestion. Sweep back down if searching up missed it.
             var swipeUp = upward || (pane == .roster && step >= 8)
             if element.exists {
-                if element.isHittable { return }
+                if element.isHittable && (!fullyVisible || app.frame.contains(element.frame)) { return }
                 // Builder's recommendation and planner controls can leave the
                 // first roster cell underneath the tab bar, even at the top.
                 // Follow the cell once it is laid out instead of overscrolling.
@@ -97,9 +97,9 @@ final class JourneyTests: XCTestCase {
         XCTFail("Expected a visible control: \(element)", file: file, line: line)
     }
 
-    func tap(_ identifier: String, pane: Pane = .sheet) {
+    func tap(_ identifier: String, pane: Pane = .sheet, fullyVisible: Bool = false) {
         let element = app.buttons[identifier].firstMatch
-        scroll(until: element, pane: pane)
+        scroll(until: element, pane: pane, fullyVisible: fullyVisible)
         if !element.isEnabled {
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: element)
             wait(for: [enabled], timeout: 5)
@@ -283,7 +283,13 @@ final class JourneyTests: XCTestCase {
     func testBrowseAnotherBuildFromAnOpenSlot() throws {
         launch()
         try importFixture("ground-trio")
+        // On compact devices the asynchronous recommendation replaces a
+        // progress row above the roster. Let it settle before scrolling.
+        if app.frame.width <= 700 {
+            scroll(until: app.buttons["suggested-build"].firstMatch, pane: .roster, upward: false)
+        }
         tap("browse-sets", pane: .roster)
+        XCTAssertTrue(app.navigationBars["Set library"].firstMatch.waitForExistence(timeout: 10))
         let search = app.searchFields.firstMatch
         if !search.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
             app.buttons["Search"].firstMatch.tap()
@@ -304,13 +310,28 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(text.contains("Kingambit"))
     }
 
+    private func openKeepMySix() {
+        tab("Insights")
+        let quick = app.buttons["run-quick"].firstMatch
+        if quick.waitForExistence(timeout: 2), quick.isHittable { return }
+        // Insights can restore an earlier scroll position. Confirm that the
+        // goal controls replaced swap results before searching down the list.
+        let keep = app.segmentedControls.buttons["Keep My Six"].firstMatch
+        scroll(until: keep, upward: false)
+        if !keep.isSelected { keep.tap() }
+        let target = app.steppers.firstMatch
+        if !target.waitForExistence(timeout: 4), keep.exists, !keep.isSelected {
+            keep.tap()
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+    }
+
     func testDeepSpeedPreviewThenCancel() throws {
         app.launchEnvironment["POKELYTICS_DRAGON_POOL"] = "1"
         launch()
         try importFixture("ground-six", bulkyDragonite: true)
         let original = exportText()
-        tab("Insights")
-        app.segmentedControls.buttons["Keep My Six"].tap()
+        openKeepMySix()
         tap("run-deep")
         tap("deep-plan-0")
         let speed = app.descendants(matching: .any).matching(identifier: "active-speed-dragonite").firstMatch
@@ -329,21 +350,7 @@ final class JourneyTests: XCTestCase {
         try importFixture("ground-six")
         let original = exportText()
         func applyPair(capturePreview: Bool = false) {
-            tab("Insights")
-            let quick = app.buttons["run-quick"].firstMatch
-            if !quick.waitForExistence(timeout: 2) || !quick.isHittable {
-                // Insights can restore the previous results' scroll position
-                // after Undo. Start from the picker before looking down the
-                // list, and wait for the goal controls to replace swap results.
-                let keep = app.segmentedControls.buttons["Keep My Six"].firstMatch
-                scroll(until: keep, upward: false)
-                if !keep.isSelected { keep.tap() }
-                let target = app.steppers.firstMatch
-                if !target.waitForExistence(timeout: 4), keep.exists, !keep.isSelected {
-                    keep.tap()
-                }
-                XCTAssertTrue(target.waitForExistence(timeout: 8))
-            }
+            openKeepMySix()
             tap("run-quick")
             let plan = app.buttons["quick-plan-0"].firstMatch
             scroll(until: plan)
