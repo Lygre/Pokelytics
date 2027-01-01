@@ -82,10 +82,18 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 }
 
 public struct DamageRange: Codable, Equatable, Sendable {
+    struct Outcome: Codable, Equatable, Sendable {
+        let hp: Int
+        let consumed: Bool
+    }
+
     public let minimum, maximum, hp, maxHP: Int
     public let protected: Bool
     let rolls: [Int]?
     let contactHits: Int?
+    let outcomes: [Outcome]?
+    let consumedItem: String?
+
     public init(minimum: Int, maximum: Int, hp: Int, maxHP: Int, protected: Bool = false) {
         self.minimum = minimum
         self.maximum = maximum
@@ -94,13 +102,18 @@ public struct DamageRange: Codable, Equatable, Sendable {
         self.protected = protected
         rolls = nil
         contactHits = nil
+        outcomes = nil
+        consumedItem = nil
     }
-    public var survives: Bool { maximum < hp }
-    public var guaranteesKO: Bool { minimum >= hp }
+    public var survives: Bool { outcomes?.allSatisfy { $0.hp > 0 } ?? (maximum < hp) }
+    public var guaranteesKO: Bool { outcomes?.allSatisfy { $0.hp == 0 } ?? (minimum >= hp) }
     var display: String {
         let percent = String(format: "%.1f–%.1f%%", Double(minimum) * 100 / Double(maxHP), Double(maximum) * 100 / Double(maxHP))
-        let remaining = "\(max(0, hp - maximum))–\(max(0, hp - minimum))"
+        let finalHP = outcomes?.map(\.hp)
+        let remaining = "\(finalHP?.min() ?? max(0, hp - maximum))–\(finalHP?.max() ?? max(0, hp - minimum))"
+        let sometimes = outcomes?.contains { !$0.consumed } == true ? " on some rolls" : ""
         return "\(minimum)–\(maximum) damage (\(percent)) · \(hp)/\(maxHP) HP → \(remaining) HP" +
+            (consumedItem.map { " · \($0) consumed\(sometimes)" } ?? "") +
             (protected ? " · Single-hit protection" : "") +
             (contactHits.map { " · Contact damage limits the move to \($0) " + ($0 == 1 ? "hit" : "hits") } ?? "")
     }
@@ -162,6 +175,9 @@ public final class OfflineDamageCalculator: DamageCalculating, @unchecked Sendab
             }
             if let rolls = value.rolls, rolls.min() != value.minimum || rolls.max() != value.maximum {
                 throw DamageIssue("Inconsistent damage rolls.")
+            }
+            if let outcomes = value.outcomes, outcomes.isEmpty || outcomes.contains(where: { !(0...value.maxHP).contains($0.hp) }) {
+                throw DamageIssue("Invalid HP after the hit.")
             }
             if cache.count >= 4096 { cache.removeAll(keepingCapacity: true) }
             cache[request] = value

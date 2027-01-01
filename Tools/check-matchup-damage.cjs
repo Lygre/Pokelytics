@@ -256,3 +256,31 @@ for (const [item, helmet, hits] of [['Wide Lens', '', 9], ['Wide Lens', 'Rocky H
     });
 }
 console.log('Rough Skin, Rocky Helmet and Protective Pads matched the number of possible hits');
+
+const rabbit = {species: 'Azumarill', nature: 'Adamant', evs: {hp: 252, atk: 252, def: 4},
+    item: 'Sitrus Berry', ability: 'Huge Power', moves: ['Play Rough']};
+for (const roll of [0, 15]) {
+    turn(bomb, rabbit, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: 'Population Bomb', hits: 10};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        const randomizer = battle.randomizer;
+        battle.randomizer = damage => randomizer.call({trunc: battle.trunc, random() { return roll; }}, damage);
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(d.item, '');
+        assert.equal(d.hp, roll ? 85 : 15);
+        const remaining = range.outcomes.map(outcome => outcome.hp);
+        assert.equal(roll ? Math.max(...remaining) : Math.min(...remaining), d.hp);
+    });
+}
+for (const [item, initial, healed] of [['Aguav Berry', 191, 191], ['Oran Berry', 230, 119]]) {
+    turn({...reply, item}, fox, (battle, a, d) => {
+        a.hp = initial;
+        const input = {attacker: combatant(d), defender: combatant(a), move: 'Psychic'};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(a.hp, healed);
+        assert.equal(a.item, '');
+        assert.ok(range.outcomes.some(o => o.hp === a.hp && o.consumed), item);
+    });
+}
+console.log('Healing berries matched Showdown between hits and before replies');

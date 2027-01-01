@@ -107,42 +107,17 @@ extension MatchupEvaluator {
         var conditions: MatchupConditions
     }
 
-    // A berry changes both HP and the held item. Compute the two together
-    // for each attainable roll, without changing the saved set or rule.
-    private func replies(_ set: PokemonSet, after hit: DamageRange, request: DamageRequest,
-                         conditions: MatchupConditions, details: inout [String]) throws -> [Reply] {
-        let move = catalog.resolve(request.move)
-        let source = catalog.resolve(request.attacker.ability)
-        let target = catalog.resolve(request.defender.ability)
-        let ability = source == "neutralizinggas" ? "" : target
-        let unnerve = target != "neutralizinggas" && ["unnerve", "asoneglastrier", "asonespectrier"].contains(source)
-        let healBlocked = move == "psychicnoise" && ability != "shielddust" && source != "sheerforce"
-        let berry = set.item.map(catalog.resolve) == "sitrusberry" && ability != "klutz" && !unnerve && !healBlocked
-        let canEat = berry && hit.maximum > 0 && hit.hp - hit.maximum <= hit.maxHP / 2
-        if canEat && (hit.rolls == nil || ["bugbite", "pluck", "incinerate"].contains(move)) {
-            throw DamageIssue("Check Sitrus Berry consumption during \(request.move).")
-        }
+    // Pair HP with the held item on each possible roll. A berry can heal
+    // between two hits, well before the user has an opportunity to reply.
+    private func replies(_ set: PokemonSet, after hit: DamageRange, conditions: MatchupConditions) -> [Reply] {
         let endpoints = hit.minimum == hit.maximum ? [hit.maximum] : [hit.maximum, hit.minimum]
-        let rolls = canEat ? hit.rolls ?? endpoints : endpoints
-        var result = [Reply]()
-        var heals = 0
-        for damage in rolls {
+        let outcomes = hit.outcomes ?? endpoints.map { DamageRange.Outcome(hp: hit.hp - $0, consumed: false) }
+        return outcomes.map { outcome in
             var position = Reply(set: set, conditions: conditions)
-            var hp = hit.hp - damage
-            if canEat && hp <= hit.maxHP / 2 {
-                let recovery = hit.maxHP / (ability == "ripen" ? 2 : 4)
-                hp = min(hit.maxHP, hp + recovery + (ability == "cheekpouch" ? hit.maxHP / 3 : 0))
-                position.set.item = nil
-                heals += 1
-            }
-            position.conditions.own.hp = hp
-            result.append(position)
+            position.conditions.own.hp = outcome.hp
+            if outcome.consumed { position.set.item = nil }
+            return position
         }
-        if heals > 0 {
-            let qualifier = heals == result.count ? "" : " on some damage rolls"
-            details.append("Sitrus Berry restored HP and was consumed\(qualifier) before the reply.")
-        }
-        return result
     }
 
     private func answer(_ set: PokemonSet, foe: PokemonSet, rule: MatchupRule) -> CheckEvidence {
@@ -178,7 +153,7 @@ extension MatchupEvaluator {
                     || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(set.ability.map(catalog.resolve) ?? "")) {
                     return .review(prefix + "Check the change of state before the reply.")
                 }
-                positions = try replies(set, after: hit, request: request, conditions: conditions, details: &details)
+                positions = replies(set, after: hit, conditions: conditions)
             } catch { return .review(prefix + error.localizedDescription) }
         }
         var possible = [CheckEvidence]()

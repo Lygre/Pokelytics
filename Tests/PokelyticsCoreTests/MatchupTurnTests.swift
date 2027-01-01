@@ -212,6 +212,47 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(mice, rabbit, .pass)
     }
 
+    func testSitrusBerryHealsOnceBetweenHitsAndNeverRescuesAFaintedTarget() throws {
+        var rabbit = PokemonSet(species: "Azumarill", item: "Sitrus Berry", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252, def: 4), moves: ["Play Rough"])
+        let mice = PokemonSet(species: "Maushold", item: "Wide Lens", ability: "Technician",
+                              nature: "Jolly", evs: physical, moves: ["Population Bomb"])
+        let hit = try incoming(rabbit, mice, expected: .pass)
+        XCTAssertTrue(hit.details.joined().contains("15–85 HP"), "\(hit.details)")
+        XCTAssertTrue(hit.details.joined().contains("Sitrus Berry"))
+        try verify(mice, rabbit, .fail)
+        var c = MatchupConditions()
+        c.opponent.hp = 235
+        try verify(rabbit, mice, .pass, reply: true, conditions: c)
+        c.opponent.hp = 320
+        try verify(mice, rabbit, .fail, conditions: c)
+        c.opponent.hp = 319
+        try verify(mice, rabbit, .pass, conditions: c)
+        _ = try incoming(rabbit, mice, hp: 389, expected: .fail)
+        _ = try incoming(rabbit, mice, hp: 390, expected: .pass)
+        rabbit.item = nil
+        _ = try incoming(rabbit, mice, expected: .fail)
+        try verify(mice, rabbit, .pass)
+    }
+
+    func testPinchAndOranBerriesCanMoveAReplyOutOfTorrentRange() throws {
+        var singer = PokemonSet(species: "Primarina", item: "Aguav Berry", ability: "Torrent",
+                                nature: "Modest", evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        let fox = PokemonSet(species: "Delphox", ability: "Blaze", nature: "Timid",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Psychic"])
+        var c = MatchupConditions()
+        c.own.hp = 191
+        let pinch = try verify(singer, fox, .fail, reply: true, conditions: c)
+        XCTAssertTrue(pinch.details.joined().contains("Aguav Berry"))
+        singer.item = "Oran Berry"
+        c.own.hp = 229
+        try verify(singer, fox, .pass, reply: true, conditions: c)
+        c.own.hp = 230
+        try verify(singer, fox, .fail, reply: true, conditions: c)
+        singer.item = nil
+        try verify(singer, fox, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -113,6 +113,57 @@ function matchupRange(json) {
     // berry can trigger on only part of the range. Never flatten hit arrays.
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
         ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
+    const berry = recoveryBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
+    let outcomes, consumedItem;
+    if (berry && hi > 0 && d.curHP() - hi <= berry.threshold) {
+        if (['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
+            throw Error('Check berry removal during ' + data.name + '.');
+        }
+        outcomes = resolveRecovery(rolls ? [rolls] : raw, d.curHP(), d.maxHP(), berry);
+        if (outcomes.some(o => o.consumed)) consumedItem = dItem;
+    }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
-                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits});
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits,
+                           outcomes, consumedItem});
+}
+
+function recoveryBerry(item, ability, source, move, maxHP) {
+    if (['Unnerve', 'As One (Glastrier)', 'As One (Spectrier)'].includes(source)) return;
+    if (move === 'Psychic Noise' && ability !== 'Shield Dust' && source !== 'Sheer Force') return;
+    let amount, threshold = maxHP / 2;
+    switch (item) {
+    case 'Sitrus Berry': amount = Math.floor(maxHP / 4); break;
+    case 'Oran Berry': amount = 10; break;
+    case 'Aguav Berry': case 'Figy Berry': case 'Iapapa Berry': case 'Mago Berry': case 'Wiki Berry':
+        amount = Math.floor(maxHP / 3);
+        if (ability !== 'Gluttony') threshold = maxHP / 4;
+        break;
+    default: return;
+    }
+    if (ability === 'Ripen') amount *= 2;
+    if (ability === 'Cheek Pouch') amount += Math.floor(maxHP / 3);
+    return {amount, threshold};
+}
+
+// Keep one entry per attainable (HP, item) state after each hit. Combining
+// only the extreme rolls misses berries that activate on part of the range.
+function resolveRecovery(hits, initialHP, maxHP, berry) {
+    let states = [{hp: initialHP, consumed: false}];
+    for (const hit of hits) {
+        if (!Array.isArray(hit) || !hit.length || !hit.every(Number.isInteger)) {
+            throw Error('Check the individual hits and berry recovery.');
+        }
+        const next = new Map(), rolls = new Set(hit);
+        for (const state of states) {
+            for (const damage of rolls) {
+                let hp = Math.max(0, state.hp - damage);
+                const eat = !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
+                if (eat) hp = Math.min(maxHP, hp + berry.amount);
+                const consumed = state.consumed || eat;
+                next.set(hp + '/' + consumed, {hp, consumed});
+            }
+        }
+        states = [...next.values()];
+    }
+    return states;
 }
