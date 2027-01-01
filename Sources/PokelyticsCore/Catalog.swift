@@ -18,6 +18,18 @@ public struct SpeciesRecord: Codable, Sendable, Hashable, Identifiable {
     public let baseStats: Stats
     public let abilities: [String]
     public let eligible: Bool
+
+    // Keep browsing separate from legality, persisted sets and the battle-data revision.
+    fileprivate static let additionalIDs: Set<String>? = {
+        guard let url = Bundle.module.url(forResource: "species-picker", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let groups = try? JSONDecoder().decode([String: [String]].self, from: data),
+              Set(groups.keys) == ["cosmetic", "NFE", "LC"] else { return nil }
+        return Set(groups.values.joined())
+    }()
+
+    public var isRegularChoice: Bool { eligible && Self.additionalIDs?.contains(id) == false }
+
     public init(id: String, name: String, num: Int, types: [PokeType], baseStats: Stats = .zero,
                 abilities: [String] = [], eligible: Bool = true, maxHP: Int? = nil,
                 requiredItems: [String]? = nil, requiredMove: String? = nil, requiredAbility: String? = nil,
@@ -119,6 +131,16 @@ public struct Catalog: Sendable {
         return aliases[id] ?? id
     }
 
+    public func speciesChoices(matching query: String = "", eligibleOnly: Bool = true,
+                               includeAdditional: Bool = false) -> [SpeciesRecord] {
+        let term = resolve(query)
+        return species.values.filter {
+            (!eligibleOnly || $0.eligible) &&
+            (includeAdditional || SpeciesRecord.additionalIDs?.contains($0.id) == false) &&
+            (term.isEmpty || $0.id.contains(term) || $0.name.localizedCaseInsensitiveContains(query))
+        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
     /// The validator determines the starting form before checking typing and eligibility.
     public func effectiveSpecies(for set: PokemonSet) -> SpeciesRecord? {
         guard let selected = species[resolve(set.species)] else { return nil }
@@ -182,6 +204,8 @@ public struct Catalog: Sendable {
             learnsets[row[0], default: []].insert(row[1])
         }
         if complete {
+            guard let additional = SpeciesRecord.additionalIDs, !additional.isEmpty,
+                  additional.isSubset(of: species.keys) else { throw CatalogError.corrupt("species picker") }
             guard species.count >= 500, moves.count >= 400, learnsets.count >= 300, sets.count >= 120,
                   moves.values.allSatisfy({ $0.priority != nil }),
                   sets.allSatisfy({ $0.validated && !$0.role.isEmpty && !$0.strategyID.isEmpty &&

@@ -71,12 +71,11 @@ struct SpeciesBrowser: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var eligibleOnly = true
+    @State private var includeAdditional = false
 
     private var rows: [SpeciesRecord] {
-        let term = workspace.catalog.resolve(query)
-        return workspace.catalog.species.values.filter {
-            (!eligibleOnly || $0.eligible) && (term.isEmpty || $0.id.contains(term) || $0.name.localizedCaseInsensitiveContains(query))
-        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        workspace.catalog.speciesChoices(matching: query, eligibleOnly: eligibleOnly,
+                                         includeAdditional: includeAdditional)
     }
 
     private func conflict(for species: SpeciesRecord) -> String? {
@@ -90,6 +89,9 @@ struct SpeciesBrowser: View {
             List {
                 Toggle("Gen 9 OU eligible", isOn: $eligibleOnly)
                     .accessibilityIdentifier("species-eligible")
+                Toggle("Show cosmetic and unevolved forms", isOn: $includeAdditional)
+                    .accessibilityIdentifier("species-additional")
+                let rows = self.rows
                 ForEach(rows, id: \.id) { species in
                     NavigationLink {
                         List {

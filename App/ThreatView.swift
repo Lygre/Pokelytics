@@ -32,7 +32,7 @@ struct ThreatView: View {
     }
 
     private var species: [SpeciesRecord] {
-        catalog.species.values.filter { $0.eligible && matches($0) }.sorted {
+        catalog.species.values.filter { $0.isRegularChoice && matches($0) }.sorted {
             let a = counts[.types($0.types)] ?? 7, b = counts[.types($1.types)] ?? 7
             return a != b ? a < b : $0.name < $1.name
         }
@@ -41,7 +41,7 @@ struct ThreatView: View {
     private var pairs: [ThreatTarget] {
         let key = catalog.resolve(query)
         let forms: Set<ThreatTarget> = key.isEmpty ? [] : Set(catalog.species.values.compactMap { form in
-            form.eligible && form.id.contains(key) ? .types(form.types) : nil
+            form.isRegularChoice && form.id.contains(key) ? .types(form.types) : nil
         })
         return ThreatTarget.typeCombinations.filter { forms.contains($0) || matches(types: $0.typing(catalog: catalog)) }.sorted {
             (counts[$0] ?? 7) < (counts[$1] ?? 7)
@@ -97,7 +97,8 @@ struct ThreatView: View {
             case .sets:
                 Section("Known sets · Validated individually") {
                     ForEach(catalog.sets.filter { build in
-                        guard build.validated, let form = catalog.effectiveSpecies(for: build.set) else { return false }
+                        guard build.validated, let form = catalog.effectiveSpecies(for: build.set),
+                              form.isRegularChoice else { return false }
                         return matches(form) || build.purpose.localizedCaseInsensitiveContains(query)
                     }) { build in
                         choice(.template(build.id), subtitle: nil, set: build.set)

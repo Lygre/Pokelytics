@@ -118,6 +118,7 @@ def main():
         "eligible": eligible, "quarantined": data["quarantine"], "rules": json.loads(data["metadata"]["rules"]),
     }
     write_json(RESOURCES / "catalog-manifest.json", manifest)
+    write_json(RESOURCES / "species-picker.json", data["picker"])
     write_db(FIXTURES / "fixture.sqlite", subset(data))
     write_json(FIXTURES / "type-chart.json", data["chart"])
     print("Logical SHA-256", digest)

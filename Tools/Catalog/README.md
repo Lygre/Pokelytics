@@ -13,6 +13,12 @@ The snapshot contains 1,419 official species and forms through Gen 9, including 
 
 The extraction excludes custom and Create-A-Pokémon entries, future records, invalid reference targets and in-battle forms as starting slots. A move with variable base power or no numeric accuracy has a nullable value. Status, fixed damage, OHKO, variable typing and special-case attacks outside the analysis model do not grant ordinary coverage. The 18-type matrix uses base typing.
 
+## Species picker
+
+The generator writes the IDs of cosmetic forms and members of Showdown’s NFE and LC tiers to `species-picker.json`. This resource controls discovery independently of the catalog’s content revision, validation and exchange. A species with an evolution can still have a regular tier. For example, Chansey and Porygon2 stay visible.
+
+For the pinned snapshot, `check.py` compares sorted IDs with fingerprints of the [Showdown client’s teambuilder table](https://github.com/smogon/pokemon-showdown-client/blob/ff6bfb926cc2b8a576300ce286fad4ef7f34aa8b/build-tools/build-indexes#L615-L648). When updating the snapshot, take string IDs from `BattleTeambuilderTable.tiers` from `formatSlices.OU` to `formatSlices.NFE` (455), then from OU through the end (791). Omit section headers and Gigantamax entries. Hash the sorted IDs with a newline after each ID. The remaining 51 eligible cosmetics bring the expanded Builder picker to 842. With the eligibility filter off, the counts are 994 and 1,419.
+
 ## Authoring and validation
 
 Schema 2 adds base move priority, named strategies and partner and drawback notes. The TSV header identifies each column. Leave IVs blank for all 31 or use entries such as `0 Atk / 0 Spe`. Each strategy ID describes the build’s job within its national number. Keep an ID stable for edits that preserve the same strategy. Distinct IDs need distinct tactical roles or move and item plans.

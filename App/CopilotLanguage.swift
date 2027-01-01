@@ -171,7 +171,7 @@ actor CopilotTools {
                 guard let move = catalog.moves[term], move.eligible else { return "No eligible move." }
                 return move.name
             case "species":
-                let records = catalog.species.values.filter { $0.eligible && $0.id.hasPrefix(term) }.sorted { $0.id < $1.id }
+                let records = catalog.species.values.filter { $0.isRegularChoice && $0.id.hasPrefix(term) }.sorted { $0.id < $1.id }
                 return records.isEmpty ? "No eligible species." : records.prefix(3).map(\.name).joined(separator: ", ")
             case "role":
                 return UtilityRole.allCases.first(where: { Catalog.canonicalID($0.label) == term })?.label ?? "Unknown role."

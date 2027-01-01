@@ -132,7 +132,9 @@ private struct MatchupOpponentPicker: View {
         switch mode {
         case .sets:
             Section("Known sets") {
-                let sets = catalog.sets.filter { $0.validated && matches(.template($0.id)) }
+                let sets = catalog.sets.filter {
+                    $0.validated && catalog.effectiveSpecies(for: $0.set)?.isRegularChoice == true && matches(.template($0.id))
+                }
                 if sets.isEmpty { Text("No matching sets. Try pasting one opponent.") }
                 ForEach(sets) { build in
                     Button { select(.template(build.id)) } label: {
@@ -146,11 +148,9 @@ private struct MatchupOpponentPicker: View {
             }
         case .species:
             Section("Eligible forms · Typing only") {
-                let names = catalog.species.values.filter {
-                    $0.eligible && (term.isEmpty || $0.id.contains(term))
-                }.sorted { $0.name < $1.name }
-                ForEach(names) { item in
+                ForEach(catalog.speciesChoices(matching: query)) { item in
                     Button(item.name) { select(.species(item.id)) }
+                        .accessibilityIdentifier("matchup-species-" + item.id)
                 }
             }
         case .types:
