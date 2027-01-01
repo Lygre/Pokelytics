@@ -171,7 +171,7 @@ struct EditEvaluation {
             case .role(let role): return roles.contains(role)
             case .speed(let benchmark):
                 guard let speed else { return false }
-                return scenario.trickRoom ? speed < benchmark : speed > benchmark
+                return SpeedAnalyzer.compare(speed, benchmark, trickRoom: scenario.trickRoom) == .earlier
             case .weakness(let type), .resistance(let type):
                 let hit = MatchupResolver.resolve(attack: AttackInput(type: type), defender: profile.defender, catalog: catalog)
                 guard let value = hit.effective else { return false }

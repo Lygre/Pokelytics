@@ -138,18 +138,21 @@ struct SpeedView: View {
 
     @ViewBuilder private func order(_ report: TeamReport) -> some View {
         let rows = entries(report)
-        let speeds = Set(rows.compactMap(\.line.effective)).sorted { model.trickRoom ? $0 < $1 : $0 > $1 }
-        ForEach(speeds, id: \.self) { speed in
-            let group = rows.filter { $0.line.effective == speed }
+        let groups = Dictionary(grouping: rows) { row in
+            row.line.effective.map { SpeedAnalyzer.actionSpeed($0, trickRoom: model.trickRoom) }
+        }
+        ForEach(groups.keys.compactMap { $0 }.sorted(by: >), id: \.self) { key in
+            let group = groups[key] ?? []
+            let speeds = Set(group.compactMap(\.line.effective)).sorted().map(String.init).joined(separator: " / ")
             Section {
                 ForEach(group) { entry in speedEntry(entry) }
             } header: {
                 if group.count > 1 {
-                    Text("Tie · \(speed)").accessibilityIdentifier("speed-tie-\(speed)")
-                } else { Text("Speed · \(speed)") }
+                    Text("Tie · \(speeds)").accessibilityIdentifier("speed-tie-\(speeds)")
+                } else { Text("Speed · \(speeds)") }
             }
         }
-        let unknown = rows.filter { $0.line.effective == nil }
+        let unknown = groups[nil] ?? []
         if !unknown.isEmpty {
             Section("Unresolved") {
                 ForEach(unknown) { entry in speedEntry(entry) }

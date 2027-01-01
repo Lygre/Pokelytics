@@ -5,6 +5,16 @@ private let drainingAttacks: Set<String> = [
     "hornleech", "leechlife", "matchagotcha", "megadrain", "oblivionwing", "paraboliccharge"
 ]
 
+func orderAbilityActive(_ user: PokemonSet, against target: PokemonSet?, catalog: Catalog) -> Bool {
+    target?.ability.map(catalog.resolve) != "neutralizinggas" || user.item.map(catalog.resolve) == "abilityshield"
+}
+
+func triageBonus(user: PokemonSet, target: PokemonSet, moveID: String, catalog: Catalog) -> Int {
+    guard user.ability.map(catalog.resolve) == "triage", drainingAttacks.contains(moveID),
+          orderAbilityActive(user, against: target, catalog: catalog) else { return 0 }
+    return 3
+}
+
 extension MatchupEvaluator {
     func answers(_ rule: MatchupRule, _ sets: [PokemonSet]) -> CheckEvidence {
         guard let target = rule.target, !target.typing(catalog: catalog).isEmpty,
@@ -36,6 +46,62 @@ extension MatchupEvaluator {
         return count(values, minimum: rule.count, label: label)
     }
 
+    // Gen 9 damaging moves with a guaranteed secondary stat drop on the target.
+    // Defense and Speed can also power a reply (Body Press, Gyro Ball, Electro Ball).
+    private func replyDrop(_ move: String) -> (Stat, Int)? {
+        switch move {
+        case "bittermalice", "breakingswipe", "chillingwater", "lunge", "tropkick": (.atk, 1)
+        case "mysticalfire", "skittersmack", "snarl", "spiritbreak", "strugglebug": (.spa, 1)
+        case "firelash", "gravapple", "thunderouskick": (.def, 1)
+        case "appleacid": (.spd, 1)
+        case "acidspray", "luminacrash": (.spd, 2)
+        case "bulldoze", "drumbeating", "electroweb", "glaciate", "icywind",
+             "lowsweep", "mudshot", "pounce", "rocktomb": (.spe, 1)
+        default: nil
+        }
+    }
+
+    private func applyReplyStages(after request: DamageRequest, boosts: inout Stats, details: inout [String]) throws {
+        let move = catalog.resolve(request.move)
+        if move == "clearsmog" {
+            boosts = .zero
+            details.append("Clear Smog reset stat stages before the reply.")
+            return
+        }
+        guard let (stat, amount) = replyDrop(move) else { return }
+        let source = catalog.resolve(request.attacker.ability)
+        let target = catalog.resolve(request.defender.ability)
+        let item = target == "klutz" ? nil : request.defender.item.map(catalog.resolve)
+        if source == "neutralizinggas" || target == "neutralizinggas" {
+            throw DamageIssue("Check the active abilities before the reply.")
+        }
+        if source == "sheerforce" || item == "covertcloak" { return }
+        let bypass = ["moldbreaker", "turboblaze", "teravolt"].contains(source) && item != "abilityshield"
+        let ability = bypass ? "" : target
+        if target == "fullmetalbody" || ["clearbody", "whitesmoke", "shielddust"].contains(ability)
+            || (stat == .atk && ability == "hypercutter") || (stat == .def && ability == "bigpecks")
+            || (item == "clearamulet" && ability != "contrary") { return }
+
+        // Reflection can change the opponent's stages. Consumed items and active
+        // paradox boosts also need state that the two independent damage rolls lack.
+        let activeParadox = request.defender.side.speedBoost
+            || (target == "quarkdrive" && (request.terrain == "Electric" || item == "boosterenergy"))
+            || (target == "protosynthesis" && (request.weather == "Sun" || item == "boosterenergy"))
+        if ability == "mirrorarmor" || activeParadox || item == "whiteherb" || item == "ejectpack" {
+            throw DamageIssue("Check the stat changes from \(request.move) before the reply.")
+        }
+        let change = ability == "contrary" ? amount : ability == "simple" ? -2 * amount : -amount
+        let before = boosts
+        boosts[stat] = min(6, max(-6, before[stat] + change))
+        if boosts[stat] < before[stat] {
+            if target == "competitive" { boosts.spa = min(6, boosts.spa + 2) }
+            if target == "defiant" { boosts.atk = min(6, boosts.atk + 2) }
+        }
+        for key in Stat.allCases where boosts[key] != before[key] {
+            details.append("\(request.move) · \(key.rawValue.uppercased()) stage \(before[key]) → \(boosts[key]) before the reply.")
+        }
+    }
+
     private func answer(_ set: PokemonSet, foe: PokemonSet, rule: MatchupRule) -> CheckEvidence {
         var conditions = rule.conditions
         conditions.own.tera = false
@@ -55,14 +121,14 @@ extension MatchupEvaluator {
                 }
                 received = hit
                 conditions.own.hp = hit.hp - hit.maximum
-                if hit.maximum > 0, catalog.resolve(rule.incomingMove) == "clearsmog" {
-                    conditions.own.boosts = .zero
-                    details.append(prefix + "Clear Smog reset stat stages before the reply.")
+                if hit.maximum > 0 {
+                    try applyReplyStages(after: request, boosts: &conditions.own.boosts, details: &details)
                 }
                 // A change of item, form or stats between attacks can change
                 // the return hit. Do not invent a post-hit state in these cases.
                 if hit.maximum > 0 && (["knockoff", "trick", "switcheroo", "uturn", "voltswitch", "flipturn",
-                                        "closecombat", "headlongrush", "superpower", "makeitrain"].contains(catalog.resolve(rule.incomingMove))
+                                        "closecombat", "headlongrush", "superpower", "makeitrain",
+                                        "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(catalog.resolve(rule.incomingMove))
                     || ["weaknesspolicy", "ejectbutton", "redcard"].contains(set.item.map(catalog.resolve) ?? "")
                     || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(set.ability.map(catalog.resolve) ?? "")) {
                     return .review(prefix + "Check the change of state before the reply.")
@@ -135,25 +201,24 @@ extension MatchupEvaluator {
 
     private func first(_ set: PokemonSet, _ foe: PokemonSet, move: String, incoming: String,
                        conditions: MatchupConditions) -> CheckEvidence {
-        guard let left = line(set, conditions.own, conditions), let right = line(foe, conditions.opponent, conditions),
+        guard let left = line(set, conditions.own, conditions, against: foe),
+              let right = line(foe, conditions.opponent, conditions, against: set),
               let l = left.effective, let r = right.effective,
               let mine = left.priority[catalog.resolve(move)], let theirs = right.priority[catalog.resolve(incoming)],
               let ownPriority = mine.value, let opposingPriority = theirs.value else {
             return .review("Check \(name(set)) and \(name(foe))’s Speed, moves and priority.")
         }
-        func triageBonus(_ user: PokemonSet, _ attack: String) -> Int {
-            user.ability.map(catalog.resolve) == "triage" && drainingAttacks.contains(catalog.resolve(attack)) ? 3 : 0
-        }
-        let a = ownPriority + triageBonus(set, move)
-        let b = opposingPriority + triageBonus(foe, incoming)
+        let a = ownPriority + triageBonus(user: set, target: foe, moveID: catalog.resolve(move), catalog: catalog)
+        let b = opposingPriority + triageBonus(user: foe, target: set, moveID: catalog.resolve(incoming), catalog: catalog)
         if a == b && (uncertainOrder(set) || uncertainOrder(foe)) {
             return .review("Items or abilities may change the order at equal priority.")
         }
         guard mine.condition == nil, theirs.condition == nil else {
             return .review("\(name(set)) vs \(name(foe)) · Conditional priority requires review.")
         }
-        let earlier = a == b ? SpeedAnalyzer.compare(left, right, trickRoom: conditions.trickRoom) == .earlier : a > b
-        let reason = a == b ? (l == r ? "Speed tie" : conditions.trickRoom ? "Trick Room" : "Equal priority") : "Priority \(a) vs \(b)"
+        let order = SpeedAnalyzer.compare(left, right, trickRoom: conditions.trickRoom)
+        let earlier = a == b ? order == .earlier : a > b
+        let reason = a == b ? (order == .tie ? "Speed tie" : conditions.trickRoom ? "Trick Room" : "Equal priority") : "Priority \(a) vs \(b)"
         return CheckEvidence(earlier ? .pass : .fail, ["\(name(set)) \(l) vs \(name(foe)) \(r) · \(reason)"])
     }
 

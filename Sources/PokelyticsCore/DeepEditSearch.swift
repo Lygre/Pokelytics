@@ -99,7 +99,7 @@ public enum DeepEditSearch {
     private static func compose(_ member: Member, from singles: [EditOption], search: inout EditEvaluation,
                                 budget: SearchBudget, limit: Int,
                                 progress: @Sendable (SearchProgress) -> Void) throws -> [EditOption] {
-        let reverse = search.request.context.scenario.trickRoom
+        let trickRoom = search.request.context.scenario.trickRoom
         let speedGoal = search.request.needsSpeedAlternatives
         let grouped = Dictionary(grouping: singles.filter { $0.edit.fields.count == 1 }) { $0.edit.fields.first! }
         var choices = [EditOption]()
@@ -107,10 +107,9 @@ public enum DeepEditSearch {
             guard let bucket = grouped[field] else { continue }
             if speedGoal && (field == .nature || field == .evs || field == .item) {
                 let fastest = bucket.sorted {
-                    if $0.speed != $1.speed {
-                        let a = $0.speed ?? (reverse ? Int.max : 0), b = $1.speed ?? (reverse ? Int.max : 0)
-                        return reverse ? a < b : a > b
-                    }
+                    let a = $0.speed.map { SpeedAnalyzer.actionSpeed($0, trickRoom: trickRoom) } ?? -1
+                    let b = $1.speed.map { SpeedAnalyzer.actionSpeed($0, trickRoom: trickRoom) } ?? -1
+                    if a != b { return a > b }
                     return $0.rank < $1.rank
                 }
                 choices += fastest.prefix(budget.perField)

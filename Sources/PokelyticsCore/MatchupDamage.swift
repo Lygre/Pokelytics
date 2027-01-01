@@ -51,6 +51,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     }
     public let attacker, defender: Combatant
     public let move, weather, terrain: String
+    let priority: Int?
     public let hits: Int?
 
     public init(attacker: PokemonSet, defender: PokemonSet, move: String, conditions: MatchupConditions,
@@ -69,6 +70,8 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
         self.attacker = try Combatant(attacker, side: incoming ? foe : own, catalog: catalog)
         self.defender = try Combatant(defender, side: incoming ? own : foe, catalog: catalog)
         self.move = record.name
+        let bonus = triageBonus(user: attacker, target: defender, moveID: id, catalog: catalog)
+        priority = record.priority.map { $0 + bonus }
         hits = incoming ? conditions.hits : conditions.outgoingHits
         guard ["", "Misty", "Grassy", "Electric", "Psychic"].contains(conditions.terrain) else {
             throw DamageIssue("Unknown terrain.")

@@ -25,7 +25,7 @@ public struct TeamReport: Equatable, Sendable {
         guard let benchmark = context.benchmark else { return [] }
         return Set(speeds.compactMap { id, line in
             guard let value = line.effective else { return nil }
-            return (context.scenario.trickRoom ? value < benchmark : value > benchmark) ? id : nil
+            return SpeedAnalyzer.compare(value, benchmark, trickRoom: context.scenario.trickRoom) == .earlier ? id : nil
         })
     }
 

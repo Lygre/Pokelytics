@@ -49,7 +49,7 @@ public enum SpeedAnalyzer {
 
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
                      withAbilities: Bool, otherStages: Stats = .zero, hasOtherStatus: Bool = false,
-                     catalog: Catalog) -> SpeedLine {
+                     electricTerrain: Bool = false, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
@@ -96,6 +96,10 @@ public enum SpeedAnalyzer {
         if let ability, weather[ability] == modifiers.weather {
             chain(8192, "\(catalog.abilities[ability]?.name ?? ability) in \(modifiers.weather.rawValue) ×2")
         }
+        // Surge Surfer and Quark Drive check the field even if the user is airborne.
+        if electricTerrain && ability == "surgesurfer" {
+            chain(8192, "Surge Surfer in Electric Terrain ×2")
+        }
         // A selected trigger can outlast the abilities toggle. Ignore it until abilities are enabled again.
         if withAbilities && modifiers.speedBoost {
             var boosts = otherStages
@@ -105,6 +109,12 @@ public enum SpeedAnalyzer {
                 return incomplete("For a selected Quark Drive or Protosynthesis trigger, Speed must be the highest stat after stages.", raw: stats.spe)
             }
             chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") Speed trigger ×1.5")
+        } else if electricTerrain && ability == "quarkdrive" {
+            var boosts = otherStages
+            boosts.spe = stage
+            if speedIsHighest(stats, boosts: boosts) {
+                chain(6144, "Quark Drive in Electric Terrain ×1.5")
+            }
         }
         if let item, powerItems.contains(item) {
             // These six items have ignoreKlutz in the pinned rules.
@@ -128,11 +138,22 @@ public enum SpeedAnalyzer {
         return SpeedLine(raw: stats.spe, effective: min(effective, 10000), factors: factors, limitations: limits, priority: priority)
     }
 
-    /// Only compare moves in an equal priority bracket. Trick Room changes the
-    /// ordering, never the displayed Speed stat or the membership of a tie.
+    /// Showdown's getActionSpeed() truncates to 13 bits after applying Trick Room.
+    /// Keep this ordering key separate from the displayed Speed stat.
+    public static func actionSpeed(_ speed: Int, trickRoom: Bool) -> Int {
+        (trickRoom ? 10000 - speed : speed) & 0x1fff
+    }
+
+    static func compare(_ lhs: Int, _ rhs: Int, trickRoom: Bool) -> SpeedOrder {
+        let left = actionSpeed(lhs, trickRoom: trickRoom)
+        let right = actionSpeed(rhs, trickRoom: trickRoom)
+        if left == right { return .tie }
+        return left > right ? .earlier : .later
+    }
+
+    /// Only compare moves in an equal priority bracket.
     public static func compare(_ lhs: SpeedLine, _ rhs: SpeedLine, trickRoom: Bool = false) -> SpeedOrder {
         guard let left = lhs.effective, let right = rhs.effective else { return .unknown }
-        if left == right { return .tie }
-        return (left > right) != trickRoom ? .earlier : .later
+        return compare(left, right, trickRoom: trickRoom)
     }
 }

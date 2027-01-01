@@ -73,4 +73,35 @@ check(dragapult, kingambit, 'Shadow Ball', [93, 110]);
 check(kingambit, dragapult, 'Kowtow Cleave', [476, 564]);
 check(dragapult, primarina, 'Shadow Ball', [96, 114]);
 check(primarina, dragapult, 'Moonblast', [422, 498]);
-console.log('7 matchup ranges passed against 112 Showdown rolls at ' + revision);
+
+// After Mystical Fire or Snarl, the slower Primarina replies at -1 SpA.
+const reply = {species: 'Primarina', ability: 'Torrent', nature: 'Modest', evs: {hp: 252, spa: 252},
+    moves: ['Surf', 'Moonblast']};
+const fast = {nature: 'Timid', evs: {spa: 252, spe: 252}};
+check(reply, {...fast, species: 'Delphox', ability: 'Blaze', moves: ['Mystical Fire']},
+    'Surf', [212, 252], {boosts: {spa: -1}});
+check(reply, {...fast, species: 'Walking Wake', ability: 'Protosynthesis', moves: ['Snarl']},
+    'Moonblast', [260, 308], {boosts: {spa: -1}});
+console.log('9 matchup ranges passed against 144 Showdown rolls at ' + revision);
+
+// Priority blockers run before the damage formula. Exercise a full turn.
+const comfey = {species: 'Comfey', ability: 'Triage', nature: 'Modest', evs: reply.evs, moves: ['Draining Kiss']};
+const farigiraf = {species: 'Farigiraf', ability: 'Armor Tail', nature: 'Modest', evs: reply.evs, moves: ['Psychic']};
+for (const [target, terrain, blocked] of [[dragapult, 'Psychic', true], [farigiraf, '', true],
+    [{...dragapult, item: 'Air Balloon'}, 'Psychic', false]]) {
+    const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
+        p1: {name: 'A', team: [structuredClone(comfey)]}, p2: {name: 'B', team: [structuredClone(target)]}});
+    battle.makeChoices('team 1', 'team 1');
+    const attacker = battle.p1.active[0], defender = battle.p2.active[0];
+    if (terrain) battle.field.setTerrain('psychicterrain', attacker);
+    const input = {attacker: combatant(attacker), defender: combatant(defender), move: 'Draining Kiss', terrain};
+    const hp = defender.hp;
+    battle.makeChoices('move 1', 'move 1');
+    const damage = hp - defender.hp;
+    assert.equal(damage === 0, blocked, target.species);
+    const actual = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.equal(actual.maximum === 0, blocked, target.species);
+    assert.ok(damage >= actual.minimum && damage <= actual.maximum, target.species);
+    battle.destroy();
+}
+console.log('3 Triage turns passed against Showdown');

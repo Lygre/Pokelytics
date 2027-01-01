@@ -48,7 +48,13 @@ function matchupRange(json) {
         // The hint is shared by every potential reply in an answers test.
         hits = multi || 1;
     }
-    const move = new calc.Move(gen, data.name, {ability: a.ability, item: a.item, hits});
+    // The calculator checks priority immunities before it applies Triage.
+    // Seed the cloned move with the same priority used for turn order.
+    // Standalone Node fixtures omit Swift's priority field.
+    const triage = a.ability === 'Triage' && data.drain &&
+        (d.ability !== 'Neutralizing Gas' || a.item === 'Ability Shield');
+    const priority = input.priority ?? ((data.priority || 0) + (triage ? 3 : 0));
+    const move = new calc.Move(gen, data.name, {ability: a.ability, item: a.item, hits, overrides: {priority}});
     function side(s) {
         return {isTailwind: s.tailwind, isReflect: s.reflect, isLightScreen: s.lightScreen};
     }

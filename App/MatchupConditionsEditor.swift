@@ -44,11 +44,9 @@ struct MatchupConditionsEditor: View {
                 Picker("Weather", selection: $conditions.weather) {
                     ForEach(SpeedWeather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }
-                if mode != .speed {
-                    Picker("Terrain", selection: $conditions.terrain) {
-                        Text("None").tag("")
-                        ForEach(["Electric", "Grassy", "Misty", "Psychic"], id: \.self) { Text($0).tag($0) }
-                    }
+                Picker("Terrain", selection: $conditions.terrain) {
+                    Text("None").tag("")
+                    ForEach(["Electric", "Grassy", "Misty", "Psychic"], id: \.self) { Text($0).tag($0) }
                 }
                 if mode != .survival { Toggle("Trick Room", isOn: $conditions.trickRoom) }
             }
@@ -66,7 +64,7 @@ struct MatchupConditionsEditor: View {
             Text("Battle conditions")
         } footer: {
             if mode == .speed {
-                Text("Stages are entered before any Tera effect. Weather applies to both sides. An active Speed trigger requires Quark Drive or Protosynthesis.")
+                Text("Stages are entered before any Tera effect. Weather and terrain apply to both sides. An active Speed trigger requires Quark Drive or Protosynthesis.")
             } else {
                 Text("Each check assumes the attack hits without a critical hit. Use the highest roll for survival and the lowest for a knockout. Set boosts that have already happened.")
             }
