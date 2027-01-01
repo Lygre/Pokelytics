@@ -88,6 +88,49 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(rillaboom, treads, .pass, reply: true, conditions: c)
     }
 
+    func testSitrusBerryHealsBeforeTorrentAndBeforeTheSurvivalThresholdIsReused() throws {
+        var primarina = PokemonSet(species: "Primarina", ability: "Torrent", nature: "Modest",
+                                  evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        let fox = PokemonSet(species: "Delphox", ability: "Blaze", nature: "Timid",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Psychic"])
+        var c = MatchupConditions()
+        c.own.hp = 222
+        try verify(primarina, fox, .pass, reply: true, conditions: c)
+        primarina.item = "Sitrus Berry"
+        let result = try verify(primarina, fox, .fail, reply: true, conditions: c)
+        XCTAssertTrue(result.details.joined().contains("318–374"), "\(result.details)")
+        XCTAssertTrue(result.details.joined().contains("Sitrus Berry"))
+        c.opponent.hp = 318
+        try verify(primarina, fox, .pass, reply: true, conditions: c)
+        c.own.hp = 141 // A lethal hit cannot activate the berry.
+        try verify(primarina, fox, .fail, reply: true, conditions: c)
+    }
+
+    func testBerryConsumptionChangesAcrobaticsOnlyOnRollsThatActuallyTriggerIt() throws {
+        let own = PokemonSet(species: "Hawlucha", item: "Sitrus Berry", ability: "Limber",
+                             nature: "Jolly", evs: physical, moves: ["Acrobatics"])
+        var tusk = PokemonSet(species: "Great Tusk", item: "Choice Scarf", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        let after = try verify(own, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(after.details.joined().contains("224–266"), "\(after.details)")
+        tusk.moves = ["Iron Head"] // 112–132 HP, activates at 148/297 or below.
+        c.own.hp = 260
+        try verify(own, tusk, .pass, reply: true, conditions: c)
+        c.own.hp = 261
+        try verify(own, tusk, .fail, reply: true, conditions: c)
+        c.own.hp = nil
+        try verify(own, tusk, .fail, reply: true, conditions: c)
+        var bird = PokemonSet(species: "Corviknight", item: "Choice Scarf", ability: "Unnerve",
+                              nature: "Jolly", evs: physical, moves: ["Iron Head"])
+        c.own.hp = 240
+        c.opponent.hp = 50
+        try verify(own, bird, .fail, reply: true, conditions: c)
+        bird.ability = "Pressure"
+        try verify(own, bird, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

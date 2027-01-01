@@ -60,6 +60,7 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     const input = {attacker: combatant(attacker, boosts), defender: combatant(defender), move};
     const actual = JSON.parse(context.matchupRange(JSON.stringify(input)));
     assert.deepEqual([actual.minimum, actual.maximum], range, label + ' disagrees with Showdown');
+    assert.deepEqual(actual.rolls, [...new Set(rolls)].sort((a, b) => a - b), label + ' distinct rolls');
     assert.equal(actual.hp, defender.hp, label);
     assert.equal(actual.maxHP, defender.maxhp, label);
     console.log(label + ' · ' + range.join('–'));
@@ -202,3 +203,20 @@ for (const [foe, hp] of [[{...tusk, ...spinner}, 424], [{...treads, ...spinner, 
     });
 }
 console.log('Ice Spinner and Steel Roller removed terrain before Wood Hammer');
+
+const fox = {species: 'Delphox', nature: 'Timid', evs: reply.evs, ability: 'Blaze', moves: ['Psychic']};
+turn({...reply, item: 'Sitrus Berry'}, fox, (battle, a, d) => {
+    a.hp = 222;
+    battle.makeChoices('move 1', 'move 1');
+    assert.equal(a.hp, 192);
+    assert.equal(a.item, '');
+    assert.equal(d.hp, 24);
+});
+turn({...hawlucha, item: 'Sitrus Berry', moves: ['Acrobatics']}, {...tusk, item: 'Choice Scarf'}, (battle, a, d) => {
+    d.hp = 200;
+    battle.makeChoices('move 1', 'move 1');
+    assert.equal(a.hp, 113);
+    assert.equal(a.item, '');
+    assert.equal(d.hp, 0);
+});
+console.log('Sitrus Berry changed Torrent and Acrobatics before the reply');

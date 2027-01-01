@@ -102,12 +102,55 @@ extension MatchupEvaluator {
         }
     }
 
+    private struct Reply {
+        var set: PokemonSet
+        var conditions: MatchupConditions
+    }
+
+    // A berry changes both HP and the held item. Compute the two together
+    // for each attainable roll, without changing the saved set or rule.
+    private func replies(_ set: PokemonSet, after hit: DamageRange, request: DamageRequest,
+                         conditions: MatchupConditions, details: inout [String]) throws -> [Reply] {
+        let move = catalog.resolve(request.move)
+        let source = catalog.resolve(request.attacker.ability)
+        let target = catalog.resolve(request.defender.ability)
+        let ability = source == "neutralizinggas" ? "" : target
+        let unnerve = target != "neutralizinggas" && ["unnerve", "asoneglastrier", "asonespectrier"].contains(source)
+        let healBlocked = move == "psychicnoise" && ability != "shielddust" && source != "sheerforce"
+        let berry = set.item.map(catalog.resolve) == "sitrusberry" && ability != "klutz" && !unnerve && !healBlocked
+        let canEat = berry && hit.maximum > 0 && hit.hp - hit.maximum <= hit.maxHP / 2
+        if canEat && (hit.rolls == nil || ["bugbite", "pluck", "incinerate"].contains(move)) {
+            throw DamageIssue("Check Sitrus Berry consumption during \(request.move).")
+        }
+        let endpoints = hit.minimum == hit.maximum ? [hit.maximum] : [hit.maximum, hit.minimum]
+        let rolls = canEat ? hit.rolls ?? endpoints : endpoints
+        var result = [Reply]()
+        var heals = 0
+        for damage in rolls {
+            var position = Reply(set: set, conditions: conditions)
+            var hp = hit.hp - damage
+            if canEat && hp <= hit.maxHP / 2 {
+                let recovery = hit.maxHP / (ability == "ripen" ? 2 : 4)
+                hp = min(hit.maxHP, hp + recovery + (ability == "cheekpouch" ? hit.maxHP / 3 : 0))
+                position.set.item = nil
+                heals += 1
+            }
+            position.conditions.own.hp = hp
+            result.append(position)
+        }
+        if heals > 0 {
+            let qualifier = heals == result.count ? "" : " on some damage rolls"
+            details.append("Sitrus Berry restored HP and was consumed\(qualifier) before the reply.")
+        }
+        return result
+    }
+
     private func answer(_ set: PokemonSet, foe: PokemonSet, rule: MatchupRule) -> CheckEvidence {
         var conditions = rule.conditions
         conditions.own.tera = false
         let prefix = name(set) + " · "
         var details = [String]()
-        var received: DamageRange?
+        var positions = [Reply(set: set, conditions: conditions)]
         if rule.standard == .surviveKO {
             do {
                 let request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
@@ -119,8 +162,6 @@ extension MatchupEvaluator {
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
                 }
-                received = hit
-                conditions.own.hp = hit.hp - hit.maximum
                 if hit.maximum > 0 {
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts, details: &details)
                     if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(catalog.resolve(request.move)) {
@@ -137,6 +178,7 @@ extension MatchupEvaluator {
                     || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(set.ability.map(catalog.resolve) ?? "")) {
                     return .review(prefix + "Check the change of state before the reply.")
                 }
+                positions = try replies(set, after: hit, request: request, conditions: conditions, details: &details)
             } catch { return .review(prefix + error.localizedDescription) }
         }
         var possible = [CheckEvidence]()
@@ -148,13 +190,11 @@ extension MatchupEvaluator {
                 checks.append(order)
                 if order.status == .fail { possible.append(order); continue }
             }
-            let hit = knockout(set, foe, move: move.id, conditions: conditions)
-            checks.append(hit)
-            if let received, received.minimum != received.maximum {
-                var healthy = conditions
-                healthy.own.hp = received.hp - received.minimum
-                let highHP = knockout(set, foe, move: move.id, conditions: healthy)
-                if highHP.status != hit.status { checks.append(highHP) }
+            var seen = Set<MatchupStatus>()
+            for position in positions {
+                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions)
+                if seen.insert(hit.status).inserted { checks.append(hit) }
+                if hit.status == .fail { break }
             }
             let result = CheckEvidence.all(checks)
             if result.status == .pass { return CheckEvidence(.pass, details + result.lines) }

@@ -71,6 +71,11 @@ function matchupRange(json) {
         ((d.item === 'Focus Sash' && d.ability !== 'Klutz') ||
          result.defender.ability === 'Sturdy');
     const cap = survives ? d.curHP() - 1 : Infinity;
+    // Keep the actual single-hit rolls for HP-dependent replies. A held
+    // berry can trigger on only part of the range. Never flatten hit arrays.
+    const raw = Array.isArray(result.damage) ? result.damage : [result.damage];
+    const rolls = move.hits === 1 && raw.every(Number.isInteger)
+        ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
-                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap});
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls});
 }

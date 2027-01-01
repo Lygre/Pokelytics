@@ -84,12 +84,14 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 public struct DamageRange: Codable, Equatable, Sendable {
     public let minimum, maximum, hp, maxHP: Int
     public let protected: Bool
+    let rolls: [Int]?
     public init(minimum: Int, maximum: Int, hp: Int, maxHP: Int, protected: Bool = false) {
         self.minimum = minimum
         self.maximum = maximum
         self.hp = hp
         self.maxHP = maxHP
         self.protected = protected
+        rolls = nil
     }
     public var survives: Bool { maximum < hp }
     public var guaranteesKO: Bool { minimum >= hp }
@@ -154,6 +156,9 @@ public final class OfflineDamageCalculator: DamageCalculating, @unchecked Sendab
             guard value.minimum >= 0, value.maximum >= value.minimum, value.maxHP == request.defender.maxHP,
                   value.hp == (request.defender.side.hp ?? request.defender.maxHP) else {
                 throw DamageIssue("Invalid damage calculation.")
+            }
+            if let rolls = value.rolls, rolls.min() != value.minimum || rolls.max() != value.maximum {
+                throw DamageIssue("Inconsistent damage rolls.")
             }
             if cache.count >= 4096 { cache.removeAll(keepingCapacity: true) }
             cache[request] = value
