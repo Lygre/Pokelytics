@@ -65,10 +65,11 @@ function matchupRange(json) {
     const result = calc.calculate(gen, a, d, move, field);
     const [lo, hi] = result.range();
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
-    // The calculator gives raw damage. Cap a guaranteed single-hit safeguard.
+    // The calculator gives raw damage. Its cloned defender already accounts
+    // for Mold Breaker, Neutralizing Gas and Ability Shield.
     const survives = d.curHP() === d.maxHP() && move.hits === 1 &&
         ((d.item === 'Focus Sash' && d.ability !== 'Klutz') ||
-         (result.defender.ability === 'Sturdy' && !['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(a.ability)));
+         result.defender.ability === 'Sturdy');
     const cap = survives ? d.curHP() - 1 : Infinity;
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap});

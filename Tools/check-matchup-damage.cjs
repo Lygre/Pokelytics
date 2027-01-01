@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const repo = path.resolve(process.argv[2] || path.join(root, '.upstream/pokemon-showdown'));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
 assert.equal(revision, '24c80eefdadc02bbcac1d3a3e69c9f89dad244f7', 'Wrong Showdown revision');
-const {Battle, Teams} = require(path.join(repo, 'dist/sim'));
+const {Battle, Teams, TeamValidator} = require(path.join(repo, 'dist/sim'));
 const context = vm.createContext({window: {}});
 for (const filename of ['SmogonData.js', 'SmogonCalc.js', 'SmogonBridge.js']) {
     const source = fs.readFileSync(path.join(root, 'Sources/PokelyticsCore/Resources', filename), 'utf8');
@@ -105,3 +105,34 @@ for (const [target, terrain, blocked] of [[dragapult, 'Psychic', true], [farigir
     battle.destroy();
 }
 console.log('3 Triage turns passed against Showdown');
+
+// Seeded turns check effects that a raw damage range cannot show. Use only
+// legal sets and preserve the state before each move for bridge comparisons.
+function turn(one, two, verify) {
+    const validator = new TeamValidator('gen9ou');
+    for (const set of [one, two]) assert.equal(validator.validateTeam([structuredClone(set)]), null, set.species);
+    const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
+        p1: {name: 'A', team: [structuredClone(one)]}, p2: {name: 'B', team: [structuredClone(two)]}});
+    try {
+        battle.makeChoices('team 1', 'team 1');
+        verify(battle, battle.p1.active[0], battle.p2.active[0]);
+    } finally {
+        battle.destroy();
+    }
+}
+
+const physical = {nature: 'Jolly', evs: {atk: 252, spe: 252}};
+const drill = {...physical, species: 'Excadrill', ability: 'Mold Breaker', item: 'Choice Band',
+    nature: 'Adamant', moves: ['Earthquake']};
+const golem = {...physical, species: 'Golem', ability: 'Sturdy', moves: ['Rock Slide']};
+for (const item of ['Ability Shield', '']) {
+    turn(drill, {...golem, item}, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: 'Earthquake'};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(d.hp, item ? 1 : 0);
+        assert.equal(range.protected, d.hp === 1, 'Sturdy ' + item);
+        assert.equal(Math.max(0, range.hp - range.minimum), d.hp);
+    });
+}
+console.log('Sturdy with and without Ability Shield passed against Showdown');
