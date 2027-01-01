@@ -10,17 +10,30 @@ on:
         description: Run only the complete Smogon UI matrix (36 per device, 108 total)
         type: boolean
         default: false
+      extended_round:
+        description: Run six representative UI journeys (leave the complete matrix unchecked)
+        type: choice
+        default: 'off'
+        options: ['off', '1', '2', '3']
 concurrency:
   group: verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 env:
-  JOURNEY_SUITE: ${{ github.event_name == 'push' && 'smoke' || inputs.all_smogon_cores && 'cores' || 'full' }}
+  JOURNEY_SUITE: >-
+    ${{ github.event_name == 'push' && 'smoke' ||
+        inputs.all_smogon_cores && 'cores' ||
+        (inputs.extended_round && inputs.extended_round != 'off') && 'extended-cores' ||
+        'full' }}
+  POKELYTICS_CORE_ROUND: ${{ inputs.extended_round || 'off' }}
 jobs:
   package:
     runs-on: ubuntu-24.04
     steps:
+      - name: Reject conflicting core suites
+        if: inputs.all_smogon_cores && env.POKELYTICS_CORE_ROUND != 'off'
+        run: echo 'Choose either the complete matrix or an extended round.' >&2 && exit 1
       - uses: actions/checkout@v4
       - uses: swift-actions/setup-swift@v2
         with:
@@ -42,13 +55,14 @@ jobs:
             exit 1
           fi
           python3 -m unittest discover -s Tools/Catalog
-          swift test
+      - name: Run Swift package tests
+        run: swift test
       - name: Rebuild pinned data and compare logical content
         if: github.event_name != 'push'
         run: |
           Tools/Catalog/prepare.sh
           node Tools/check-smogon-cores.cjs --fixture
-          node --test Tools/check-smogon-cores.test.cjs
+          node --test Tools/check-smogon-cores.test.cjs Tools/extended-cores.test.cjs
           node Tools/StatReferences.cjs
           node Tools/MatchupReferences.cjs
           node Tools/check-matchup-damage.cjs
@@ -63,12 +77,16 @@ jobs:
       - if: github.event_name != 'push'
         run: swift run -c release RecommendationBenchmark
   simulator:
+    if: ${{ !(inputs.all_smogon_cores && inputs.extended_round && inputs.extended_round != 'off') }}
     runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
         family: [iPhone, iPad]
     steps:
+      - name: Start extended round setup
+        if: env.JOURNEY_SUITE == 'extended-cores'
+        run: echo "POKELYTICS_SETUP_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -98,8 +116,12 @@ jobs:
           path: .build/journeys/
           include-hidden-files: true
   macos:
+    if: ${{ !(inputs.all_smogon_cores && inputs.extended_round && inputs.extended_round != 'off') }}
     runs-on: macos-26
     steps:
+      - name: Start extended round setup
+        if: env.JOURNEY_SUITE == 'extended-cores'
+        run: echo "POKELYTICS_SETUP_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:

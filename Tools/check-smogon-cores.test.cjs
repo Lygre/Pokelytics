@@ -121,6 +121,20 @@ test('explicit full-depth selections still require full features and report ever
     assert.match(report('md'), /Kowtow Cleave \/ Sucker Punch/);
 });
 
+test('an extended pair requires exactly its two complete exports', t => {
+    const {write, invoke, report} = bundle(t);
+    const hazard = 'core-hazard-stack-a', grassy = 'core-grassy-terrain-bo-b';
+    const verify = () => invoke('--only', hazard, grassy);
+    write(attachment(hazard, ['gliscor-toxic', 'blissey-support', 'irontreads-support', 'dragonite-dance']));
+    assert.match(verify().stderr, /Missing UI export/);
+    write(attachment(grassy, ['hawlucha-seed', 'blissey-support', 'dragonite-dance']));
+    const ok = verify();
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(JSON.parse(report('json')).passed, 2);
+    write(attachment(screens));
+    assert.match(verify().stderr, /All actual UI export attachments are required/);
+});
+
 test('the default requires regular exports and one focused core, while --focused-core requires only that core', t => {
     const {write, invoke, report} = bundle(t);
     const features = cases.get(screens).row.focusedFeatures;
