@@ -62,7 +62,7 @@ extension JourneyTests {
         tap("saved-teams", pane: .roster)
         selectSavedRow("Dragonite · " + strategy, prefix: true)
         if keepingDraft { tap("Keep as draft", pane: .centered) }
-        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 12))
+        waitForLibraryClose()
     }
 
     func testSaveTwoDragonitePlansAndReopenUnfinishedFavorite() throws {

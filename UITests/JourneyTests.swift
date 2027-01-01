@@ -87,8 +87,11 @@ final class JourneyTests: XCTestCase {
                 // Builder's recommendation and planner controls can leave the
                 // first roster cell underneath the tab bar, even at the top.
                 // Follow the cell once it is laid out instead of overscrolling.
-                if pane == .roster, !element.frame.isEmpty {
-                    swipeUp = element.frame.midY > app.frame.midY
+                // Opening a saved six can move a previously loaded row offscreen
+                // between the hit test and the frame query. If it was recycled,
+                // keep searching in the requested direction.
+                if pane == .roster, let frame = try? element.snapshot().frame, !frame.isEmpty {
+                    swipeUp = frame.midY > app.frame.midY
                 }
             }
             if swipeUp { low.press(forDuration: 0.03, thenDragTo: high) }

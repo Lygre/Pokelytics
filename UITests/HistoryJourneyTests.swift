@@ -14,7 +14,15 @@ extension JourneyTests {
         scroll(until: first, pane: .roster, upward: false)
         scroll(until: second, pane: .roster)
         XCTAssertTrue(first.isHittable)
-        second.press(forDuration: 0.8, thenDragTo: first)
+        // Use the native reorder handles. A long press on the member button
+        // can lift the row and drop it back in its original position.
+        tap("Edit")
+        let source = app.buttons["Reorder Iron Treads"].firstMatch
+        let target = app.buttons["Reorder Kingambit"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5) && target.isHittable)
+        source.press(forDuration: 0.4, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
+        tap("Done")
+        XCTAssertLessThan(second.frame.midY, first.frame.midY, "Iron Treads must precede Kingambit")
         XCTAssertEqual(exportText(), moved)
         tap("Save changes", pane: .roster)
         tap("saved-teams", pane: .roster)
