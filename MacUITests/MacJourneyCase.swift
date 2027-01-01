@@ -16,7 +16,7 @@ class MacJourneyCase: XCTestCase {
     func launch() {
         continueAfterFailure = false
         app.launchEnvironment["POKELYTICS_UI_STORE"] = storeID
-        app.launchArguments = ["-offlineCopilot", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-offlineCopilot", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         _ = waitFor("start-import")
     }

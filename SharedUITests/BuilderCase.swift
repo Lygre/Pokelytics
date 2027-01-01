@@ -15,10 +15,13 @@ class BuilderCase: XCTestCase {
         continueAfterFailure = false
         app.launchEnvironment["POKELYTICS_UI_STORE"] = store
         if paired { app.launchEnvironment["POKELYTICS_PAIRED_POOL"] = "1" }
-        app.launchArguments = ["-offlineCopilot", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-offlineCopilot"]
         #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        #else
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         #endif
         app.launch()
         XCTAssertTrue(find("add-member").waitForExistence(timeout: 30))
@@ -26,7 +29,7 @@ class BuilderCase: XCTestCase {
 
     func find(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
-    func move(_ pane: Pane, toTop: Bool = false) {
+    func move(_ pane: Pane, toTop: Bool = false, fine: Bool = false) {
         #if os(macOS)
         let area: XCUIElement
         switch pane {
@@ -48,16 +51,22 @@ class BuilderCase: XCTestCase {
         if pane == .exchange, find("exchange-text").exists {
             x = max(0.06, (find("exchange-text").frame.minX - 12) / app.frame.width)
         }
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.32))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.69))
-        (toTop ? top : bottom).press(forDuration: 0.04, thenDragTo: toTop ? bottom : top)
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: fine ? 0.41 : 0.32))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: fine ? 0.59 : 0.69))
+        let start = toTop ? top : bottom, end = toTop ? bottom : top
+        if fine {
+            start.press(forDuration: 0.04, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        } else {
+            start.press(forDuration: 0.04, thenDragTo: end)
+        }
         #endif
     }
 
     @discardableResult
     func visible(_ id: String, _ pane: Pane = .sheet, up: Bool = false,
+                 matching element: XCUIElement? = nil,
                  file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let target = find(id)
+        let target = element ?? find(id)
         for i in 0...16 {
             let exists = target.exists || (i == 0 && target.waitForExistence(timeout: 2))
             if exists && target.isHittable {
@@ -81,7 +90,9 @@ class BuilderCase: XCTestCase {
                 above = target.frame.midY < app.frame.midY
                 #endif
             }
-            move(pane, toTop: above)
+            // Stop the drag before releasing once the row is laid out. A full
+            // flick can jump over a single row on the smaller phones.
+            move(pane, toTop: above, fine: exists && pane == .editor)
         }
         XCTFail("Could not reach \(id) in \(pane)", file: file, line: line)
         return target
@@ -181,10 +192,18 @@ class BuilderCase: XCTestCase {
     }
 
     func pickMenu(_ id: String, _ name: String, _ pane: Pane = .editor) {
-        choose(id, pane)
         #if os(macOS)
+        choose(id, pane)
         press(app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@ OR label BEGINSWITH %@", name, name)).firstMatch)
         #else
+        // SwiftUI can expose a whole form row as the picker even when only
+        // the trailing value opens the menu.
+        let picker = visible(id, pane)
+        if id.hasPrefix("editor-") {
+            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        } else {
+            press(picker)
+        }
         press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch)
         #endif
     }

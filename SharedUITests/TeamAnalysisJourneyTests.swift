@@ -121,6 +121,29 @@ final class TeamAnalysisJourneyTests: BuilderCase {
         try checkRows("coverage-", reference("size\(size)").coverage.mapValues { "\($0) attackers" }, pane: .table)
     }
 
+    func testThreatAndMatchupSpeciesSearchStayOnRegularTiers() throws {
+        start()
+        importRoster(try fixture(1))
+        tab("Coverage")
+        choose("analysis-threats", .report, up: true)
+        let threat = app.textFields["threat-search"].firstMatch
+        press(threat)
+        threat.typeText("Gastrodon\n")
+        XCTAssertTrue(find("threat-species-gastrodon").waitForExistence(timeout: 8))
+        XCTAssertFalse(find("threat-species-gastrodoneast").exists)
+        XCTAssertFalse(find("species-additional").exists)
+        choose("threat-species-gastrodon", .report)
+        choose("matchup-threat", .report)
+        choose("matchup-opponent")
+        press(find("Species"))
+        let search = app.textFields["matchup-search"].firstMatch
+        press(search)
+        search.typeText("Gastrodon\n")
+        XCTAssertTrue(find("matchup-species-gastrodon").waitForExistence(timeout: 8))
+        XCTAssertFalse(find("matchup-species-gastrodoneast").exists)
+        XCTAssertFalse(find("species-additional").exists)
+    }
+
     func testAnalysisAtOne() throws { try edit(1) }
     func testAnalysisAtTwo() throws { try edit(2) }
     func testAnalysisAtThree() throws { try edit(3) }
@@ -159,14 +182,18 @@ final class TeamAnalysisJourneyTests: BuilderCase {
         tab("Insights")
         choose("Keep My Six", .report)
         choose("run-deep", .report)
-        choose("deep-plan-0", .report)
+        // Several natures reach 284. Select the one in the independent export fixture.
+        let jolly = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'deep-plan-' AND value CONTAINS 'Jolly'")).firstMatch
+        press(visible("Jolly speed plan", .report, matching: jolly))
         let speed = visible("active-speed-dragonite")
         checkText(speed, "196")
         checkText(speed, "284")
         choose("apply-plan")
         tab("Builder")
         let changed = try exported()
-        XCTAssertEqual(changed, source.replacingOccurrences(of: fastSpread, with: "252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Earthquake"))
+        // The bulky import explicitly specified HP, so the changed spread exports its new zero.
+        XCTAssertEqual(changed, source.replacingOccurrences(of: fastSpread, with: "0 HP / 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Earthquake"))
         try attachExport(changed, scenario: "deepSpeed")
         try analyze("fast", preserving: changed)
         undo()

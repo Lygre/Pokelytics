@@ -6,7 +6,7 @@ final class MatchupJourneyTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["POKELYTICS_UI_STORE"] = UUID().uuidString
-        app.launchArguments = ["-offlineCopilot", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-offlineCopilot", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         func control(_ id: String) -> XCUIElement {
             let element = app.descendants(matching: .any)[id].firstMatch

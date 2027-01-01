@@ -278,6 +278,14 @@ struct KeepRosterView: View {
         if let deep = session.deep { section(deep, title: "Deep alternatives", prefix: "deep") }
     }
 
+    private func natureChanges(_ plan: EditPlan) -> String {
+        plan.edits.compactMap { edit -> String? in
+            guard edit.fields.contains(.nature), let nature = edit.proposed.nature,
+                  let name = workspace.catalog.natures[nature]?.name else { return nil }
+            return "\(name) Nature"
+        }.joined(separator: ", ")
+    }
+
     private func section(_ report: EditReport, title: String, prefix: String) -> some View {
         Section(title) {
             if report.results.isEmpty {
@@ -304,6 +312,7 @@ struct KeepRosterView: View {
                         }
                     }
                 }.accessibilityIdentifier("\(prefix)-plan-\(index)")
+                    .accessibilityValue(natureChanges(plan))
             }
             let p = report.progress
             DisclosureGroup("\(p.evaluated) checked · \(report.limited ? "Limited search" : "Search details")") {

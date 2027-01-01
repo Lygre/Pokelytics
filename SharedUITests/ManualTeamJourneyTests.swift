@@ -102,11 +102,14 @@ final class ManualTeamJourneyTests: BuilderCase {
         #else
         // A focused search can take over the navigation bar and hide Cancel.
         let bar = app.navigationBars["Choose species"].firstMatch
-        let closeSearch = bar.buttons["Close"].firstMatch
         let cancel = find("species-cancel")
-        if !cancel.exists && closeSearch.exists { press(closeSearch) }
-        if bar.exists { press(cancel) }
+        if !cancel.exists || !cancel.isHittable {
+            let closeSearch = app.buttons["Close"].firstMatch
+            press(closeSearch.exists ? closeSearch : app.buttons["Cancel"].firstMatch)
+        }
+        if cancel.waitForExistence(timeout: 3) { press(cancel) }
         XCTAssertTrue(bar.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(find("species-eligible").waitForNonExistence(timeout: 8))
         #endif
     }
 
@@ -157,6 +160,47 @@ final class ManualTeamJourneyTests: BuilderCase {
         XCTAssertEqual(try exported(), "Rotom-Wash")
     }
 
+    private func changeFilter(_ identifier: String) {
+        let control = visible(identifier, .sheet, up: true)
+        #if os(iOS)
+        // In a list the accessibility frame may include the entire label.
+        let value = control.value as? String
+        let inset = min(25, control.frame.width / 2)
+        control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -inset, dy: 0)).tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", value ?? ""), object: control)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 6), .completed)
+        #else
+        press(control)
+        #endif
+    }
+
+    func testAdditionalSpeciesResetBetweenAddAndReplace() throws {
+        start()
+        choose("add-member", .roster)
+        search("Ivysaur")
+        XCTAssertTrue(find("No species match this search.").waitForExistence(timeout: 8))
+        XCTAssertFalse(find("species-ivysaur").exists)
+        changeFilter("species-additional")
+        choose("species-ivysaur")
+        choose("choose-species-ivysaur")
+        choose("editor-species", .editor)
+        search("Gastrodon-East")
+        XCTAssertTrue(find("No species match this search.").waitForExistence(timeout: 8))
+        XCTAssertFalse(find("species-gastrodoneast").exists)
+        changeFilter("species-additional")
+        choose("species-gastrodoneast")
+        choose("choose-species-gastrodoneast")
+        press(find("editor-replace"))
+        roster()
+        XCTAssertEqual(try exported(), "Gastrodon-East")
+        choose("add-member", .roster)
+        search("Gastrodon")
+        choose("species-gastrodon")
+        XCTAssertTrue(find("species-conflict-gastrodon").waitForExistence(timeout: 6))
+        XCTAssertFalse(find("choose-species-gastrodon").isEnabled)
+    }
+
     func testRestrictedSpeciesCannotBeChosenAndCancelPreservesCurrentSet() throws {
         start()
         let original = try fixture(1)
@@ -165,7 +209,7 @@ final class ManualTeamJourneyTests: BuilderCase {
         choose("editor-species", .editor)
         search("Mewtwo")
         XCTAssertTrue(find("No species match this search.").waitForExistence(timeout: 8))
-        choose("species-eligible")
+        changeFilter("species-eligible")
         choose("species-mewtwo")
         let restricted = find("choose-species-mewtwo")
         XCTAssertTrue(restricted.waitForExistence(timeout: 5))
@@ -197,18 +241,33 @@ final class ManualTeamJourneyTests: BuilderCase {
         XCTAssertEqual(try exported(), "Ogerpon")
     }
 
+    private func fourthMoveAction(_ id: String, title: String) {
+        #if os(macOS)
+        choose("move-options-4", .editor)
+        press(app.menuItems[title].firstMatch)
+        #else
+        // Scroll by the editable row. The adjacent ellipsis may lack a hit
+        // point even when its menu button is fully visible.
+        let row = visible("edit-move-4", .editor)
+        let menu = app.buttons["move-options-4"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue((row.frame.minY...row.frame.maxY).contains(menu.frame.midY))
+        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let action = app.buttons[id].firstMatch
+        press(action.waitForExistence(timeout: 2) ? action : app.buttons[title].firstMatch)
+        #endif
+    }
+
     func testReorderRemoveAndUndoFourthMoveChangesOnlyTheDisplayTier() throws {
         start()
         importRoster(try fixture(1))
         choose("member-kingambit", .roster, up: true)
         status(1, "Complete sets")
-        choose("move-options-4", .editor)
-        press(find("move-earlier-4"))
+        fourthMoveAction("move-earlier-4", title: "Move earlier")
         roster()
         XCTAssertTrue(try exported().hasSuffix("- Swords Dance\n- Iron Head"))
         choose("member-kingambit", .roster, up: true)
-        choose("move-options-4", .editor)
-        press(find("move-remove-4"))
+        fourthMoveAction("move-remove-4", title: "Remove move")
         status(1, "Provisional · Known moves")
         #if os(macOS)
         visible("suggested-build", .roster)
@@ -249,7 +308,8 @@ final class ManualTeamJourneyTests: BuilderCase {
         XCTAssertEqual(try exported(), expected)
         app.terminate()
         app.launch()
-        XCTAssertTrue(find("member-kingambit").waitForExistence(timeout: 20))
+        XCTAssertTrue(find("matchup-summary").waitForExistence(timeout: 45))
+        visible("member-kingambit", .roster)
         XCTAssertEqual(try exported(), expected)
     }
 }
