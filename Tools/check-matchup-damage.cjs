@@ -284,3 +284,23 @@ for (const [item, initial, healed] of [['Aguav Berry', 191, 191], ['Oran Berry',
     });
 }
 console.log('Healing berries matched Showdown between hits and before replies');
+
+const armor = {...reply, species: 'Armarouge', ability: 'Flash Fire', nature: 'Quiet',
+    item: 'Life Orb', moves: ['Aura Sphere']};
+const cat = {...physical, species: 'Meowscarada', ability: 'Protean', item: 'Choice Scarf', moves: ['Flower Trick']};
+const ace = {...physical, species: 'Cinderace', ability: 'Libero', item: 'Choice Band', moves: ['High Jump Kick']};
+for (const [user, target, type] of [[cat, armor, 'Grass'], [ace, {...rabbit, item: 'Assault Vest'}, 'Fighting']]) {
+    turn(user, target, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: user.moves[0]};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        // Fainting resets temporary types, so inspect the change itself.
+        assert.ok(battle.log.some(line => line.includes('|typechange|' + type + '|[from] ability: ' + user.ability)));
+        assert.equal(range.attackerType, type);
+        const response = {attacker: input.defender, defender: input.attacker, move: target.moves[0],
+            defenderType: range.attackerType};
+        const result = JSON.parse(context.matchupRange(JSON.stringify(response)));
+        assert.equal(result.minimum >= a.maxhp, a.hp === 0, user.ability);
+    });
+}
+console.log('Protean and Libero changed the type hit by the reply');

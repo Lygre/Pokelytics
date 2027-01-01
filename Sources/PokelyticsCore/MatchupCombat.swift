@@ -126,6 +126,7 @@ extension MatchupEvaluator {
         let prefix = name(set) + " · "
         var details = [String]()
         var positions = [Reply(set: set, conditions: conditions)]
+        var foeType: String?
         if rule.standard == .surviveKO {
             do {
                 let request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
@@ -133,6 +134,10 @@ extension MatchupEvaluator {
                 let hit = try damage.range(request)
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
+                if let type = hit.attackerType {
+                    foeType = type
+                    details.append("\(name(foe)) became \(type) before the reply.")
+                }
                 if hit.maximum > 0, drainingAttacks.contains(catalog.resolve(rule.incomingMove)),
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
@@ -167,7 +172,7 @@ extension MatchupEvaluator {
             }
             var seen = Set<MatchupStatus>()
             for position in positions {
-                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions)
+                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions, foeType: foeType)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }
@@ -265,15 +270,16 @@ extension MatchupEvaluator {
     }
 
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
-                          conditions: MatchupConditions) -> CheckEvidence {
+                          conditions: MatchupConditions, foeType: String? = nil) -> CheckEvidence {
         let id = catalog.resolve(move)
         guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
             return .review("\(name(set)) · \(catalog.moves[id]?.name ?? move) requires a turn condition.")
         }
         do {
-            let request = try DamageRequest(attacker: set, defender: foe, move: move, conditions: conditions,
+            var request = try DamageRequest(attacker: set, defender: foe, move: move, conditions: conditions,
                                             incoming: false, catalog: catalog)
+            request.defenderType = foeType
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,
                 ["\(name(set))’s \(request.move) → \(name(foe)) · " + hit.display])

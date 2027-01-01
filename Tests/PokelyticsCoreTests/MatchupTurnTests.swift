@@ -253,6 +253,27 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(singer, fox, .pass, reply: true, conditions: c)
     }
 
+    func testProteanAndLiberoChangeTheTypeHitByAReplyButCannotOverrideTera() throws {
+        let armor = PokemonSet(species: "Armarouge", item: "Life Orb", ability: "Flash Fire",
+                               nature: "Quiet", evs: Stats(hp: 252, spa: 252), moves: ["Aura Sphere"])
+        var cat = PokemonSet(species: "Meowscarada", item: "Choice Scarf", ability: "Protean",
+                             nature: "Jolly", evs: physical, teraType: .dark, moves: ["Flower Trick"])
+        let result = try verify(armor, cat, .fail, reply: true)
+        XCTAssertTrue(result.details.joined().contains("Grass"), "\(result.details)")
+        var c = MatchupConditions()
+        c.opponent.tera = true
+        try verify(armor, cat, .pass, reply: true, conditions: c)
+        cat.ability = "Overgrow"
+        try verify(armor, cat, .pass, reply: true)
+        var rabbit = PokemonSet(species: "Azumarill", item: "Assault Vest", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252), moves: ["Liquidation"])
+        let ace = PokemonSet(species: "Cinderace", item: "Choice Band", ability: "Libero",
+                             nature: "Jolly", evs: physical, moves: ["High Jump Kick"])
+        try verify(rabbit, ace, .fail, reply: true)
+        rabbit.moves = ["Play Rough"]
+        try verify(rabbit, ace, .pass, reply: true)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -10,7 +10,7 @@ function matchupRange(json) {
         if (!value) throw Error("Unrecognized calculator input: " + name);
         return value;
     }
-    function build(set) {
+    function build(set, currentType) {
         const side = set.side;
         const options = {
             level: set.level, nature: lookup(gen.natures, set.nature).name,
@@ -23,13 +23,16 @@ function matchupRange(json) {
             // and compare staged stats. An explicit trigger is already active.
             boostedStat: side.speedBoost ? 'spe' : 'auto'
         };
+        // calc merges type arrays by index. Explicitly clear the old
+        // secondary type when Protean or Libero made the user monotype.
+        if (currentType && !set.tera) options.overrides = {types: [currentType, null]};
         const pokemon = new calc.Pokemon(gen, lookup(gen.species, set.species).name, options);
         if (pokemon.maxHP() !== set.maxHP || (side.hp != null && side.hp !== pokemon.curHP())) {
             throw Error('Review HP and training for ' + set.species);
         }
         return pokemon;
     }
-    const a = build(input.attacker), d = build(input.defender);
+    const a = build(input.attacker), d = build(input.defender, input.defenderType);
     const data = lookup(gen.moves, input.move);
     if (data.category === 'Status') throw Error("Choose a damaging move.");
     if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
@@ -75,6 +78,8 @@ function matchupRange(json) {
     const dAbility = a.ability === 'Neutralizing Gas' && d.item !== 'Ability Shield' ? '' : d.ability;
     const aItem = aAbility === 'Klutz' ? '' : a.item;
     const dItem = dAbility === 'Klutz' ? '' : d.item;
+    const attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
+        ? result.move.type : undefined;
     const contact = move.flags.contact && !['Long Reach', 'Magic Guard'].includes(aAbility)
         && aItem !== 'Protective Pads' && !(move.flags.punch && aItem === 'Punching Glove');
     const recoil = contact ?
@@ -124,7 +129,7 @@ function matchupRange(json) {
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits,
-                           outcomes, consumedItem});
+                           outcomes, consumedItem, attackerType});
 }
 
 function recoveryBerry(item, ability, source, move, maxHP) {
