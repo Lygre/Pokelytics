@@ -100,7 +100,10 @@ def inspect():
         require(name == "core-" + r["slug"] + "-" + r["variant"].lower(), name)
         sources.setdefault(r["slug"], set()).add((r["url"], r["sourceSha256"]))
         variants.setdefault(r["slug"], []).append(r["variant"])
-        for key in set(entry) | {"name", "category", "members", "choices", "moves", "resist",
+        # The frozen kit predates the focused UI assignments. check-smogon-cores.cjs
+        # validates them separately, and the full local index is still hashed below.
+        shared_keys = set(entry) - {"focusedPlatform", "focusedFeatures"}
+        for key in shared_keys | {"name", "category", "members", "choices", "moves", "resist",
                                  "support", "threat", "features", "goal", "url", "archived"}:
             if entry.get(key) != r.get(key):
                 diffs.append([name, key, entry.get(key), r.get(key)])

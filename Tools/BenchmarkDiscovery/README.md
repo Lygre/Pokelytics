@@ -1,6 +1,6 @@
 # Pokélytics benchmark discovery · v1
 
-Local Gen 9 OU singles tests for the recommendation and completion APIs. The accepted comparison is the supplied structural-v1 domain and Standard profile v1. The [report](../../Docs/BenchmarkDiscovery/REPORT.md) and [run index](../../Docs/BenchmarkDiscovery/INDEX.md) describe the measured checkout. The [protocol](protocol.md) predates the held-out rankings.
+Local Gen 9 OU singles tests for the recommendation and completion APIs. The accepted comparison is the supplied structural-v1 domain and Standard profile v1. The [protocol](protocol.md) predates the held-out rankings. The original report and run index are local artifacts under `Docs/BenchmarkDiscovery/`. See [Rebuild the local report](#rebuild-the-local-report) for instructions.
 
 ## Replay offline
 
