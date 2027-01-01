@@ -274,6 +274,45 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(rabbit, ace, .pass, reply: true)
     }
 
+    func testRockyHelmetReducesTheHPToBeatBeforeGigaDrain() throws {
+        var mushroom = PokemonSet(species: "Amoonguss", item: "Rocky Helmet", ability: "Regenerator",
+                                  nature: "Bold", evs: Stats(hp: 252, def: 252, spd: 4), moves: ["Giga Drain"])
+        let fish = PokemonSet(species: "Barraskewda", item: "Choice Band", ability: "Swift Swim",
+                              nature: "Adamant", evs: Stats(atk: 252, def: 4, spe: 252), moves: ["Liquidation"])
+        let hit = try verify(mushroom, fish, .pass, reply: true)
+        XCTAssertTrue(hit.details.joined().contains("220/263 HP"), "\(hit.details)")
+        mushroom.item = nil
+        try verify(mushroom, fish, .fail, reply: true)
+    }
+
+    func testBraveBirdRecoilBreaksSturdyBeforeTheReply() throws {
+        let armor = PokemonSet(species: "Armarouge", item: "Life Orb", ability: "Flash Fire",
+                               nature: "Quiet", evs: Stats(hp: 252, spa: 252), moves: ["Armor Cannon"])
+        var bird = PokemonSet(species: "Skarmory", item: "Leftovers", ability: "Sturdy",
+                              nature: "Impish", evs: Stats(hp: 252, def: 252, spd: 4), moves: ["Brave Bird"])
+        try verify(armor, bird, .pass, reply: true)
+        bird.moves = ["Drill Peck"]
+        try verify(armor, bird, .fail, reply: true)
+    }
+
+    func testLifeOrbCostsHPBeforeTheReplyUnlessTheCostIsPrevented() throws {
+        let rabbit = PokemonSet(species: "Azumarill", item: "Assault Vest", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252), moves: ["Liquidation"])
+        var armor = PokemonSet(species: "Armarouge", item: "Life Orb", ability: "Flash Fire",
+                               nature: "Quiet", evs: Stats(hp: 252, spa: 252), moves: ["Aura Sphere"])
+        let hit = try verify(rabbit, armor, .pass, reply: true)
+        XCTAssertTrue(hit.details.joined().contains("337/374 HP"), "\(hit.details)")
+        armor.item = nil
+        try verify(rabbit, armor, .fail, reply: true)
+        var clef = PokemonSet(species: "Clefable", item: "Life Orb", ability: "Magic Guard",
+                              nature: "Modest", evs: Stats(hp: 252, spa: 252), moves: ["Moonblast"])
+        var c = MatchupConditions()
+        c.opponent.hp = 240
+        try verify(rabbit, clef, .fail, reply: true, conditions: c)
+        clef.ability = "Unaware"
+        try verify(rabbit, clef, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

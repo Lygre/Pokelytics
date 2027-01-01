@@ -118,13 +118,28 @@ function matchupRange(json) {
     // berry can trigger on only part of the range. Never flatten hit arrays.
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
         ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
-    const berry = recoveryBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
-    let outcomes, consumedItem;
-    if (berry && hi > 0 && d.curHP() - hi <= berry.threshold) {
-        if (['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
-            throw Error('Check berry removal during ' + data.name + '.');
+    const recovery = recoveryBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
+    const berry = recovery && hi > 0 && d.curHP() - hi <= recovery.threshold ? recovery : undefined;
+    if (berry && ['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
+        throw Error('Check berry removal during ' + data.name + '.');
+    }
+    // A reply targets the HP left after contact, move recoil and Life Orb.
+    // Life Orb is paid once per attack, even when it hits several times.
+    let flatCost = 0, fraction;
+    if (input.forReply && hi > 0 && aAbility !== 'Magic Guard') {
+        flatCost = recoil * (contactHits ?? move.hits);
+        if (aItem === 'Life Orb' && !(aAbility === 'Sheer Force' && data.secondaries)) {
+            flatCost += Math.max(1, Math.floor(a.maxHP() / 10));
         }
-        outcomes = resolveRecovery(rolls ? [rolls] : raw, d.curHP(), d.maxHP(), berry);
+        if (data.mindBlownRecoil) flatCost += Math.round(a.maxHP() / 2);
+        if (aAbility !== 'Rock Head') fraction = data.recoil;
+        if ((flatCost || fraction) && aItem?.endsWith(' Berry')) {
+            throw Error('Check the opponent’s berry after recoil.');
+        }
+    }
+    let outcomes, consumedItem;
+    if (berry || flatCost || fraction) {
+        outcomes = resolveOutcomes(rolls ? [rolls] : raw, d.curHP(), d.maxHP(), berry, a.curHP() - flatCost, fraction);
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
@@ -152,8 +167,9 @@ function recoveryBerry(item, ability, source, move, maxHP) {
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining
 // only the extreme rolls misses berries that activate on part of the range.
-function resolveRecovery(hits, initialHP, maxHP, berry) {
-    let states = [{hp: initialHP, consumed: false}];
+function resolveOutcomes(hits, initialHP, maxHP, berry, attackerHP, fraction) {
+    let states = [{hp: initialHP, consumed: false, attackerHP: Math.max(0, attackerHP)}];
+    if (fraction && hits.length !== 1) throw Error('Check the recoil between hits.');
     for (const hit of hits) {
         if (!Array.isArray(hit) || !hit.length || !hit.every(Number.isInteger)) {
             throw Error('Check the individual hits and berry recovery.');
@@ -162,10 +178,12 @@ function resolveRecovery(hits, initialHP, maxHP, berry) {
         for (const state of states) {
             for (const damage of rolls) {
                 let hp = Math.max(0, state.hp - damage);
-                const eat = !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
+                const eat = berry && !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
                 if (eat) hp = Math.min(maxHP, hp + berry.amount);
-                const consumed = state.consumed || eat;
-                next.set(hp + '/' + consumed, {hp, consumed});
+                const consumed = state.consumed || !!eat;
+                const recoil = fraction ? Math.max(1, Math.round(Math.min(damage, state.hp) * fraction[0] / fraction[1])) : 0;
+                const left = Math.max(0, state.attackerHP - recoil);
+                next.set(hp + '/' + consumed + '/' + left, {hp, consumed, attackerHP: left});
             }
         }
         states = [...next.values()];

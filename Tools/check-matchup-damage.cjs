@@ -304,3 +304,20 @@ for (const [user, target, type] of [[cat, armor, 'Grass'], [ace, {...rabbit, ite
     });
 }
 console.log('Protean and Libero changed the type hit by the reply');
+
+const fish = {...physical, species: 'Barraskewda', nature: 'Adamant', ability: 'Swift Swim',
+    item: 'Choice Band', moves: ['Liquidation']};
+const mushroom = {species: 'Amoonguss', nature: 'Bold', ability: 'Regenerator', evs: {hp: 252, def: 252, spd: 4},
+    item: 'Rocky Helmet', moves: ['Giga Drain']};
+const bird = {...mushroom, species: 'Skarmory', ability: 'Sturdy', item: 'Leftovers', nature: 'Impish',
+    moves: ['Brave Bird']};
+for (const [user, target] of [[fish, mushroom], [bird, armor], [armor, {...rabbit, item: 'Assault Vest'}]]) {
+    turn(user, target, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: user.moves[0], forReply: true};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove(user.moves[0], a, 1);
+        assert.ok(a.hp < a.maxhp, user.species);
+        assert.ok(range.outcomes.some(o => o.attackerHP === a.hp && o.hp === d.hp), user.species);
+    });
+}
+console.log('Rocky Helmet, Brave Bird and Life Orb matched HP on both sides');

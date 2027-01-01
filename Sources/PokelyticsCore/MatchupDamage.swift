@@ -53,6 +53,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     public let move, weather, terrain: String
     // Transient type for a return hit. The saved opponent stays unchanged.
     var defenderType: String?
+    var forReply = false
     let priority: Int?
     public let hits: Int?
 
@@ -87,6 +88,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     struct Outcome: Codable, Equatable, Sendable {
         let hp: Int
         let consumed: Bool
+        var attackerHP: Int?
     }
 
     public let minimum, maximum, hp, maxHP: Int

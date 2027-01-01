@@ -115,6 +115,7 @@ extension MatchupEvaluator {
         return outcomes.map { outcome in
             var position = Reply(set: set, conditions: conditions)
             position.conditions.own.hp = outcome.hp
+            if let hp = outcome.attackerHP { position.conditions.opponent.hp = hp }
             if outcome.consumed { position.set.item = nil }
             return position
         }
@@ -129,11 +130,15 @@ extension MatchupEvaluator {
         var foeType: String?
         if rule.standard == .surviveKO {
             do {
-                let request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
+                var request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
                                                 conditions: conditions, incoming: true, catalog: catalog)
+                request.forReply = true
                 let hit = try damage.range(request)
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
+                if hit.outcomes?.contains(where: { $0.attackerHP == 0 }) == true {
+                    return .review(prefix + "The opponent can faint before the reply.")
+                }
                 if let type = hit.attackerType {
                     foeType = type
                     details.append("\(name(foe)) became \(type) before the reply.")
