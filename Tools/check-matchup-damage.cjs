@@ -108,10 +108,10 @@ console.log('3 Triage turns passed against Showdown');
 
 // Seeded turns check effects that a raw damage range cannot show. Use only
 // legal sets and preserve the state before each move for bridge comparisons.
-function turn(one, two, verify) {
+function turn(one, two, verify, seed = [1, 2, 3, 4]) {
     const validator = new TeamValidator('gen9ou');
     for (const set of [one, two]) assert.equal(validator.validateTeam([structuredClone(set)]), null, set.species);
-    const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
+    const battle = new Battle({formatid: 'gen9ou', seed,
         p1: {name: 'A', team: [structuredClone(one)]}, p2: {name: 'B', team: [structuredClone(two)]}});
     try {
         battle.makeChoices('team 1', 'team 1');
@@ -164,3 +164,26 @@ for (const [own, foe, weather, speeds] of [
     });
 }
 console.log('Automatic Speed boosts and weather suppression passed against Showdown');
+
+const tusk = {...physical, species: 'Great Tusk', ability: 'Protosynthesis', moves: ['Ice Spinner']};
+const hawlucha = {...physical, species: 'Hawlucha', ability: 'Limber', moves: ['Sky Attack']};
+const solar = {...fast, species: 'Delphox', ability: 'Blaze', moves: ['Solar Beam']};
+for (const [set, sun, immediate] of [
+    [hawlucha, false, false],
+    [{...hawlucha, item: 'Power Herb'}, false, true],
+    [{...hawlucha, moves: ['Bounce']}, false, false],
+    [{...hawlucha, moves: ['Bounce'], item: 'Power Herb'}, false, true],
+    [solar, true, true],
+    [{...solar, item: 'Utility Umbrella'}, true, false],
+    [{...fast, species: 'Espeon', ability: 'Magic Bounce', moves: ['Future Sight']}, false, false],
+    [{...physical, species: 'Ambipom', ability: 'Technician', moves: ['Last Resort']}, false, false],
+]) {
+    turn(set, tusk, (battle, a, d) => {
+        if (sun) battle.field.setWeather('sunnyday', a);
+        d.hp = 100;
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(!battle.log.some(line => /^\|-(miss\|p1a|crit\|p2a):/.test(line)), 'Check hit assumptions');
+        assert.equal(d.hp, immediate ? 0 : 100, set.moves[0] + ' ' + (set.item || ''));
+    }, [2, 2, 3, 4]); // Both Power Herb attacks land under this seed.
+}
+console.log('Charge, delayed and conditional turns passed against Showdown');

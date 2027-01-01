@@ -222,11 +222,33 @@ extension MatchupEvaluator {
         return CheckEvidence(earlier ? .pass : .fail, ["\(name(set)) \(l) vs \(name(foe)) \(r) · \(reason)"])
     }
 
+    // All damaging charge moves in the pinned Gen 9 learnsets. Only a
+    // skipped charge can deliver an immediate hit from a fresh position.
+    private func requiresSetup(_ id: String, user: PokemonSet, target: PokemonSet,
+                               conditions: MatchupConditions) -> Bool {
+        switch id {
+        case "suckerpunch", "thunderclap", "upperhand", "fakeout", "firstimpression", "focuspunch",
+             "futuresight", "doomdesire", "lastresort", "belch", "spitup", "snore":
+            return true
+        case "bounce", "dig", "dive", "electroshot", "fly", "freezeshock", "iceburn", "meteorbeam",
+             "phantomforce", "shadowforce", "skyattack", "solarbeam", "solarblade", "skullbash":
+            let item = user.item.map(catalog.resolve)
+            let klutz = user.ability.map(catalog.resolve) == "klutz"
+                && orderAbilityActive(user, against: target, catalog: catalog)
+            if item == "powerherb" && !klutz { return false }
+            if item == "utilityumbrella" && !klutz { return true }
+            let weather = fieldWeather(conditions, for: user, against: target)
+            if id == "solarbeam" || id == "solarblade" { return weather != .sun }
+            if id == "electroshot" { return weather != .rain }
+            return true
+        default: return false
+        }
+    }
+
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
                           conditions: MatchupConditions) -> CheckEvidence {
         let id = catalog.resolve(move)
-        guard !["suckerpunch", "thunderclap", "upperhand", "fakeout", "firstimpression", "focuspunch",
-                "solarbeam", "solarblade", "meteorbeam", "fly", "dig", "dive", "phantomforce", "skullbash"].contains(id),
+        guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
             return .review("\(name(set)) · \(catalog.moves[id]?.name ?? move) requires a turn condition.")
         }

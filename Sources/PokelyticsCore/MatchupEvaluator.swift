@@ -86,16 +86,25 @@ public struct MatchupEvaluator: Sendable {
         return CheckEvidence(status, [first] + (confirmed + unresolved + values.filter { $0.status == .fail }).flatMap(\.lines))
     }
 
+    func fieldWeather(_ conditions: MatchupConditions, for set: PokemonSet, against opponent: PokemonSet?) -> SpeedWeather {
+        guard conditions.weather != .clear else { return .clear }
+        func suppresses(_ user: PokemonSet, _ target: PokemonSet?) -> Bool {
+            let ability = user.ability.map(catalog.resolve)
+            return (ability == "cloudnine" || ability == "airlock")
+                && orderAbilityActive(user, against: target, catalog: catalog)
+        }
+        if suppresses(set, opponent) || opponent.map({ suppresses($0, set) }) == true { return .clear }
+        return conditions.weather
+    }
+
     func line(_ set: PokemonSet, _ side: MatchupSide, _ conditions: MatchupConditions,
               against opponent: PokemonSet? = nil) -> SpeedLine? {
         guard side.hasValidStatus, ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
         let tera = side.tera ? TeraPreview.configured(set: set, catalog: catalog) : nil
         if side.tera && (tera == nil || tera == .stellar) { return nil }
-        let suppression = opponent?.ability.map(catalog.resolve)
-        let suppressed = (suppression == "cloudnine" || suppression == "airlock")
-            && opponent.map { orderAbilityActive($0, against: set, catalog: catalog) } == true
         let modifiers = SpeedModifiers(stage: side.boosts.spe, paralyzed: side.paralyzed, tailwind: side.tailwind,
-                                       weather: suppressed ? .clear : conditions.weather, speedBoost: side.speedBoost)
+                                       weather: fieldWeather(conditions, for: set, against: opponent),
+                                       speedBoost: side.speedBoost)
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera,
                                   withAbilities: orderAbilityActive(set, against: opponent, catalog: catalog),
                                   otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty,

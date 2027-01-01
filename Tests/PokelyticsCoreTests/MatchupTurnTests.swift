@@ -25,6 +25,48 @@ final class MatchupTurnTests: AnalysisTestCase {
         return result
     }
 
+    func testChargeMovesCannotCertifyImmediateDamageWithoutSkippingTheCharge() throws {
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        for move in ["Sky Attack", "Bounce"] {
+            var hawlucha = PokemonSet(species: "Hawlucha", ability: "Limber", nature: "Jolly",
+                                      evs: physical, moves: [move])
+            try verify(hawlucha, tusk, .review, conditions: c)
+            try verify(hawlucha, tusk, .review, reply: true, conditions: c)
+            hawlucha.item = "Power Herb"
+            try verify(hawlucha, tusk, .pass, conditions: c)
+        }
+        var fox = PokemonSet(species: "Delphox", ability: "Blaze", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Solar Beam"])
+        try verify(fox, tusk, .review, conditions: c)
+        c.weather = .sun
+        try verify(fox, tusk, .pass, conditions: c)
+        fox.item = "Utility Umbrella"
+        try verify(fox, tusk, .review, conditions: c)
+        fox.item = nil
+        let altaria = PokemonSet(species: "Altaria", ability: "Cloud Nine", nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        try verify(fox, altaria, .review, conditions: c)
+    }
+
+    func testDelayedAndHistoryDependentAttacksCannotWinTheCurrentTurn() throws {
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        let espeon = PokemonSet(species: "Espeon", ability: "Magic Bounce", nature: "Timid",
+                                evs: Stats(spa: 252, spe: 252), moves: ["Future Sight"])
+        let ambipom = PokemonSet(species: "Ambipom", ability: "Technician", nature: "Jolly",
+                                 evs: physical, moves: ["Last Resort"])
+        try verify(espeon, tusk, .review, conditions: c)
+        try verify(ambipom, tusk, .review, conditions: c)
+        var alternative = espeon
+        alternative.moves.append("Psychic")
+        try verify(alternative, tusk, .pass, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
