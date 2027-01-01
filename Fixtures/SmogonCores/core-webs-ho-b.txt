@@ -1,0 +1,22 @@
+=== [gen9ou] Webs HO B ===
+
+Araquanid @ Custap Berry
+Ability: Water Bubble
+Tera Type: Ghost
+EVs: 252 HP / 4 Atk / 136 Def / 4 SpA / 112 SpD
+Sassy Nature
+- Sticky Web
+- Surf
+- Endeavor
+- Lunge
+
+Gholdengo @ Air Balloon
+Ability: Good as Gold
+Tera Type: Fairy
+EVs: 252 SpA / 4 SpD / 252 Spe
+IVs: 0 Atk
+Timid Nature
+- Nasty Plot
+- Shadow Ball
+- Dazzling Gleam
+- Psyshock

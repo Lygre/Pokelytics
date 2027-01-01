@@ -4,7 +4,7 @@ extension JourneyTests {
     private var plannerPane: Pane { app.frame.width > 700 ? .editor : .roster }
 
     private func chooseDragonite() {
-        tap("Add member", pane: .roster)
+        tap("add-member", pane: .roster)
         let field = app.searchFields.firstMatch
         if !field.waitForExistence(timeout: 2), app.buttons["Search"].firstMatch.exists {
             app.buttons["Search"].firstMatch.tap()
@@ -13,7 +13,7 @@ extension JourneyTests {
         field.tap()
         field.typeText("Dragonite\n")
         tap("species-dragonite")
-        tap("Choose Dragonite")
+        tap("choose-species-dragonite")
         XCTAssertTrue(app.buttons["suggested-build"].firstMatch.waitForExistence(timeout: 12))
         XCTAssertTrue(app.staticTexts["recommendation-status"].firstMatch.label.contains("Types only"))
         tap("build-around", pane: .editor)
@@ -60,9 +60,7 @@ extension JourneyTests {
 
     private func openCopy(_ strategy: String, keepingDraft: Bool) {
         tap("saved-teams", pane: .roster)
-        let target = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dragonite · " + strategy)).firstMatch
-        scroll(until: target, pane: .centered)
-        target.tap()
+        selectSavedRow("Dragonite · " + strategy, prefix: true)
         if keepingDraft { tap("Keep as draft", pane: .centered) }
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 12))
     }
@@ -118,8 +116,16 @@ extension JourneyTests {
         flipProviders()
         expectOptions(0, 0)
         capture("Rotom and separate providers")
-        flipProviders()
+        XCTAssertFalse(app.buttons["best-pair"].firstMatch.exists)
+        let repair = app.buttons["finish-repair-allowoneteammatetoprovidebothmoves"].firstMatch
+        scroll(until: repair, pane: plannerPane)
+        XCTAssertTrue(repair.label.contains("4 species · 4 builds"), repair.label)
+        repair.tap()
         expectOptions(4, 4)
+        let pin = app.buttons["pin-fifth"].firstMatch
+        scroll(until: pin, pane: plannerPane, upward: false)
+        XCTAssertTrue(pin.label.contains("Rotom-Wash"))
+        XCTAssertEqual(app.switches["separate-providers"].firstMatch.value as? String, "0")
         chooseFinish("fifth", "greattusk-bulky")
         expectOptions(69, 113)
         chooseFinish("fifth", "greattusk-offensive")
@@ -155,6 +161,7 @@ extension JourneyTests {
     func testLookaheadFromInsightsKeepsOriginalMembers() throws {
         launch()
         try importFixture("ground-six", firstMembers: 4)
+        let original = exportText()
         tab("Insights")
         tap("insights-lookahead")
         chooseFinish("fifth", "greattusk-offensive")
@@ -165,13 +172,21 @@ extension JourneyTests {
         expectOptions(1, 1)
         tap("finish-close")
         tab("Builder")
-        XCTAssertTrue(app.buttons["suggested-build"].firstMatch.waitForExistence(timeout: 10))
+        let five = exportText()
+        XCTAssertTrue(five.hasPrefix(original + "\n\nGreat Tusk @ Booster Energy"))
+        XCTAssertEqual(five.components(separatedBy: "\n\n").count, 5)
         openPlanner()
         expectOptions(1, 1)
         previewBest()
         tap("pair-apply")
         XCTAssertTrue(app.buttons["pair-apply"].firstMatch.waitForNonExistence(timeout: 10))
-        try attachExport(exportText(), scenario: "nonTemplate")
+        let six = exportText()
+        XCTAssertTrue(six.hasPrefix(five + "\n\nClefable @ Leftovers"))
+        try attachExport(six, scenario: "nonTemplate")
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), five)
+        tap("Undo last edit", pane: .roster)
+        XCTAssertEqual(exportText(), original)
     }
 }
 
@@ -319,7 +334,30 @@ extension JourneyTests {
         XCTAssertTrue(learned.contains("Blissey") && learned.contains("Iron Treads @ Leftovers"))
         try attachExport(learned, scenario: "learned")
         tap("Undo last edit", pane: .roster)
+        let four = exportText()
+        XCTAssertEqual(four.components(separatedBy: "\n\n").count, 4)
+        XCTAssertTrue(learned.hasPrefix(four + "\n\n"))
         openPlanner()
+        tap("finish-close")
+        app.terminate()
+        launch()
+        XCTAssertEqual(exportText(), four)
+        tap("saved-teams", pane: .roster)
+        selectSavedRow("Plan A · ", prefix: true)
+        tap("Keep as draft", pane: .centered)
+        waitForLibraryClose()
+        let first = exportText()
+        XCTAssertTrue(first.hasPrefix(four + "\n\n"))
+        XCTAssertEqual(first.components(separatedBy: "\n\n").count, 6)
+        XCTAssertNotEqual(first, learned)
+        tap("saved-teams", pane: .roster)
+        selectSavedRow("Plan B · ", prefix: true)
+        waitForLibraryClose()
+        XCTAssertEqual(exportText(), learned)
+        tap("saved-teams", pane: .roster)
+        selectSavedRow("Plan A · ", prefix: true)
+        waitForLibraryClose()
+        XCTAssertEqual(exportText(), first)
     }
 }
 
@@ -385,7 +423,17 @@ extension JourneyTests {
         tap("adaptive-search")
         let result = app.staticTexts["adaptive-count"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 70))
-        tap("adaptive-first-plan")
+        let initial = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Width 12 ·'")).firstMatch
+        scroll(until: initial, pane: plannerPane)
+        tap("Search wider", pane: plannerPane)
+        let wider = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Width 24 ·'")).firstMatch
+        XCTAssertTrue(wider.waitForExistence(timeout: 120))
+        XCTAssertTrue(wider.label.contains("examined") && wider.label.contains("branches skipped"))
+        tap("adaptive-first-plan", pane: plannerPane)
+        XCTAssertTrue(app.buttons["adaptive-apply"].firstMatch.waitForExistence(timeout: 15))
+        app.navigationBars["Preview changes"].buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["adaptive-apply"].firstMatch.waitForNonExistence(timeout: 10))
+        tap("adaptive-first-plan", pane: plannerPane)
         XCTAssertTrue(app.buttons["adaptive-apply"].firstMatch.waitForExistence(timeout: 15))
         capture("Offline bounded preview")
         tap("adaptive-apply")

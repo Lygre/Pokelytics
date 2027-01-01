@@ -89,6 +89,7 @@ struct ExchangeView: View {
             Picker("Import as", selection: $mode) {
                 ForEach(ImportMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .accessibilityIdentifier("import-mode")
             .onChange(of: mode) { _, _ in preview = nil; error = nil }
             Button("Preview import") {
                 error = nil

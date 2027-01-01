@@ -96,10 +96,10 @@ struct FinishPreview: View {
             if let roles = detail.score.quarterPoints(for: .role) {
                 LabeledContent("Roles", value: points(roles))
             }
-            if pair.evidence.isProvisional { Text(pair.evidence.explanation).font(.footnote) }
+            if report.readiness.displayEvidence.isProvisional { Text(report.readiness.displayEvidence.explanation).font(.footnote) }
             Text(pair.validation.rawValue).font(.footnote.bold())
         } header: {
-            Text(pair.evidence.label).textCase(nil)
+            Text(report.readiness.displayEvidence.label).textCase(nil)
         }
         if !detail.moveProviders.isEmpty {
             Section("Confirmed on the final team") {
@@ -152,6 +152,7 @@ struct FinishPreview: View {
                          set: build.set, heldItem: catalog.heldItem(build.set.item), score: points(score.quarterPoints))
             Text(build.purpose)
             SetExport(set: build.set, catalog: catalog)
+                .accessibilityIdentifier(build.id == pair.first?.id ? "finish-set-five" : "finish-set-six")
             // Showdown omits perfect IVs and zero EVs. Show all six explicitly.
             LabeledContent("EVs", value: spread(build.set.evs))
             LabeledContent("IVs", value: spread(build.set.ivs))

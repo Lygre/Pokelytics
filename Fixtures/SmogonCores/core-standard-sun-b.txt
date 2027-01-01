@@ -1,0 +1,32 @@
+=== [gen9ou] Standard Sun B ===
+
+Ninetales @ Heat Rock
+Ability: Drought
+EVs: 252 HP / 4 Def / 252 Spe
+IVs: 0 Atk
+Tera Type: Grass
+Timid Nature
+- Weather Ball
+- Encore
+- Healing Wish
+- Will-O-Wisp
+
+Great Tusk @ Heavy-Duty Boots
+Ability: Protosynthesis
+EVs: 252 HP / 4 Atk / 252 Spe
+Tera Type: Ice
+Jolly Nature
+- Headlong Rush
+- Ice Spinner
+- Rapid Spin
+- Stealth Rock
+
+Walking Wake @ Choice Specs
+Ability: Protosynthesis
+EVs: 252 SpA / 4 SpD / 252 Spe
+Tera Type: Fairy
+Modest Nature
+- Hydro Steam
+- Draco Meteor
+- Flamethrower
+- Flip Turn

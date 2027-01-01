@@ -1,0 +1,22 @@
+=== [gen9ou] VoltTurn A ===
+
+Raging Bolt @ Choice Specs
+Ability: Protosynthesis
+EVs: 4 Def / 252 SpA / 252 Spe
+IVs: 20 Atk
+Tera Type: Fairy
+Modest Nature
+- Thunderbolt
+- Draco Meteor
+- Thunderclap
+- Volt Switch
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 120 HP / 252 Atk / 136 Spe
+Tera Type: Steel
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Knock Off
+- Close Combat

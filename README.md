@@ -118,7 +118,9 @@ In **Builder → Add member**, choose **Kingambit**. The editor suggests a teamm
 
 - **Provisional · Types only** scores defensive matchups using starting forms. A suggested build shows its actual moves, but those moves do not affect its rank yet.
 - **Provisional · Known moves** adds coverage and roles from equipped moves, including the proposed teammate’s moves. Try adding Iron Head to Kingambit. Clearing the team's last move returns to defensive scoring.
-- **Complete sets** uses the full score once all members pass local checks. Showdown validation of the exact team remains separate.
+- **Complete sets** appears when every member passes local checks and has four moves. With one to three moves, a locally valid set still participates in scoring, planning, preference learning and saving under **Provisional · Known moves**. Showdown validation remains a separate check.
+
+Manual selection follows Species Clause. Another form with the same Pokédex number counts as a duplicate. You can change the form of the member you are editing. An older draft containing duplicates can still be opened and repaired.
 
 If recommendations stop, look for the named field. For example, replace an unknown move with a legal choice or remove it to keep drafting. Unlock a member to compare swaps on a locked team. If your requirements exclude every build, **Change one filter** in Insights shows which adjustments bring choices back.
 
@@ -178,6 +180,7 @@ The battle-data input is the official Showdown checkout at `24c80eefdadc02bbcac1
 Tools/Catalog/prepare.sh
 node Tools/StatReferences.cjs
 node Tools/MatchupReferences.cjs
+node Tools/BuilderReferences.cjs
 python3 Tools/Catalog/check.py
 git diff --exit-code -- '*.json'
 swift test
@@ -189,12 +192,74 @@ swift run -c release RecommendationBenchmark
 swift run -c release RecommendationBenchmark --lookahead
 # Frontier, learning, bounded search, cancellation and held-out comparisons
 swift run -c release RecommendationBenchmark --adaptive
-# On macOS with the pinned validator prepared:
+# On macOS with the pinned validator prepared
+Tools/run-journeys.sh Mac
 Tools/test-simulator.sh iPhone
 Tools/test-simulator.sh iPad
 ```
 
-Run one local simulator at a time. Set `POKELYTICS_SIMULATOR_ID` to a matching installed device UDID to reproduce a specific layout. The simulator script runs the SwiftData and UI tests unsigned and checks their exported teams with the local Showdown validator. It leaves the result bundle and attachments in `.build/simulator/`. For a cold offline inspection, install the simulator build, quit it, disconnect the Mac's network and launch it again from the simulator. Run the walkthrough in both appearances with enlarged text, then check VoiceOver focus, spoken cell values, hardware-keyboard navigation and iPad Split View.
+### Team-building verification
+
+Pull requests and default manual workflow runs exercise the regular Mac, iPhone and iPad suites, including one focused Smogon journey on each destination. Pushes to `development`, `testflight` and `main` run the package and app tests, build checks and selected UI smoke tests. For a local smoke run, append `smoke` to any of the three journey commands above. A full run needs the pinned validator. Use `Tools/Catalog/prepare-validator.sh` to prepare it without regenerating the catalog.
+
+Run one local destination at a time in a logged-in desktop session. Use `POKELYTICS_SIMULATOR_ID` to choose a simulator and `POKELYTICS_DERIVED_DATA` to put build products outside a synced folder. Each run writes its own result bundle under `.build/journeys/`. Full runs extract the actual Showdown text from XCTest attachments and verify every required scenario, ordered moves, Gen 9 OU legality and round-trip import. A missing export fails that destination.
+
+For a focused XCTest rerun, extract its attachments with `xcrun xcresulttool export attachments --path Journey.xcresult --output-path attachments`. Name the exact scenarios you ran, for example `node Tools/check-ui-exports.cjs attachments .upstream/pokemon-showdown Mac --only dance earlyFavorite`. Missing, extra or unknown scenarios fail. The regular suite requires every existing platform export and the destination’s focused core. For a standalone focused core, use `--focused-core`.
+
+| Step | What to check on each platform |
+| --- | --- |
+| 1. Start or switch | Start empty. With unsaved edits, exercise Cancel, Save, Keep draft and Discard. Reopen the saved and draft versions separately. |
+| 2. Choose an entry path | Add a species, choose a verified or saved set, start with a favorite, or preview Showdown text. Try new, append, replace, invalid input, duplicates and overflow. |
+| 3. Edit Kingambit | Set ability, item, nature, Tera type, level, EVs, IVs, moves and optional details. Recover from bad inputs, reorder moves, remove the fourth move and undo. |
+| 4. Add one at a time | Inspect the proposed set and reasoning, cancel and apply, then compare the selected teammate with the preview. Exercise constraints, locks and recovery. |
+| 5. Complete the roster | Enter all six Fault Line sets and 24 moves with the editor. Separately exercise fifth-only and paired finishes, comparison, learning, Undo answer, offline Strategy Review and independent copies. |
+| 6. Check the analysis | Compare every type, role provider, Speed and pinned Corviknight count before and after editing each roster size. Reset bench and Tera previews without changing the export. Check Rillaboom and coordinated move changes at six. |
+| 7. Save and exchange | Reorder, save, quit, recover a draft, restore history and check that the newer save remains available. Copy the export and import it again. |
+
+The shared UI journeys live in `SharedUITests/`. `Tools/BuilderReferences.cjs` regenerates the per-roster expectations from the pinned Showdown checkout and fixture moves. Review changes to the JSON alongside the matching fixture changes. Only fixed reference teams use exact recommendations.
+
+### Smogon core journeys
+
+[SV OU Good Cores, post 2](https://www.smogon.com/forums/threads/sv-ou-good-cores.3732908/#post-9899282) supplies the 18 featured cores and archived Standard Rain. The [fixture index](Fixtures/SmogonCores/index.json) records the individual PokéPaste links, selections, support goals and feature coverage. All inputs are local to the tests. Each named Showdown fixture imports only the starting two or three members. The completed teams are produced during the run.
+
+The Swift package tests exercise all **36 variants** on every run. Each imports the core, uses live recommendations or a verified partner, finishes the six under the selected constraints, and checks legality in the app and ordered reimport. Run just that test with `swift test --filter SmogonCoreTests`. The separate Node fixture check uses pinned Pokémon Showdown.
+
+The regular UI suites run **three focused journeys** across the three platforms. Each imports the fixture, builds to six, compares the ordered sets with the previews, switches away from a named save, relaunches, reopens it and reimports the export.
+
+| Destination | Core | Distinct UI checks |
+| --- | --- | --- |
+| Mac | Screens HO A | Require a passing Speed matchup, apply a pair, undo and reapply it |
+| iPhone | Blimax B | Choose a live suggestion, add only the fifth slot, reopen the planner and check the sixth against the retained goal |
+| iPad | Standard Sun A | Choose a verified partner from the set library and apply a pair in the split view |
+
+Run just these journeys locally, one destination at a time. Keep the Mac desktop unlocked during native tests. Putting Derived Data outside a synced project folder avoids signing problems with file metadata.
+
+```sh
+Tools/Catalog/prepare-validator.sh
+node Tools/check-smogon-cores.cjs --fixture
+node --test Tools/check-smogon-cores.test.cjs
+export POKELYTICS_DERIVED_DATA="$(mktemp -d "${TMPDIR:-/tmp}/PokelyticsCores.XXXXXXXX")"
+Tools/run-journeys.sh Mac focused-cores
+Tools/test-simulator.sh iPhone focused-cores
+Tools/test-simulator.sh iPad focused-cores
+```
+
+#### Optional full matrix
+
+Use `cores` in place of `focused-cores` on all three commands to run the **108 journeys**. The manual Verify rebuild workflow also offers `all_smogon_cores`. This option enables the 36 individual selectors per destination in the UI test targets. To rerun specific full journeys, use a space-separated list such as `POKELYTICS_CORE_IDS="core-trick-room-a core-trick-room-b" Tools/run-journeys.sh Mac cores`.
+
+The 19 A cases use the first listed options. They cancel a live suggestion, build to four, apply a pair, undo it and reapply. The 17 B cases combine compatible alternatives from the same pastes. They protect a favorite, pin a threat, explore remaining slots, recover from an unsatisfiable goal, and carry the fifth pick’s constraints to the sixth. Hoopa-U Pivot Spam and Torn & Hatt each have one published version. Hazard Stack B gives Ting-Lu Spikes and Stealth Rock. Core Utility B keeps Earthquake and Toxic on Gliscor.
+
+In all routes, Trick Room, sun and Grassy Terrain use a verified partner. Rain reserves Zapdos for Thunder if its other build is suggested. Support goals check team composition, including specific moves, builds and sixth-slot resistances. Each result folder contains the XCTest bundle, extracted attachments and `smogon-cores.json` and `smogon-cores.md` reports. Missing and duplicate exports fail validation.
+
+The checker compares the imported core, each previewed addition, the named save after switching and relaunching, and the reimported six. It checks starting forms and fixed gender, ordered moves, authored builds, competitive goals and Gen 9 OU legality. Keep the fixture text, source record and individually selectable XCTest method together when changing a case.
+
+### Manual checks before release
+
+1. On Mac, press ⌘O and cancel. Verify the roster is unchanged. Repeat with `Fixtures/ground-six.txt`, review all six and cancel before confirming. Open again and confirm. Check the file picker inside Showdown exchange too.
+2. Press ⇧⌘E, compare the preview with **Copy team** and choose **Save text file…**. Cancel once, then save to a fresh filename. Reopen the UTF-8 file, confirm the team in a new workspace and check all moves in order. Verify that an invalid UTF-8 file shows an error and preserves the draft.
+3. Narrow the Mac window, move the split divider, navigate with Tab and ⌘1–4, and verify ⌘Z in a text field and after a roster change. Check that search, the editor, swap previews and confirmation buttons remain reachable.
+4. In both appearances, try large Dynamic Type on iPhone and compact Split View on iPad. Check VoiceOver focus, type counts, provider names, disabled duplicate explanations and keyboard access. Launch offline and repeat a saved-team recovery and Strategy Review without signing in.
 
 ## Catalog and legality
 

@@ -1,0 +1,32 @@
+=== [gen9ou] Standard Rain B ===
+
+Pelipper @ Damp Rock
+Ability: Drizzle
+EVs: 248 HP / 8 Def / 252 SpD
+IVs: 0 Spe
+Tera Type: Grass
+Sassy Nature
+- Hurricane
+- U-turn
+- Roost
+- Surf
+
+Iron Treads @ Leftovers
+Ability: Quark Drive
+EVs: 248 HP / 252 SpD / 8 Spe
+Tera Type: Ghost
+Careful Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- Rapid Spin
+
+Barraskewda @ Mystic Water
+Ability: Swift Swim
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Water
+Adamant Nature
+- Liquidation
+- Flip Turn
+- Aqua Jet
+- Poison Jab

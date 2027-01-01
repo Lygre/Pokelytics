@@ -25,7 +25,7 @@ struct DependencyView: View {
                         }
                     }.accessibilityIdentifier("bench-" + member.set.species)
                 }
-                if benched != nil { Button("Restore full team") { benched = nil } }
+                if benched != nil { Button("Restore full team") { benched = nil }.accessibilityIdentifier("bench-restore") }
             }
             if let benched {
                 if let delta, delta.before.team == input.team, delta.before.context == input.context,
@@ -70,7 +70,7 @@ struct DependencyView: View {
                         }
                         Text(intentName(loss.intent, catalog: catalog)).font(.headline)
                     }
-                    if loss.lastProvider { Text("Last provider lost").fontWeight(.semibold) }
+                    if loss.lastProvider { Text("Last provider lost").fontWeight(.semibold).accessibilityIdentifier("bench-last-provider") }
                     Text("Before · " + names(loss.original, report: delta.before))
                     Text("Remaining · " + names(loss.remaining, report: delta.after))
                     if loss.incomplete { Text("Partial evidence. Some alternatives are unresolved.").font(.footnote) }

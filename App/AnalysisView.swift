@@ -167,6 +167,7 @@ struct AnalysisView: View {
                                 LabeledContent { Text(defenseSummary(row)) } label: { TypeBadge(type) }
                             }
                             .accessibilityIdentifier("defense-" + type.rawValue)
+                            .accessibilityValue(defenseSummary(row))
                         }
                     }
                 }
@@ -179,6 +180,8 @@ struct AnalysisView: View {
                             } label: {
                                 LabeledContent { Text("\(row.count) attackers") } label: { TypeBadge(type) }
                             }
+                            .accessibilityIdentifier("coverage-" + type.rawValue)
+                            .accessibilityValue("\(row.count) attackers")
                         }
                     }
                 }
@@ -217,9 +220,14 @@ struct AnalysisView: View {
         Section("Team utility") {
             ForEach(UtilityRole.allCases, id: \.self) { role in
                 let providers = snapshot.roles[role] ?? [:]
+                let names = workspace.team.members.compactMap { member in
+                    providers[member.id] == nil ? nil : snapshot.names[member.id]
+                }
                 DisclosureGroup {
                     evidence(providers, stab: [:], snapshot: snapshot)
                 } label: { LabeledContent(role.label, value: "\(providers.count)") }
+                .accessibilityIdentifier("utility-" + role.rawValue)
+                .accessibilityValue((["\(providers.count)"] + names).joined(separator: ", "))
             }
         }
     }

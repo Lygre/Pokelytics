@@ -1,0 +1,22 @@
+=== [gen9ou] Screens HO A ===
+
+Deoxys-Speed @ Light Clay
+Ability: Pressure
+EVs: 252 HP / 4 Def / 252 Spe
+IVs: 0 Atk
+Tera Type: Ghost
+Timid Nature
+- Reflect
+- Light Screen
+- Taunt
+- Psycho Boost
+
+Glimmora @ Power Herb
+Ability: Toxic Debris
+EVs: 252 SpA / 4 SpD / 252 Spe
+Tera Type: Ghost
+Timid Nature
+- Meteor Beam
+- Earth Power
+- Mortal Spin
+- Stealth Rock

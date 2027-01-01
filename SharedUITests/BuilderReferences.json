@@ -1,0 +1,114 @@
+{
+  "size1": {
+    "coverage": {"bug":0,"dark":0,"dragon":0,"electric":0,"fairy":1,"fighting":0,"fire":0,"flying":0,"ghost":1,"grass":0,"ground":0,"ice":1,"normal":0,"poison":0,"psychic":1,"rock":1,"steel":0,"water":0},
+    "weakness": {"bug":"1 neutral","dark":"1 resistant","dragon":"1 resistant","electric":"1 neutral","fairy":"1 neutral","fighting":"1 weak","fire":"1 weak","flying":"1 resistant","ghost":"1 resistant","grass":"1 resistant","ground":"1 weak","ice":"1 resistant","normal":"1 resistant","poison":"1 immune","psychic":"1 immune","rock":"1 resistant","steel":"1 resistant","water":"1 neutral"},
+    "providers": {"hazards":[],"hazardRemoval":[],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136},
+    "corviknight": []
+  },
+  "edit1": {
+    "coverage": {"bug":0,"dark":1,"dragon":0,"electric":0,"fairy":0,"fighting":0,"fire":0,"flying":0,"ghost":1,"grass":0,"ground":0,"ice":1,"normal":1,"poison":0,"psychic":1,"rock":1,"steel":1,"water":0},
+    "weakness": {"bug":"1 neutral","dark":"1 resistant","dragon":"1 resistant","electric":"1 neutral","fairy":"1 neutral","fighting":"1 weak","fire":"1 weak","flying":"1 resistant","ghost":"1 resistant","grass":"1 resistant","ground":"1 weak","ice":"1 resistant","normal":"1 resistant","poison":"1 immune","psychic":"1 immune","rock":"1 resistant","steel":"1 resistant","water":"1 neutral"},
+    "providers": {"hazards":[],"hazardRemoval":[],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136},
+    "corviknight": []
+  },
+  "size2": {
+    "coverage": {"bug":0,"dark":0,"dragon":0,"electric":1,"fairy":1,"fighting":0,"fire":1,"flying":0,"ghost":2,"grass":0,"ground":0,"ice":1,"normal":0,"poison":1,"psychic":2,"rock":2,"steel":1,"water":0},
+    "weakness": {"bug":"1 resistant, 1 neutral","dark":"1 resistant, 1 neutral","dragon":"2 resistant","electric":"1 immune, 1 neutral","fairy":"1 resistant, 1 neutral","fighting":"2 weak","fire":"2 weak","flying":"2 resistant","ghost":"1 resistant, 1 neutral","grass":"1 resistant, 1 neutral","ground":"2 weak","ice":"1 resistant, 1 neutral","normal":"2 resistant","poison":"2 immune","psychic":"1 resistant, 1 immune","rock":"2 resistant","steel":"2 resistant","water":"1 weak, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342},
+    "corviknight": []
+  },
+  "edit2": {
+    "coverage": {"bug":0,"dark":1,"dragon":0,"electric":1,"fairy":0,"fighting":0,"fire":1,"flying":0,"ghost":2,"grass":0,"ground":0,"ice":1,"normal":1,"poison":1,"psychic":2,"rock":2,"steel":2,"water":0},
+    "weakness": {"bug":"1 resistant, 1 neutral","dark":"1 resistant, 1 neutral","dragon":"2 resistant","electric":"1 immune, 1 neutral","fairy":"1 resistant, 1 neutral","fighting":"2 weak","fire":"2 weak","flying":"2 resistant","ghost":"1 resistant, 1 neutral","grass":"1 resistant, 1 neutral","ground":"2 weak","ice":"1 resistant, 1 neutral","normal":"2 resistant","poison":"2 immune","psychic":"1 resistant, 1 immune","rock":"2 resistant","steel":"2 resistant","water":"1 weak, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342},
+    "corviknight": []
+  },
+  "size3": {
+    "coverage": {"bug":0,"dark":0,"dragon":1,"electric":2,"fairy":1,"fighting":0,"fire":2,"flying":1,"ghost":2,"grass":1,"ground":1,"ice":1,"normal":0,"poison":2,"psychic":2,"rock":3,"steel":2,"water":0},
+    "weakness": {"bug":"2 resistant, 1 neutral","dark":"1 resistant, 2 neutral","dragon":"1 weak, 2 resistant","electric":"1 immune, 2 neutral","fairy":"1 weak, 1 resistant, 1 neutral","fighting":"2 weak, 1 resistant","fire":"2 weak, 1 resistant","flying":"2 resistant, 1 neutral","ghost":"1 resistant, 2 neutral","grass":"2 resistant, 1 neutral","ground":"2 weak, 1 immune","ice":"1 weak, 1 resistant, 1 neutral","normal":"2 resistant, 1 neutral","poison":"2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 1 neutral","rock":"1 weak, 2 resistant","steel":"2 resistant, 1 neutral","water":"1 weak, 1 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259},
+    "corviknight": []
+  },
+  "edit3": {
+    "coverage": {"bug":0,"dark":1,"dragon":1,"electric":2,"fairy":0,"fighting":0,"fire":2,"flying":1,"ghost":2,"grass":1,"ground":1,"ice":1,"normal":1,"poison":2,"psychic":2,"rock":3,"steel":3,"water":0},
+    "weakness": {"bug":"2 resistant, 1 neutral","dark":"1 resistant, 2 neutral","dragon":"1 weak, 2 resistant","electric":"1 immune, 2 neutral","fairy":"1 weak, 1 resistant, 1 neutral","fighting":"2 weak, 1 resistant","fire":"2 weak, 1 resistant","flying":"2 resistant, 1 neutral","ghost":"1 resistant, 2 neutral","grass":"2 resistant, 1 neutral","ground":"2 weak, 1 immune","ice":"1 weak, 1 resistant, 1 neutral","normal":"2 resistant, 1 neutral","poison":"2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 1 neutral","rock":"1 weak, 2 resistant","steel":"2 resistant, 1 neutral","water":"1 weak, 1 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259},
+    "corviknight": []
+  },
+  "size4": {
+    "coverage": {"bug":0,"dark":1,"dragon":2,"electric":2,"fairy":1,"fighting":1,"fire":3,"flying":1,"ghost":2,"grass":1,"ground":2,"ice":1,"normal":0,"poison":3,"psychic":2,"rock":4,"steel":2,"water":0},
+    "weakness": {"bug":"3 resistant, 1 neutral","dark":"2 resistant, 2 neutral","dragon":"1 weak, 2 resistant, 1 immune","electric":"1 weak, 1 immune, 2 neutral","fairy":"1 weak, 1 resistant, 2 neutral","fighting":"2 weak, 2 resistant","fire":"2 weak, 2 resistant","flying":"2 resistant, 2 neutral","ghost":"1 resistant, 3 neutral","grass":"1 weak, 2 resistant, 1 neutral","ground":"2 weak, 1 immune, 1 neutral","ice":"1 weak, 2 resistant, 1 neutral","normal":"2 resistant, 2 neutral","poison":"1 weak, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 2 neutral","rock":"1 weak, 2 resistant, 1 neutral","steel":"2 resistant, 2 neutral","water":"1 weak, 2 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156},
+    "corviknight": []
+  },
+  "edit4": {
+    "coverage": {"bug":0,"dark":2,"dragon":2,"electric":2,"fairy":0,"fighting":1,"fire":3,"flying":1,"ghost":2,"grass":1,"ground":2,"ice":1,"normal":1,"poison":3,"psychic":2,"rock":4,"steel":3,"water":0},
+    "weakness": {"bug":"3 resistant, 1 neutral","dark":"2 resistant, 2 neutral","dragon":"1 weak, 2 resistant, 1 immune","electric":"1 weak, 1 immune, 2 neutral","fairy":"1 weak, 1 resistant, 2 neutral","fighting":"2 weak, 2 resistant","fire":"2 weak, 2 resistant","flying":"2 resistant, 2 neutral","ghost":"1 resistant, 3 neutral","grass":"1 weak, 2 resistant, 1 neutral","ground":"2 weak, 1 immune, 1 neutral","ice":"1 weak, 2 resistant, 1 neutral","normal":"2 resistant, 2 neutral","poison":"1 weak, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 2 neutral","rock":"1 weak, 2 resistant, 1 neutral","steel":"2 resistant, 2 neutral","water":"1 weak, 2 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156},
+    "corviknight": []
+  },
+  "size5": {
+    "coverage": {"bug":1,"dark":2,"dragon":3,"electric":2,"fairy":1,"fighting":1,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":0},
+    "weakness": {"bug":"4 resistant, 1 neutral","dark":"1 weak, 2 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 1 immune","electric":"1 weak, 1 resistant, 1 immune, 2 neutral","fairy":"2 weak, 1 resistant, 2 neutral","fighting":"2 weak, 2 resistant, 1 immune","fire":"2 weak, 3 resistant","flying":"2 resistant, 3 neutral","ghost":"1 weak, 1 resistant, 3 neutral","grass":"1 weak, 3 resistant, 1 neutral","ground":"2 weak, 1 immune, 2 neutral","ice":"2 weak, 2 resistant, 1 neutral","normal":"2 resistant, 1 immune, 2 neutral","poison":"1 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 3 neutral","rock":"1 weak, 2 resistant, 2 neutral","steel":"2 resistant, 3 neutral","water":"1 weak, 3 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421},
+    "corviknight": ["dragapult"]
+  },
+  "edit5": {
+    "coverage": {"bug":1,"dark":3,"dragon":3,"electric":2,"fairy":0,"fighting":1,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":1,"poison":3,"psychic":3,"rock":4,"steel":4,"water":0},
+    "weakness": {"bug":"4 resistant, 1 neutral","dark":"1 weak, 2 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 1 immune","electric":"1 weak, 1 resistant, 1 immune, 2 neutral","fairy":"2 weak, 1 resistant, 2 neutral","fighting":"2 weak, 2 resistant, 1 immune","fire":"2 weak, 3 resistant","flying":"2 resistant, 3 neutral","ghost":"1 weak, 1 resistant, 3 neutral","grass":"1 weak, 3 resistant, 1 neutral","ground":"2 weak, 1 immune, 2 neutral","ice":"2 weak, 2 resistant, 1 neutral","normal":"2 resistant, 1 immune, 2 neutral","poison":"1 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 3 neutral","rock":"1 weak, 2 resistant, 2 neutral","steel":"2 resistant, 3 neutral","water":"1 weak, 3 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421},
+    "corviknight": ["dragapult"]
+  },
+  "size6": {
+    "coverage": {"bug":1,"dark":3,"dragon":4,"electric":2,"fairy":1,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":0},
+    "weakness": {"bug":"5 resistant, 1 neutral","dark":"1 weak, 3 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 2 immune","electric":"1 weak, 1 resistant, 1 immune, 3 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"2 weak, 3 resistant, 1 immune","fire":"2 weak, 3 resistant, 1 neutral","flying":"2 resistant, 4 neutral","ghost":"1 weak, 1 resistant, 4 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"2 weak, 1 immune, 3 neutral","ice":"2 weak, 2 resistant, 2 neutral","normal":"2 resistant, 1 immune, 3 neutral","poison":"2 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 4 neutral","rock":"1 weak, 2 resistant, 3 neutral","steel":"1 weak, 2 resistant, 3 neutral","water":"1 weak, 3 resistant, 2 neutral"},
+    "providers": {"hazards":["irontreads","clefable"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragapult"]
+  },
+  "edit6": {
+    "coverage": {"bug":1,"dark":4,"dragon":4,"electric":2,"fairy":0,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":1,"poison":3,"psychic":3,"rock":4,"steel":4,"water":0},
+    "weakness": {"bug":"5 resistant, 1 neutral","dark":"1 weak, 3 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 2 immune","electric":"1 weak, 1 resistant, 1 immune, 3 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"2 weak, 3 resistant, 1 immune","fire":"2 weak, 3 resistant, 1 neutral","flying":"2 resistant, 4 neutral","ghost":"1 weak, 1 resistant, 4 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"2 weak, 1 immune, 3 neutral","ice":"2 weak, 2 resistant, 2 neutral","normal":"2 resistant, 1 immune, 3 neutral","poison":"2 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 4 neutral","rock":"1 weak, 2 resistant, 3 neutral","steel":"1 weak, 2 resistant, 3 neutral","water":"1 weak, 3 resistant, 2 neutral"},
+    "providers": {"hazards":["irontreads","clefable"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragapult"]
+  },
+  "swap": {
+    "coverage": {"bug":1,"dark":4,"dragon":4,"electric":2,"fairy":0,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":3,"ground":3,"ice":1,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":1},
+    "weakness": {"bug":"1 weak, 5 resistant","dark":"1 weak, 2 resistant, 3 neutral","dragon":"2 weak, 1 resistant, 2 immune, 1 neutral","electric":"1 weak, 2 resistant, 1 immune, 2 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"1 weak, 3 resistant, 1 immune, 1 neutral","fire":"2 weak, 3 resistant, 1 neutral","flying":"1 weak, 1 resistant, 4 neutral","ghost":"1 weak, 5 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"1 weak, 1 resistant, 1 immune, 3 neutral","ice":"3 weak, 1 resistant, 2 neutral","normal":"1 resistant, 1 immune, 4 neutral","poison":"3 weak, 1 resistant, 1 immune, 1 neutral","psychic":"1 resistant, 5 neutral","rock":"1 weak, 1 resistant, 4 neutral","steel":"1 weak, 1 resistant, 4 neutral","water":"1 weak, 4 resistant, 1 neutral"},
+    "providers": {"hazards":["irontreads","clefable"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"rillaboom":269,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragapult"]
+  },
+  "paired": {
+    "coverage": {"bug":2,"dark":3,"dragon":3,"electric":2,"fairy":1,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":1,"ice":3,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":1},
+    "weakness": {"bug":"5 resistant, 1 neutral","dark":"1 weak, 3 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 2 immune","electric":"1 weak, 1 resistant, 1 immune, 3 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"2 weak, 3 resistant, 1 immune","fire":"2 weak, 3 resistant, 1 neutral","flying":"2 resistant, 4 neutral","ghost":"1 weak, 1 resistant, 4 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"2 weak, 1 immune, 3 neutral","ice":"2 weak, 2 resistant, 2 neutral","normal":"2 resistant, 1 immune, 3 neutral","poison":"2 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 4 neutral","rock":"1 weak, 2 resistant, 3 neutral","steel":"1 weak, 2 resistant, 3 neutral","water":"1 weak, 3 resistant, 2 neutral"},
+    "providers": {"hazards":["irontreads"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":259,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragonite","dragapult","clefable"]
+  },
+  "bulky": {
+    "coverage": {"bug":1,"dark":3,"dragon":4,"electric":2,"fairy":1,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":0},
+    "weakness": {"bug":"5 resistant, 1 neutral","dark":"1 weak, 3 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 2 immune","electric":"1 weak, 1 resistant, 1 immune, 3 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"2 weak, 3 resistant, 1 immune","fire":"2 weak, 3 resistant, 1 neutral","flying":"2 resistant, 4 neutral","ghost":"1 weak, 1 resistant, 4 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"2 weak, 1 immune, 3 neutral","ice":"2 weak, 2 resistant, 2 neutral","normal":"2 resistant, 1 immune, 3 neutral","poison":"2 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 4 neutral","rock":"1 weak, 2 resistant, 3 neutral","steel":"1 weak, 2 resistant, 3 neutral","water":"1 weak, 3 resistant, 2 neutral"},
+    "providers": {"hazards":["irontreads","clefable"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":196,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragapult"]
+  },
+  "fast": {
+    "coverage": {"bug":1,"dark":3,"dragon":4,"electric":2,"fairy":1,"fighting":2,"fire":3,"flying":1,"ghost":3,"grass":2,"ground":2,"ice":2,"normal":0,"poison":3,"psychic":3,"rock":4,"steel":3,"water":0},
+    "weakness": {"bug":"5 resistant, 1 neutral","dark":"1 weak, 3 resistant, 2 neutral","dragon":"2 weak, 2 resistant, 2 immune","electric":"1 weak, 1 resistant, 1 immune, 3 neutral","fairy":"2 weak, 1 resistant, 3 neutral","fighting":"2 weak, 3 resistant, 1 immune","fire":"2 weak, 3 resistant, 1 neutral","flying":"2 resistant, 4 neutral","ghost":"1 weak, 1 resistant, 4 neutral","grass":"1 weak, 3 resistant, 2 neutral","ground":"2 weak, 1 immune, 3 neutral","ice":"2 weak, 2 resistant, 2 neutral","normal":"2 resistant, 1 immune, 3 neutral","poison":"2 weak, 1 resistant, 2 immune, 1 neutral","psychic":"1 resistant, 1 immune, 4 neutral","rock":"1 weak, 2 resistant, 3 neutral","steel":"1 weak, 2 resistant, 3 neutral","water":"1 weak, 3 resistant, 2 neutral"},
+    "providers": {"hazards":["irontreads","clefable"],"hazardRemoval":["irontreads"],"phasing":[],"screens":[],"teamStatusRemoval":[]},
+    "speeds": {"kingambit":136,"irontreads":342,"dragonite":284,"primarina":156,"dragapult":421,"clefable":156},
+    "corviknight": ["dragapult"]
+  }
+}

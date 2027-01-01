@@ -165,6 +165,12 @@ struct SpeedView: View {
         let species = catalog.effectiveSpecies(for: set)
         let base = species?.baseStats.spe
         let nature = set.nature.flatMap { catalog.natures[catalog.resolve($0)]?.name } ?? "Unknown nature"
+        let prefix = switch entry.id {
+        case .member: "speed-member-"
+        case .opponent: "speed-opponent-"
+        }
+        let raw = line.raw.map(String.init) ?? "?"
+        let effective = line.effective.map(String.init) ?? "?"
         return DisclosureGroup {
             Text("Level \(set.level) · Base \(base.map(String.init) ?? "?") · \(set.ivs.spe) IV · \(set.evs.spe) EV · \(nature)")
             ForEach(line.factors, id: \.self) { Text($0) }
@@ -185,14 +191,14 @@ struct SpeedView: View {
                 }
             }
         } label: {
-            let raw = line.raw.map(String.init) ?? "?"
-            let effective = line.effective.map(String.init) ?? "?"
             LabeledContent {
                 Text(raw == effective ? raw : "\(raw) → \(effective)").monospacedDigit()
             } label: {
                 AnalysisPokemonLabel(species: species, set: set, name: entry.name)
             }
         }
+        .accessibilityIdentifier(prefix + set.species)
+        .accessibilityValue(raw == effective ? raw : "\(raw) → \(effective)")
     }
 }
 

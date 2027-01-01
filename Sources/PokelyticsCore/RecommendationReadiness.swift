@@ -29,6 +29,8 @@ public enum RecommendationEvidence: String, Sendable {
 /// resolved. The validator remains strict for export and other search modes.
 public struct RecommendationReadiness: Equatable, Sendable {
     public let evidence: RecommendationEvidence
+    /// Short sets are legal. Use this tier only for the UI, never for search or learning.
+    public let displayEvidence: RecommendationEvidence
     public let pending: [ValidationIssue]
     public let blocking: [ValidationIssue]
 
@@ -77,6 +79,8 @@ public struct RecommendationReadiness: Equatable, Sendable {
             }
             evidence = equipped ? .knownMoves : .typesOnly
         }
+        displayEvidence = evidence == .complete && team.members.contains { $0.set.moves.count != 4 }
+            ? .knownMoves : evidence
     }
 
     /// A swap may repair e.g. a species clause violation. Unknown moves or

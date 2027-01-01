@@ -1,0 +1,22 @@
+=== [gen9ou] VoltTurn B ===
+
+Raging Bolt @ Heavy-Duty Boots
+Ability: Protosynthesis
+EVs: 4 Def / 252 SpA / 252 Spe
+IVs: 20 Atk
+Tera Type: Dragon
+Modest Nature
+- Thunderbolt
+- Draco Meteor
+- Thunderclap
+- Volt Switch
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 120 HP / 252 Atk / 136 Spe
+Tera Type: Flying
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Knock Off
+- Dual Wingbeat

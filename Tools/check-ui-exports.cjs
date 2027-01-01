@@ -1,15 +1,14 @@
-// Verify the actual outputs attached by the iOS UI tests on each destination.
+// Verify the actual outputs attached by the native UI tests on each destination.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
+const {showdown, coreReferences, writeReports} = require('./check-smogon-cores.cjs');
 
-const [directory, upstream] = process.argv.slice(2);
+const [directory, upstream, family, ...selection] = process.argv.slice(2);
+assert.ok(['iPhone', 'iPad', 'Mac'].includes(family), 'Supply the destination family (iPhone, iPad or Mac)');
 if (!directory || !upstream) throw Error('Expected xcresult attachment directory and upstream checkout');
-const repo = path.resolve(upstream);
-const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
-assert.equal(revision, '24c80eefdadc02bbcac1d3a3e69c9f89dad244f7');
-const {Teams, TeamValidator, Dex} = require(path.join(repo, 'dist/sim/index.js'));
+const simulator = showdown(upstream);
+const {Teams, TeamValidator, Dex} = simulator;
 const load = name => Teams.import(fs.readFileSync(path.join(__dirname, '../Fixtures', name + '.txt'), 'utf8'));
 const swapped = load('ground-trio');
 swapped[0] = load('rillaboom')[0];
@@ -19,7 +18,17 @@ const paired = load('ground-six');
 paired[2].moves[3] = 'Fire Punch';
 paired[5].moves[2] = 'Thunderbolt';
 const plans = require('./check-lookahead.cjs')(Teams, load('ground-six'));
-const expected = {swap: swapped, six, paired, ...plans};
+const fullSwap = load('ground-six');
+fullSwap[0] = load('rillaboom')[0];
+const deepSpeed = load('ground-six');
+deepSpeed[2].nature = 'Jolly';
+const expected = {
+    swap: swapped, manual: load('ground-six'), fullSwap, analysisPaired: paired, deepSpeed,
+    dance: plans.dance, nonTemplate: plans.nonTemplate,
+};
+if (family !== 'Mac') {
+    Object.assign(expected, {six, paired, appendSix: load('ground-six'), band: plans.band, encore: plans.encore});
+}
 const authoredBuild = require('./check-lookahead.cjs').authoredBuild(Teams);
 function build(id) {
     const set = authoredBuild(id);
@@ -56,19 +65,55 @@ function reference(scenario, actual) {
     assert.ok(Object.hasOwn(expected, scenario));
     return expected[scenario];
 }
-const found = new Set();
-function check(dir) {
+// The same scenario ID can have a short or full journey. Select the expected
+// depth from the invocation, never from features claimed by the attachment.
+const cores = coreReferences(simulator);
+const regular = [...Object.keys(expected), 'learned', 'earlyFavorite'];
+const focused = !selection.length || selection[0] === '--focused-core';
+let required;
+if (focused) {
+    assert.ok(selection.length <= 1, '--focused-core takes no arguments');
+    required = [...(selection.length ? [] : regular), cores.focused.get(family)];
+} else if (selection[0] === '--cores') {
+    assert.equal(selection.length, 1, '--cores takes no arguments');
+    required = [...cores.cases.keys()];
+} else {
+    assert.equal(selection[0], '--only');
+    required = selection.slice(1);
+    assert.ok(required.length > 0, 'Name every expected scenario after --only');
+    assert.equal(new Set(required).size, required.length, 'Name each scenario once');
+    for (const scenario of required) {
+        assert.ok(regular.includes(scenario) || cores.cases.has(scenario), 'Unknown scenario for ' + family + ': ' + scenario);
+    }
+}
+const found = new Map();
+function collect(dir) {
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
         const source = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-            check(source);
+            collect(source);
             continue;
         }
         if (!entry.isFile() || fs.statSync(source).size > 2_000_000) continue;
         let payload;
         try { payload = JSON.parse(fs.readFileSync(source, 'utf8')); } catch { continue; }
         if (payload?.contract !== 'pokelytics-ui-export-v1') continue;
-        const {scenario, text} = payload;
+        const {scenario} = payload;
+        if (!found.has(scenario)) found.set(scenario, []);
+        found.get(scenario).push(payload);
+    }
+}
+collect(directory);
+
+// Produce a complete per-case report before failing on a missing, extra or invalid export.
+const results = required.filter(id => cores.cases.has(id))
+    .map(id => cores.check(id, found.get(id) ?? [], focused ? family : null));
+if (results.length) writeReports(directory, family, results);
+const failures = results.filter(row => row.error).map(row => row.id + ' ' + row.error);
+for (const [scenario, exports] of found) {
+    if (cores.cases.has(scenario)) continue;
+    for (const {text} of exports) {
+        assert.equal(typeof text, 'string', scenario);
         const actual = Teams.import(text);
         assert.ok(actual, 'Import failed for ' + scenario);
         // Showdown pack applies canonical battle defaults while preserving set and move order.
@@ -77,9 +122,9 @@ function check(dir) {
         assert.equal(TeamValidator.get('gen9ou').validateTeam(structuredClone(actual)), null, scenario);
         const roundTrip = Teams.import(Teams.export(structuredClone(actual)));
         assert.equal(Teams.pack(roundTrip), packed, scenario + ' round-trip export');
-        found.add(scenario);
+        console.log(family, scenario, 'passed Gen 9 OU validation and ordered set comparison.');
     }
 }
-check(directory);
-assert.deepEqual([...found].sort(), [...Object.keys(expected), 'learned', 'earlyFavorite'].sort(), 'All actual UI export attachments are required');
-console.log('iOS UI exports preserved sets and move order, and passed Gen 9 OU validation.');
+if (failures.length) assert.fail(failures.join('\n'));
+assert.deepEqual([...found.keys()].sort(), required.sort(), 'All actual UI export attachments are required');
+console.log(family, found.size, 'UI exports preserved sets and move order, and passed Gen 9 OU validation.');

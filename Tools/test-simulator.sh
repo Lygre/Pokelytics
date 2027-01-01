@@ -3,33 +3,29 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 family=${1:-iPhone}
 case "$family" in iPhone|iPad) ;; *) echo 'Expected iPhone or iPad' >&2; exit 2;; esac
-# Hosted runners can have devices for an older deployment target or a newer Xcode.
-sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-device=$(xcrun simctl list devices available -j | python3 -c '
-import json, re, sys
-family, sdk, requested = sys.argv[1:]
-def version(text):
-    return tuple(map(int, re.findall(r"[0-9]+", text)[:2]))
-
+# Xcode can support a newer simulator runtime than the selected SDK.
+# Select only devices that the scheme can actually target.
+device=$(xcodebuild -project Pokelytics.xcodeproj -scheme Pokelytics -showdestinations | python3 -c '
+import re, sys
+family, requested = sys.argv[1:]
 choices = []
-for runtime, devices in json.load(sys.stdin)["devices"].items():
-    if ".iOS-" not in runtime or not (17,) <= version(runtime) <= version(sdk):
+for line in sys.stdin:
+    if "Ineligible destinations" in line:
+        break
+    fields = dict(re.findall(r"(\w+):\s*([^,}]+)", line))
+    if fields.get("platform", "").strip() != "iOS Simulator" or "error" in fields:
         continue
-    for device in devices:
-        if requested and device["udid"] != requested:
-            continue
-        if device["isAvailable"] and device["name"].startswith(family):
-            choices.append((version(runtime), device["name"], device["udid"]))
+    name = fields.get("name", "").strip()
+    udid = fields.get("id", "").strip()
+    runtime = tuple(map(int, re.findall(r"\d+", fields.get("OS", ""))))
+    if requested and requested.upper() != udid.upper():
+        continue
+    if name.startswith(family) and runtime >= (17,) and udid:
+        choices.append((runtime, name, udid))
 if not choices:
-    sys.exit(f"Install an iOS 17 through {sdk} runtime and create an {family} simulator.")
+    sys.exit(f"No eligible {family} simulator matches {requested or family} for the Pokelytics scheme.")
 runtime, name, device_id = max(choices)
-print(f"Testing on {name}, iOS {runtime[0]}.{runtime[1]}", file=sys.stderr)
+print(f"Testing on {name}, iOS " + ".".join(map(str, runtime)), file=sys.stderr)
 print(device_id)
-' "$family" "$sdk" "${POKELYTICS_SIMULATOR_ID:-}")
-mkdir -p .build/simulator
-run=$(mktemp -d ".build/simulator/${family}-XXXXXX")
-xcodebuild -project Pokelytics.xcodeproj -scheme Pokelytics -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" -derivedDataPath DerivedData \
-  -jobs 3 -parallel-testing-enabled NO -resultBundlePath "$run/Journey.xcresult" CODE_SIGNING_ALLOWED=NO test
-xcrun xcresulttool export attachments --path "$run/Journey.xcresult" --output-path "$run/attachments"
-node Tools/check-ui-exports.cjs "$run/attachments" .upstream/pokemon-showdown
+' "$family" "${POKELYTICS_SIMULATOR_ID:-}")
+exec Tools/run-journeys.sh "$family" "${2:-full}" "platform=iOS Simulator,id=$device"

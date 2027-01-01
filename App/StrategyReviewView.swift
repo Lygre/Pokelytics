@@ -134,8 +134,8 @@ struct StrategyReviewView: View {
         }
         Section("Evidence scope") {
             if let pool = model.pool {
-                Text(pool.readiness.evidence.label)
-                if pool.readiness.evidence.isProvisional { Text(pool.readiness.evidence.explanation) }
+                Text(pool.readiness.displayEvidence.label)
+                if pool.readiness.displayEvidence.isProvisional { Text(pool.readiness.displayEvidence.explanation) }
                 if pool.bounds != nil { Text("Bounded search. These comparisons only cover the plans searched.") }
                 if let limitation = pool.threatLimitation { Text(limitation) }
             }

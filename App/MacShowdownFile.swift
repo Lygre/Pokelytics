@@ -26,8 +26,10 @@ struct MacShowdownFile: FileDocument {
         return text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    var plainTextFile: FileWrapper {
         FileWrapper(regularFileWithContents: Data(text.utf8))
     }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { plainTextFile }
 }
 #endif

@@ -230,6 +230,30 @@ extension PlanningTests {
 }
 
 extension PlanningTests {
+    func testShortMoveSetIsProvisionalButStillSupportsLearningAndSaving() async throws {
+        let work = try workspace()
+        let member = work.team.members[1]
+        work.update(member.id) { $0.set.moves = Array(member.set.moves.prefix(1)) }
+        let original = work.team
+        let planner = splitPlanner(work)
+        await planner.search()
+        let pool = try XCTUnwrap(planner.pool)
+        XCTAssertEqual(pool.readiness.displayEvidence, .knownMoves)
+        XCTAssertEqual(pool.readiness.evidence, .complete)
+        planner.ask()
+        let question = try XCTUnwrap(planner.learning.question)
+        planner.respond(question, prefer: question.a)
+        XCTAssertEqual(planner.learning.count, 1)
+        let row = try XCTUnwrap(pool.rows.first)
+        let receipt = try planner.prepareCopies([row])
+        try planner.save(receipt)
+        XCTAssertEqual(work.team, original)
+        let copy = try XCTUnwrap(work.savedTeams.first)
+        XCTAssertEqual(copy.members.count, 6)
+        XCTAssertEqual(copy.members[1].set, original.members[1].set)
+        XCTAssertNotEqual(copy.members[1].id, member.id)
+    }
+
     func testLearningDoesNotResolveAgainOrOverrideSelectionAndCannotTrainAfterReset() async throws {
         let work = try workspace(), planner = splitPlanner(work)
         await planner.search()

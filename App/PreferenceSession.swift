@@ -64,7 +64,21 @@ final class PreferenceSession {
     }
     private var previous: Undo?
 
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "PreferenceProfiles")) {
+    // Keep a journey's answers across its own relaunches without reading a real profile.
+    static var defaultDirectory: URL {
+        #if DEBUG
+        if let value = ProcessInfo.processInfo.environment["POKELYTICS_UI_STORE"],
+           let id = UUID(uuidString: value) {
+            return URL.applicationSupportDirectory.appending(path: "PokelyticsUITests-\(id.uuidString)-Preferences")
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        }
+        #endif
+        return URL.applicationSupportDirectory.appending(path: "PreferenceProfiles")
+    }
+
+    init(directory: URL = PreferenceSession.defaultDirectory) {
         file = PreferenceFile(directory: directory)
         do {
             saved = try file.read()

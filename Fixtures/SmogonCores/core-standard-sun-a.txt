@@ -1,0 +1,32 @@
+=== [gen9ou] Standard Sun A ===
+
+Ninetales @ Heat Rock
+Ability: Drought
+EVs: 252 HP / 4 Def / 252 Spe
+IVs: 0 Atk
+Tera Type: Ghost
+Timid Nature
+- Weather Ball
+- Encore
+- Healing Wish
+- Will-O-Wisp
+
+Great Tusk @ Heavy-Duty Boots
+Ability: Protosynthesis
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Steel
+Jolly Nature
+- Headlong Rush
+- Ice Spinner
+- Rapid Spin
+- Stealth Rock
+
+Walking Wake @ Choice Specs
+Ability: Protosynthesis
+EVs: 12 HP / 244 SpA / 252 Spe
+Tera Type: Water
+Timid Nature
+- Hydro Steam
+- Draco Meteor
+- Flamethrower
+- Dragon Pulse

@@ -66,6 +66,7 @@ struct SpeciesDetails: View {
 
 struct SpeciesBrowser: View {
     let workspace: Workspace
+    var replacing: UUID?
     let choose: (SpeciesRecord) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -78,16 +79,28 @@ struct SpeciesBrowser: View {
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
+    private func conflict(for species: SpeciesRecord) -> String? {
+        var set = workspace.team.members.first { $0.id == replacing }?.set ?? PokemonSet(species: species.id)
+        set.species = species.id
+        return workspace.speciesConflict(for: set, replacing: replacing)
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Toggle("Gen 9 OU eligible", isOn: $eligibleOnly)
+                    .accessibilityIdentifier("species-eligible")
                 ForEach(rows, id: \.id) { species in
                     NavigationLink {
                         List {
                             Section {
+                                let conflict = self.conflict(for: species)
                                 Button("Choose \(species.name)") { choose(species) }
-                                    .disabled(!species.eligible)
+                                    .disabled(!species.eligible || conflict != nil)
+                                    .accessibilityIdentifier("choose-species-\(species.id)")
+                                if let conflict {
+                                    Text(conflict).accessibilityIdentifier("species-conflict-\(species.id)")
+                                }
                             }
                             SpeciesDetails(species: species, catalog: workspace.catalog)
                         }
@@ -98,10 +111,13 @@ struct SpeciesBrowser: View {
                 }
                 if rows.isEmpty { Text("No species match this search.") }
             }
-            .searchable(text: $query, placement: .catalogSearch,
-                        prompt: "Species or form")
+            .catalogFilter(text: $query, prompt: "Species or form", drawer: true)
             .navigationTitle("Choose species")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.accessibilityIdentifier("species-cancel")
+                }
+            }
         }
     }
 }
@@ -162,12 +178,15 @@ struct SetEditor: View {
                             }
                         }
                         Button("Change species or form") { sheet = .species }
+                            .accessibilityIdentifier("editor-species")
                         Button { sheet = .nickname } label: {
                             LabeledContent("Nickname", value: set.nickname ?? "None")
                         }
+                        .accessibilityIdentifier("editor-nickname")
                         Toggle("Lock for recommendations", isOn: Binding(get: { self.member?.locked ?? false }, set: { value in
                             workspace.update(memberID) { $0.locked = value }
                         }))
+                        .accessibilityIdentifier("editor-lock")
                     }
                     buildFields(set)
                     moves(set)
@@ -183,10 +202,12 @@ struct SetEditor: View {
                     }
                     Section {
                         Button("Remove member", role: .destructive) { deleteMember = true }
+                            .accessibilityIdentifier("editor-remove-member")
                     }
                 }
                 .confirmationDialog("Remove this member?", isPresented: $deleteMember, titleVisibility: .visible) {
                     Button("Remove member", role: .destructive) { workspace.remove(memberID) }
+                        .accessibilityIdentifier("editor-confirm-remove")
                     Button("Cancel", role: .cancel) {}
                 }
                 .navigationTitle(set.nickname ?? catalog.effectiveSpecies(for: set)?.name ?? set.species)
@@ -211,6 +232,7 @@ struct SetEditor: View {
             Button { sheet = .ability } label: {
                 LabeledContent("Ability", value: set.ability.flatMap { catalog.abilities[$0]?.name ?? $0 } ?? "Choose")
             }
+            .accessibilityIdentifier("editor-ability")
             Button { sheet = .item } label: {
                 LabeledContent("Held item") {
                     HeldItemLabel(value: set.item, catalog: catalog, empty: "None")
@@ -226,7 +248,9 @@ struct SetEditor: View {
                     Text("\(nature.name) \(delta)\(loss)").tag(Optional(nature.id))
                 }
             }
+            .accessibilityIdentifier("editor-nature")
             Button { sheet = .level } label: { LabeledContent("Level", value: "\(set.level)") }
+                .accessibilityIdentifier("editor-level")
             Picker("Tera type", selection: Binding(get: {
                 member?.set.stellarTera == true ? "stellar" : (member?.set.teraType?.rawValue ?? "")
             }, set: { type in
@@ -236,12 +260,13 @@ struct SetEditor: View {
                 ForEach(PokeType.allCases, id: \.self) { TypeMenuLabel($0).tag($0.rawValue) }
                 TypeMenuLabel.stellar.tag("stellar")
             }
+            .accessibilityIdentifier("editor-tera")
         }
     }
 
     @ViewBuilder private func optionalDetails(_ set: PokemonSet) -> some View {
         Section {
-            DisclosureGroup("Showdown details") {
+            DisclosureGroup {
                 let fixedGender = catalog.effectiveSpecies(for: set)?.gender
                 Picker("Gender", selection: field(\.gender, fallback: nil)) {
                     Text("Unspecified").tag(String?.none)
@@ -255,21 +280,28 @@ struct SetEditor: View {
                         Text("Genderless").tag(Optional("N"))
                     }
                 }
+                .accessibilityIdentifier("editor-gender")
                 Picker("Shiny", selection: field(\.shiny, fallback: nil)) {
                     Text("Unspecified").tag(Bool?.none)
                     Text("Yes").tag(Optional(true))
                     Text("No").tag(Optional(false))
                 }
+                .accessibilityIdentifier("editor-shiny")
                 Button { sheet = .ball } label: {
                     LabeledContent("Poké Ball", value: set.pokeball ?? "Unspecified")
                 }
+                .accessibilityIdentifier("editor-ball")
                 Button { sheet = .happiness } label: {
                     LabeledContent("Happiness", value: set.happiness.map(String.init) ?? "Unspecified")
                 }
+                .accessibilityIdentifier("editor-happiness")
                 if set.happiness != nil {
                     Button("Clear happiness") { update { $0.happiness = nil } }
+                        .accessibilityIdentifier("editor-clear-happiness")
                 }
                 ForEach(set.extraLines.indices, id: \.self) { Text(set.extraLines[$0]) }
+            } label: {
+                Text("Showdown details").accessibilityIdentifier("editor-details")
             }
         }
     }
@@ -291,14 +323,21 @@ struct SetEditor: View {
                     .accessibilityIdentifier("edit-move-\(i + 1)")
                     Menu {
                         Button("Move earlier") { update { $0.moves.swapAt(i, i - 1) } }.disabled(i == 0)
+                            .accessibilityIdentifier("move-earlier-\(i + 1)")
                         Button("Move later") { update { $0.moves.swapAt(i, i + 1) } }.disabled(i + 1 == set.moves.count)
+                            .accessibilityIdentifier("move-later-\(i + 1)")
                         Button("Remove move", role: .destructive) { update { $0.moves.remove(at: i) } }
+                            .accessibilityIdentifier("move-remove-\(i + 1)")
                     } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
                     .accessibilityLabel("Options for move \(i + 1)")
+                    .accessibilityIdentifier("move-options-\(i + 1)")
                 }
                 .buttonStyle(.borderless)
             }
-            if set.moves.count < 4 { Button("Add move") { sheet = .move(set.moves.count) } }
+            if set.moves.count < 4 {
+                Button("Add move") { sheet = .move(set.moves.count) }
+                    .accessibilityIdentifier("editor-add-move")
+            }
         }
     }
 
@@ -330,8 +369,10 @@ struct SetEditor: View {
         HStack(spacing: 8) {
             Button("EV \(set.evs[stat])") { sheet = .stat(stat, false) }
                 .accessibilityLabel("\(stat.label) effort value \(set.evs[stat])")
+                .accessibilityIdentifier("editor-ev-\(stat.rawValue)")
             Button("IV \(set.ivs[stat])") { sheet = .stat(stat, true) }
                 .accessibilityLabel("\(stat.label) individual value \(set.ivs[stat])")
+                .accessibilityIdentifier("editor-iv-\(stat.rawValue)")
         }
         .buttonStyle(.bordered)
         .frame(minHeight: 44)
@@ -340,7 +381,7 @@ struct SetEditor: View {
     @ViewBuilder private func modal(_ route: EditorSheet, set: PokemonSet) -> some View {
         switch route {
         case .species:
-            SpeciesBrowser(workspace: workspace) { sheet = .replacement($0.id) }
+            SpeciesBrowser(workspace: workspace, replacing: memberID) { sheet = .replacement($0.id) }
         case let .replacement(species):
             replacement(species, set: set)
         case .ability:
@@ -355,19 +396,19 @@ struct SetEditor: View {
                 update { $0.item = choice }; sheet = nil
             }
         case .nickname:
-            ShowdownNameField(isNickname: true, initial: set.nickname) { value in
+            ShowdownNameField(.nickname, initial: set.nickname) { value in
                 update { $0.nickname = value }; sheet = nil
             }
         case .ball:
-            ShowdownNameField(isNickname: false, initial: set.pokeball) { value in
+            ShowdownNameField(.ball, initial: set.pokeball) { value in
                 update { $0.pokeball = value }; sheet = nil
             }
         case .happiness:
-            ExactNumber(title: "Happiness", initial: set.happiness ?? 255, allowed: 0...255, stride: 1, budget: nil) { value in
+            ExactNumber(title: "Happiness", initial: set.happiness ?? 255, field: .happiness) { value in
                 update { $0.happiness = value }; sheet = nil
             }
         case .level:
-            ExactNumber(title: "Level", initial: set.level, allowed: 1...100, stride: 1, budget: nil) { value in
+            ExactNumber(title: "Level", initial: set.level, field: .level) { value in
                 update {
                     $0.level = value
                     $0.explicitLevel = true
@@ -376,8 +417,7 @@ struct SetEditor: View {
             }
         case let .stat(stat, iv):
             ExactNumber(title: "\(stat.label) \(iv ? "IV" : "EV")", initial: iv ? set.ivs[stat] : set.evs[stat],
-                        allowed: iv ? 0...31 : 0...252, stride: iv ? 1 : 4,
-                        budget: iv ? nil : 510 - set.evs.total + set.evs[stat]) { value in
+                        field: iv ? .iv : .ev(stat, in: set)) { value in
                 update {
                     if iv {
                         $0.ivs[stat] = value
@@ -422,35 +462,31 @@ struct SetEditor: View {
             }
             .navigationTitle("Review change")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { sheet = nil } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { sheet = nil }.accessibilityIdentifier("editor-cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Use in draft") { workspace.commit(proposed, selecting: candidate.id); sheet = nil }
+                        .disabled(workspace.speciesConflict(for: revised, replacing: memberID) != nil)
+                        .accessibilityIdentifier("editor-replace")
                 }
             }
         }
     }
 }
 
-private struct ShowdownNameField: View {
-    let isNickname: Bool
-    let apply: (String?) -> Void
-    @State private var text: String
-    @Environment(\.dismiss) private var dismiss
+enum EditorText: String {
+    case nickname = "Nickname"
+    case ball = "Poké Ball"
 
-    init(isNickname: Bool, initial: String?, apply: @escaping (String?) -> Void) {
-        self.isNickname = isNickname
-        self.apply = apply
-        _text = State(initialValue: initial ?? "")
-    }
-
-    private var problem: String? {
+    func problem(_ text: String) -> String? {
         if text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) != nil {
             return "Use a single line without control characters."
         }
         if text != text.trimmingCharacters(in: .whitespaces) {
             return "Remove leading or trailing spaces for a consistent Showdown export."
         }
-        if isNickname {
+        if self == .nickname {
             if text.utf16.count > 18 { return "Showdown accepts up to 18 UTF-16 code units for a nickname." }
             if !ShowdownCodec.isExportableNickname(text) {
                 return "Avoid an opening parenthesis, a vertical bar, a spaced @ separator or a leading ===."
@@ -458,18 +494,37 @@ private struct ShowdownNameField: View {
         }
         return nil
     }
+}
+
+private struct ShowdownNameField: View {
+    let field: EditorText
+    let apply: (String?) -> Void
+    @State private var text: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(_ field: EditorText, initial: String?, apply: @escaping (String?) -> Void) {
+        self.field = field
+        self.apply = apply
+        _text = State(initialValue: initial ?? "")
+    }
 
     var body: some View {
+        let problem = field.problem(text)
         NavigationStack {
             Form {
-                TextField(isNickname ? "Nickname" : "Poké Ball", text: $text)
-                if let problem { Label(problem, systemImage: "exclamationmark.circle") }
+                TextField(field.rawValue, text: $text).accessibilityIdentifier("editor-value")
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.circle").accessibilityIdentifier("editor-value-error")
+                }
             }
-            .navigationTitle(isNickname ? "Nickname" : "Poké Ball")
+            .navigationTitle(field.rawValue)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.accessibilityIdentifier("editor-cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") { apply(text.isEmpty ? nil : text) }.disabled(problem != nil)
+                        .accessibilityIdentifier("editor-apply")
                 }
             }
         }
@@ -477,48 +532,74 @@ private struct ShowdownNameField: View {
     }
 }
 
-private struct ExactNumber: View {
-    let title: String
-    let allowed: ClosedRange<Int>
-    let stride: Int
-    let budget: Int?
-    let apply: (Int) -> Void
-    @State private var text: String
-    @Environment(\.dismiss) private var dismiss
-
-    init(title: String, initial: Int, allowed: ClosedRange<Int>, stride: Int, budget: Int?, apply: @escaping (Int) -> Void) {
-        self.title = title; self.allowed = allowed; self.stride = stride; self.budget = budget; self.apply = apply
-        _text = State(initialValue: String(initial))
+struct EditorNumber {
+    static let level = Self(allowed: 1...100, stride: 1, budget: nil)
+    static let happiness = Self(allowed: 0...255, stride: 1, budget: nil)
+    static let iv = Self(allowed: 0...31, stride: 1, budget: nil)
+    static func ev(_ stat: Stat, in set: PokemonSet) -> Self {
+        Self(allowed: 0...252, stride: 4, budget: 510 - set.evs.total + set.evs[stat])
     }
 
-    private func valid(_ value: Int) -> Bool { allowed.contains(value) && value <= (budget ?? Int.max) }
-    private var problem: String? {
+    private let allowed: ClosedRange<Int>
+    let stride: Int
+    private let budget: Int?
+
+    func adjusted(_ text: String, increasing: Bool) -> Int? {
+        guard let number = Int(text), problem(text) == nil else { return nil }
+        let next = number + (increasing ? stride : -stride)
+        return problem(String(next)) == nil ? next : nil
+    }
+
+    func problem(_ text: String) -> String? {
         guard let number = Int(text), allowed.contains(number) else {
             return "Enter a whole number from \(allowed.lowerBound) to \(allowed.upperBound)."
         }
         if let budget, number > budget { return "The team member’s remaining EV budget allows up to \(budget) here." }
         return nil
     }
+}
+
+private struct ExactNumber: View {
+    let title: String
+    let field: EditorNumber
+    let apply: (Int) -> Void
+    @State private var text: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, initial: Int, field: EditorNumber, apply: @escaping (Int) -> Void) {
+        self.title = title
+        self.field = field
+        self.apply = apply
+        _text = State(initialValue: String(initial))
+    }
 
     var body: some View {
+        let problem = field.problem(text)
+        let lower = field.adjusted(text, increasing: false)
+        let higher = field.adjusted(text, increasing: true)
         NavigationStack {
             Form {
-                TextField(title, text: $text).numberPadInput()
+                TextField(title, text: $text).numberPadInput().accessibilityIdentifier("editor-value")
                 HStack {
-                    Button("−\(stride)") { if let n = Int(text), valid(n), valid(n - stride) { text = String(n - stride) } }
-                        .disabled(Int(text).map { !valid($0) || !valid($0 - stride) } ?? true)
+                    Button("−\(field.stride)") { if let lower { text = String(lower) } }
+                        .disabled(lower == nil).accessibilityIdentifier("editor-step-down")
                     Spacer()
-                    Button("+\(stride)") { if let n = Int(text), valid(n), valid(n + stride) { text = String(n + stride) } }
-                        .disabled(Int(text).map { !valid($0) || !valid($0 + stride) } ?? true)
+                    Button("+\(field.stride)") { if let higher { text = String(higher) } }
+                        .disabled(higher == nil).accessibilityIdentifier("editor-step-up")
                 }
                 .buttonStyle(.bordered)
-                if let problem { Label(problem, systemImage: "exclamationmark.circle") }
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.circle").accessibilityIdentifier("editor-value-error")
+                }
             }
             .navigationTitle(title)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.accessibilityIdentifier("editor-cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") { if let n = Int(text), valid(n) { apply(n) } }.disabled(problem != nil)
+                    Button("Apply") { if let n = Int(text), field.problem(text) == nil { apply(n) } }
+                        .disabled(problem != nil).accessibilityIdentifier("editor-apply")
                 }
             }
         }
@@ -557,7 +638,8 @@ private struct EffectPicker: View {
                     .accessibilityIdentifier((kind == .item ? "item-" : "ability-") + row.id)
                 }
             }
-            .navigationTitle(kind.rawValue).searchable(text: $query)
+            .navigationTitle(kind.rawValue)
+            .catalogFilter(text: $query, prompt: "Search")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
@@ -613,6 +695,7 @@ private struct MovePicker: View {
                         Text($0.rawValue.capitalized).tag(Optional($0))
                     }
                 }
+                .accessibilityIdentifier("editor-move-category")
                 Toggle("Preview team impact", isOn: $reviewFirst)
                     .accessibilityIdentifier("preview-impact")
                 if let failure { Text(failure) }
@@ -635,7 +718,7 @@ private struct MovePicker: View {
                 }
                 if rows.isEmpty { Text("No available learnset moves match.") }
             }
-            .searchable(text: $query, prompt: "Move name")
+            .catalogFilter(text: $query, prompt: "Move name")
             .navigationTitle("Move \(slot + 1)")
             .plannerSheet(item: $impact) { preview in
                 MoveImpactPreview(workspace: workspace, preview: preview) {

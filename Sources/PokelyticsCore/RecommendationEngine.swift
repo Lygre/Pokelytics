@@ -66,6 +66,7 @@ public struct Recommendation: Identifiable, Equatable, Sendable {
     public let score: ScoreBreakdown
     public let validation: ValidationStatus
     public var evidence: RecommendationEvidence { score.evidence }
+    public let displayEvidence: RecommendationEvidence
     public var isStarter: Bool { evidence == .starter }
     public var id: String { incoming.id + "/" + (outgoingID?.uuidString ?? "add") }
     public var change: TeamChange {
@@ -398,7 +399,7 @@ public enum RecommendationEngine {
                                            evidence: comparison.readiness.evidence)
             return .success(Recommendation(requestID: request.id, incoming: candidate.record, speciesID: candidate.speciesID,
                 outgoingID: slot.map { request.team.members[$0].id }, before: comparison.baseline, after: after,
-                score: score, validation: validation))
+                score: score, validation: validation, displayEvidence: comparison.readiness.displayEvidence))
         }
     }
 

@@ -27,12 +27,30 @@ extension View {
     }
 }
 
-extension SearchFieldPlacement {
-    static var catalogSearch: Self {
-        #if os(iOS)
-        .navigationBarDrawer(displayMode: .always)
+extension View {
+    /// A toolbar search field can repeatedly gain and lose focus while AppKit
+    /// lays out a newly presented navigation sheet on macOS 15.
+    @ViewBuilder
+    func catalogFilter(text: Binding<String>, prompt: String, drawer: Bool = false) -> some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField(prompt, text: text)
+                    .accessibilityIdentifier("catalog-search")
+                if !text.wrappedValue.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { text.wrappedValue = "" }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(10)
+            Divider()
+            self
+        }
         #else
-        .toolbar
+        searchable(text: text, placement: drawer ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                   prompt: prompt)
         #endif
     }
 }

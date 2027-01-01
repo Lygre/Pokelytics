@@ -187,8 +187,26 @@ final class Workspace {
         destination = .builder
     }
 
+    func speciesConflict(for set: PokemonSet, replacing id: UUID? = nil, in roster: Team? = nil) -> String? {
+        guard let species = catalog.effectiveSpecies(for: set) else { return nil }
+        for other in (roster ?? team).members where other.id != id {
+            if let existing = catalog.effectiveSpecies(for: other.set), existing.num == species.num {
+                return "\(existing.name) is already on this team. Species Clause allows only one Pokémon per Pokédex number, including alternate forms."
+            }
+        }
+        return nil
+    }
+
     private func edit(_ proposed: Team, selecting incoming: UUID?) throws -> ActiveDraft {
         guard proposed.validForStorage else { throw LibraryError.invalidRecord }
+        // Allow existing duplicate slots in older drafts to be edited or removed one at a time.
+        for member in proposed.members {
+            if let previous = team.members.first(where: { $0.id == member.id }),
+               previous.set.species == member.set.species { continue }
+            if let conflict = speciesConflict(for: member.set, replacing: member.id, in: proposed) {
+                throw EditError.invalid(conflict)
+            }
+        }
         var edited = proposed
         edited.editRevision = max(team.editRevision + 1, proposed.editRevision)
         let focus = incoming ?? selection

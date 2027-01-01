@@ -1,0 +1,21 @@
+=== [gen9ou] Core Utility A ===
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 36 Def / 228 SpD
+Tera Type: Water
+Careful Nature
+- Spikes
+- Earthquake
+- Knock Off
+- Protect
+
+Clefable @ Leftovers
+Ability: Magic Guard
+Tera Type: Water
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Moonblast
+- Wish
+- Protect
+- Stealth Rock

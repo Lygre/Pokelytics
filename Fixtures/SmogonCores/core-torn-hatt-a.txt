@@ -1,0 +1,21 @@
+=== [gen9ou] Torn & Hatt A ===
+
+Tornadus-Therian @ Assault Vest
+Ability: Regenerator
+Tera Type: Steel
+EVs: 252 HP / 4 SpD / 252 Spe
+Timid Nature
+- Bleakwind Storm
+- U-turn
+- Knock Off
+- Heat Wave
+
+Hatterene @ Rocky Helmet
+Ability: Magic Bounce
+EVs: 252 HP / 204 Def / 52 Spe
+Tera Type: Water
+Bold Nature
+- Psychic Noise
+- Draining Kiss
+- Pain Split
+- Nuzzle

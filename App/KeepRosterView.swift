@@ -282,6 +282,7 @@ struct KeepRosterView: View {
         Section(title) {
             if report.results.isEmpty {
                 Text(report.partials.isEmpty ? "No additional plans found within this search." : "Partial improvements only")
+                    .accessibilityIdentifier(prefix + "-no-results")
                 Text("Review the requested count, allowed fields and requirements. Protected fields stay fixed.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(report.rejected.keys.filter { $0.hasPrefix("Matchup test · ") }.sorted(), id: \.self) { key in

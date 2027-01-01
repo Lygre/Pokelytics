@@ -1,0 +1,21 @@
+=== [gen9ou] Standard Sand A ===
+
+Tyranitar @ Smooth Rock
+Ability: Sand Stream
+EVs: 252 HP / 16 Def / 240 SpD
+Tera Type: Flying
+Sassy Nature
+- Knock Off
+- Ice Beam
+- Roar
+- Stealth Rock
+
+Excadrill @ Air Balloon
+Ability: Sand Rush
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Ghost
+Adamant Nature
+- Earthquake
+- Rapid Spin
+- Rock Slide
+- Swords Dance

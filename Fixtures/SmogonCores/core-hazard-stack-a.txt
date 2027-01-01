@@ -1,0 +1,22 @@
+=== [gen9ou] Hazard Stack A ===
+
+Ting-Lu @ Leftovers
+Ability: Vessel of Ruin
+EVs: 252 HP / 4 Def / 252 SpD
+Tera Type: Water
+Careful Nature
+- Earthquake
+- Ruination
+- Whirlwind
+- Stealth Rock
+
+Pecharunt @ Heavy-Duty Boots
+Ability: Poison Puppeteer
+EVs: 252 HP / 228 Def / 28 Spe
+IVs: 0 Atk
+Tera Type: Ghost
+Bold Nature
+- Malignant Chain
+- Shadow Ball
+- Recover
+- Parting Shot

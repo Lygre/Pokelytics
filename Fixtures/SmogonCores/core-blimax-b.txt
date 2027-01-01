@@ -1,0 +1,32 @@
+=== [gen9ou] Blimax B ===
+
+Kyurem @ Leftovers
+Ability: Pressure
+Tera Type: Ground
+EVs: 52 HP / 204 SpA / 252 Spe
+Timid Nature
+- Substitute
+- Protect
+- Freeze-Dry
+- Earth Power
+
+Slowking-Galar @ Heavy-Duty Boots
+Ability: Regenerator
+Tera Type: Water
+EVs: 252 HP / 4 Def / 252 SpD
+IVs: 0 Spe
+Sassy Nature
+- Chilly Reception
+- Sludge Bomb
+- Future Sight
+- Thunder Wave
+
+Cinderace @ Heavy-Duty Boots
+Ability: Blaze
+Tera Type: Flying
+EVs: 224 HP / 32 Atk / 252 Spe
+Jolly Nature
+- Pyro Ball
+- U-turn
+- Court Change
+- Will-O-Wisp

@@ -113,7 +113,7 @@ struct AdaptiveView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") {
                     if closeAfterFifth && model.workspace.team.members.count == 5 { close() }
                     else { dismiss() }
-                } }
+                }.accessibilityIdentifier("adaptive-close") }
                 ToolbarItem(placement: .primaryAction) {
                     if model.current && model.selected.count == 2 {
                         Button("Compare") { model.sheet = .compare }.accessibilityIdentifier("compare-selected")
@@ -272,8 +272,8 @@ struct AdaptiveView: View {
                     model.draft = repair.goals
                 }
             }
-            Text(pool.readiness.evidence.label).font(.subheadline.bold())
-            if pool.readiness.evidence.isProvisional { Text(pool.readiness.evidence.explanation) }
+            Text(pool.readiness.displayEvidence.label).font(.subheadline.bold())
+            if pool.readiness.displayEvidence.isProvisional { Text(pool.readiness.displayEvidence.explanation) }
             ForEach(Array((pool.readiness.blocking + pool.readiness.pending).enumerated()), id: \.offset) { _, issue in
                 Text(issue.field + " · " + issue.message).font(.footnote)
             }

@@ -121,6 +121,7 @@ struct TeraPreviewView: View {
                     } label: {
                         TypeBadge(type)
                     }.accessibilityIdentifier("tera-effect-" + type.rawValue)
+                        .accessibilityValue(multiplierText(from) + " → " + multiplierText(to))
                     if let from, let to, (from < 1) != (to < 1) {
                         let row = report.defense[type]
                         let count = (row?.immune ?? 0) + (row?.resistant ?? 0)

@@ -1,0 +1,33 @@
+=== [gen9ou] Darkrai Offense B ===
+
+Darkrai @ Choice Scarf
+Ability: Bad Dreams
+EVs: 252 SpA / 4 SpD / 252 Spe
+IVs: 0 Atk
+Tera Type: Dark
+Timid Nature
+- Dark Pulse
+- Ice Beam
+- Focus Blast
+- Trick
+
+Gholdengo @ Air Balloon
+Ability: Good as Gold
+EVs: 252 SpA / 4 SpD / 252 Spe
+IVs: 0 Atk
+Tera Type: Steel
+Timid Nature
+- Nasty Plot
+- Shadow Ball
+- Make It Rain
+- Psyshock
+
+Dragonite @ Heavy-Duty Boots
+Ability: Multiscale
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Ground
+Adamant Nature
+- Dragon Dance
+- Extreme Speed
+- Earthquake
+- Encore

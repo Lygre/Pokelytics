@@ -264,6 +264,9 @@ struct ThreatDetail: View {
                     }
                     Text("\(threat.attackerIDs.count) of \(team.members.count) attackers")
                         .font(.title2.bold()).accessibilityIdentifier("threat-attackers")
+                        .accessibilityLabel("\(threat.attackerIDs.count) of \(team.members.count) attackers")
+                        .accessibilityValue(team.members.filter { threat.attackerIDs.contains($0.id) }
+                            .compactMap { report.base.names[$0.id] }.joined(separator: ", "))
                     if !threat.unknownIDs.isEmpty { Text("\(threat.unknownIDs.count) unresolved") }
                     Button {
                         workspace.activeEditID = nil

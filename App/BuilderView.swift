@@ -270,6 +270,7 @@ struct BuilderView: View {
                 }
                 if workspace.team.members.count < 6 {
                     Button { route = .add } label: { Label("Add member", systemImage: "plus") }
+                        .accessibilityIdentifier("add-member")
                 }
                 Button { route = .starters } label: {
                     Label(workspace.team.members.isEmpty ? "Choose a starter set" : "Browse sets", systemImage: "list.star")

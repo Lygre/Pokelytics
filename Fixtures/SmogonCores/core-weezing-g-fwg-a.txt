@@ -1,0 +1,31 @@
+=== [gen9ou] Weezing-G FWG A ===
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 252 HP / 4 Def / 212 SpD / 40 Spe
+Tera Type: Grass
+Calm Nature
+- Magma Storm
+- Earth Power
+- Taunt
+- Stealth Rock
+
+Ogerpon-Wellspring (F) @ Wellspring Mask
+Ability: Water Absorb
+EVs: 252 Atk / 4 SpD / 252 Spe
+Tera Type: Water
+Jolly Nature
+- Ivy Cudgel
+- Knock Off
+- U-turn
+- Spikes
+
+Weezing-Galar @ Heavy-Duty Boots
+Ability: Neutralizing Gas
+EVs: 252 HP / 252 Def / 4 SpD
+Tera Type: Grass
+Bold Nature
+- Defog
+- Will-O-Wisp
+- Pain Split
+- Sludge Bomb

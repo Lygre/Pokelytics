@@ -1,0 +1,32 @@
+=== [gen9ou] Hydrapple FWG A ===
+
+Hydrapple @ Rocky Helmet
+Ability: Regenerator
+EVs: 248 HP / 248 Def / 12 Spe
+IVs: 0 Atk
+Tera Type: Poison
+Bold Nature
+- Nasty Plot
+- Fickle Beam
+- Giga Drain
+- Earth Power
+
+Primarina @ Assault Vest
+Ability: Liquid Voice
+EVs: 252 HP / 208 SpA / 48 SpD
+Tera Type: Poison
+Modest Nature
+- Moonblast
+- Psychic Noise
+- Draining Kiss
+- Flip Turn
+
+Cinderace @ Heavy-Duty Boots
+Ability: Blaze
+EVs: 224 HP / 32 Atk / 252 Spe
+Tera Type: Fire
+Jolly Nature
+- Pyro Ball
+- U-turn
+- Court Change
+- Will-O-Wisp
