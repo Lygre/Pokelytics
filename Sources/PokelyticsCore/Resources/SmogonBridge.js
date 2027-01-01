@@ -54,7 +54,13 @@ function matchupRange(json) {
     const triage = a.ability === 'Triage' && data.drain &&
         (d.ability !== 'Neutralizing Gas' || a.item === 'Ability Shield');
     const priority = input.priority ?? ((data.priority || 0) + (triage ? 3 : 0));
-    const move = new calc.Move(gen, data.name, {ability: a.ability, item: a.item, hits, overrides: {priority}});
+    const halfHP = data.name === 'Super Fang' || data.name === 'Ruination';
+    function attack(overrides) {
+        return new calc.Move(gen, data.name, {ability: a.ability, item: a.item, hits, overrides: {priority, ...overrides}});
+    }
+    // These moves have no ordinary base power. Run the normal immunity
+    // checks with positive power before substituting their fixed damage.
+    const move = attack(halfHP ? {basePower: 1} : {});
     function side(s) {
         return {isTailwind: s.tailwind, isReflect: s.reflect, isLightScreen: s.lightScreen};
     }
@@ -63,7 +69,19 @@ function matchupRange(json) {
         attackerSide: side(input.attacker.side), defenderSide: side(input.defender.side)
     });
     const result = calc.calculate(gen, a, d, move, field);
-    const [lo, hi] = result.range();
+    let [lo, hi] = result.range();
+    let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
+    if (halfHP && hi > 0) {
+        lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
+        raw = [lo];
+    }
+    // Fickle Beam can double its base power before the damage formula.
+    // Doubling the calculated damage would get Gen 9 rounding wrong.
+    if (data.name === 'Fickle Beam') {
+        const strong = calc.calculate(gen, a, d, attack({basePower: 160}), field);
+        hi = Math.max(hi, strong.range()[1]);
+        raw = raw.concat(strong.damage);
+    }
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
     // The calculator gives raw damage. Its cloned defender already accounts
     // for Mold Breaker, Neutralizing Gas and Ability Shield.
@@ -73,7 +91,6 @@ function matchupRange(json) {
     const cap = survives ? d.curHP() - 1 : Infinity;
     // Keep the actual single-hit rolls for HP-dependent replies. A held
     // berry can trigger on only part of the range. Never flatten hit arrays.
-    const raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
         ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),

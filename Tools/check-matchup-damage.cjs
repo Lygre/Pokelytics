@@ -31,6 +31,8 @@ function combatant(pokemon, boosts = {}) {
         side: {hp: pokemon.hp, boosts, alliesFainted: 0}};
 }
 
+let rangeCount = 0;
+let rollCount = 0;
 function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     assert.ok(source.moves.includes(move), source.species + ' must know ' + move);
     const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
@@ -44,7 +46,12 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     // Keep Showdown's damage rounding and modifiers. Supply each possible
     // random draw only inside its randomizer, leaving all other events alone.
     const randomizer = battle.randomizer;
-    const rolls = Array.from({length: 16}, (_, roll) => {
+    const randomChance = battle.randomChance.bind(battle);
+    const powers = move === 'Fickle Beam' ? [false, true] : [false];
+    const rolls = powers.flatMap(strong => Array.from({length: 16}, (_, roll) => {
+        if (move === 'Fickle Beam') {
+            battle.randomChance = (n, d) => n === 3 && d === 10 ? strong : randomChance(n, d);
+        }
         battle.randomizer = damage => randomizer.call({
             trunc: battle.trunc,
             random(n) { assert.equal(n, 16); return roll; },
@@ -54,7 +61,7 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
         const damage = battle.actions.getDamage(attacker, defender, attack, true);
         assert.ok(Number.isInteger(damage) && damage > 0, label + ' invalid Showdown roll ' + roll);
         return damage;
-    });
+    }));
     const range = [Math.min(...rolls), Math.max(...rolls)];
     assert.deepEqual(range, expected, label + ' changed from the Swift fixture');
     const input = {attacker: combatant(attacker, boosts), defender: combatant(defender), move};
@@ -63,6 +70,8 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     assert.deepEqual(actual.rolls, [...new Set(rolls)].sort((a, b) => a - b), label + ' distinct rolls');
     assert.equal(actual.hp, defender.hp, label);
     assert.equal(actual.maxHP, defender.maxhp, label);
+    rangeCount++;
+    rollCount += rolls.length;
     console.log(label + ' · ' + range.join('–'));
     battle.destroy();
 }
@@ -83,7 +92,18 @@ check(reply, {...fast, species: 'Delphox', ability: 'Blaze', moves: ['Mystical F
     'Surf', [212, 252], {boosts: {spa: -1}});
 check(reply, {...fast, species: 'Walking Wake', ability: 'Protosynthesis', moves: ['Snarl']},
     'Moonblast', [260, 308], {boosts: {spa: -1}});
-console.log('9 matchup ranges passed against 144 Showdown rolls at ' + revision);
+const dragon = {species: 'Dragonite', ability: 'Inner Focus', nature: 'Jolly',
+    evs: {atk: 252, spe: 252}, moves: ['Dragon Claw']};
+const lu = {species: 'Ting-Lu', ability: 'Vessel of Ruin', nature: 'Careful',
+    evs: {hp: 252, spd: 252}, moves: ['Ruination']};
+const mice = {...dragon, species: 'Maushold', ability: 'Technician', moves: ['Super Fang']};
+for (const set of [lu, mice]) {
+    check(set, dragon, set.moves[0], [161, 161]);
+    check(set, dragon, set.moves[0], [1, 1], {chip: 322});
+}
+check({...reply, species: 'Hydrapple', ability: 'Regenerator', moves: ['Fickle Beam']},
+    dragon, 'Fickle Beam', [270, 638]);
+console.log(rangeCount + ' matchup ranges passed against ' + rollCount + ' Showdown rolls at ' + revision);
 
 // Priority blockers run before the damage formula. Exercise a full turn.
 const comfey = {species: 'Comfey', ability: 'Triage', nature: 'Modest', evs: reply.evs, moves: ['Draining Kiss']};

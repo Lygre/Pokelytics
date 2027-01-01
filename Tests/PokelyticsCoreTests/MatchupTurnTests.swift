@@ -131,6 +131,62 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(own, bird, .pass, reply: true, conditions: c)
     }
 
+    private func incoming(_ own: PokemonSet, _ foe: PokemonSet, hp: Int? = nil,
+                          expected: MatchupStatus, file: StaticString = #filePath,
+                          line: UInt = #line) throws -> MatchupResult {
+        var rule = MatchupRule(kind: .survival)
+        rule.target = .set(foe)
+        rule.subject = own.species
+        rule.incomingMove = foe.moves[0]
+        rule.conditions.own.hp = hp
+        let test = MatchupTest(name: "Incoming", rule: rule)
+        let team = Team(members: [Member(set: own)], matchupTests: [test])
+        let result = MatchupEvaluator(catalog: catalog).evaluate(test, in: team)
+        XCTAssertEqual(result.status, expected, "\(result.details)", file: file, line: line)
+        let requirement = try MatchupRequirementCheck(team: team, required: [test.id], catalog: catalog)
+        XCTAssertEqual(requirement.passes([own]), expected == .pass, file: file, line: line)
+        return result
+    }
+
+    func testHalfCurrentHPAttacksCanFinishOneHPAndRespectGhostImmunity() throws {
+        let dn = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                            evs: physical, moves: ["Dragon Claw"])
+        let ghost = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Jolly",
+                               evs: physical, moves: ["Dragon Claw"])
+        let lu = PokemonSet(species: "Ting-Lu", ability: "Vessel of Ruin", nature: "Careful",
+                            evs: Stats(hp: 252, spd: 252), moves: ["Ruination"])
+        let mice = PokemonSet(species: "Maushold", ability: "Technician", nature: "Jolly",
+                              evs: physical, moves: ["Super Fang"])
+        for attack in [lu, mice] {
+            let full = try incoming(dn, attack, expected: .pass)
+            XCTAssertTrue(full.details.joined().contains("161–161"), "\(full.details)")
+            _ = try incoming(dn, attack, hp: 1, expected: .fail)
+            _ = try incoming(dn, attack, hp: 2, expected: .pass)
+        }
+        _ = try incoming(ghost, mice, hp: 1, expected: .pass)
+        _ = try incoming(ghost, lu, hp: 1, expected: .fail)
+        var c = MatchupConditions()
+        c.opponent.hp = 1
+        try verify(mice, dn, .pass, conditions: c)
+    }
+
+    func testFickleBeamIncludesBothPowersAndPresentNeedsReview() throws {
+        let dn = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                            evs: physical, moves: ["Dragon Claw"])
+        let apple = PokemonSet(species: "Hydrapple", ability: "Regenerator", nature: "Modest",
+                               evs: Stats(hp: 252, spa: 252), moves: ["Fickle Beam"])
+        let result = try incoming(dn, apple, expected: .fail)
+        XCTAssertTrue(result.details.joined().contains("270–638"), "\(result.details)")
+        var c = MatchupConditions()
+        c.trickRoom = true
+        try verify(apple, dn, .fail, conditions: c)
+        c.opponent.hp = 270
+        try verify(apple, dn, .pass, conditions: c)
+        let delibird = PokemonSet(species: "Delibird", ability: "Vital Spirit", nature: "Jolly",
+                                 evs: physical, moves: ["Present"])
+        _ = try incoming(dn, delibird, hp: 1, expected: .review)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
