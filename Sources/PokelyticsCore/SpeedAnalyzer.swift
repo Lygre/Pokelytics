@@ -93,27 +93,31 @@ public enum SpeedAnalyzer {
             modifier = (modifier * units + 2048) >> 12
             factors.append(label)
         }
-        if let ability, weather[ability] == modifiers.weather {
+        // Swift Swim and Chlorophyll check the holder's effective weather.
+        // Protosynthesis below checks the field, even under Utility Umbrella.
+        let umbrella = item == "utilityumbrella" && (modifiers.weather == .rain || modifiers.weather == .sun)
+        if let ability, weather[ability] == modifiers.weather, !umbrella {
             chain(8192, "\(catalog.abilities[ability]?.name ?? ability) in \(modifiers.weather.rawValue) ×2")
         }
         // Surge Surfer and Quark Drive check the field even if the user is airborne.
         if electricTerrain && ability == "surgesurfer" {
             chain(8192, "Surge Surfer in Electric Terrain ×2")
         }
-        // A selected trigger can outlast the abilities toggle. Ignore it until abilities are enabled again.
-        if withAbilities && modifiers.speedBoost {
+        let explicit = withAbilities && modifiers.speedBoost
+        let paradox = ability == "quarkdrive" || ability == "protosynthesis"
+        let fromField = (ability == "quarkdrive" && electricTerrain)
+            || (ability == "protosynthesis" && modifiers.weather == .sun)
+        // A selected trigger can outlast the abilities toggle. Automatic and
+        // explicit activation represent one boost, even with a matching field.
+        if explicit || (paradox && (fromField || item == "boosterenergy")) {
             var boosts = otherStages
             boosts.spe = stage
-            guard ability == "quarkdrive" || ability == "protosynthesis",
-                  speedIsHighest(stats, boosts: boosts) else {
+            if paradox, speedIsHighest(stats, boosts: boosts) {
+                let source = explicit ? "Speed trigger" : fromField
+                    ? (ability == "quarkdrive" ? "in Electric Terrain" : "in sun") : "from Booster Energy"
+                chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") \(source) ×1.5")
+            } else if explicit {
                 return incomplete("For a selected Quark Drive or Protosynthesis trigger, Speed must be the highest stat after stages.", raw: stats.spe)
-            }
-            chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") Speed trigger ×1.5")
-        } else if electricTerrain && ability == "quarkdrive" {
-            var boosts = otherStages
-            boosts.spe = stage
-            if speedIsHighest(stats, boosts: boosts) {
-                chain(6144, "Quark Drive in Electric Terrain ×1.5")
             }
         }
         if let item, powerItems.contains(item) {

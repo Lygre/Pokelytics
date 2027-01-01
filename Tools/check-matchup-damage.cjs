@@ -136,3 +136,31 @@ for (const item of ['Ability Shield', '']) {
     });
 }
 console.log('Sturdy with and without Ability Shield passed against Showdown');
+
+const wake = {...fast, species: 'Walking Wake', ability: 'Protosynthesis', evs: {spa: 244, spe: 252},
+    moves: ['Draco Meteor']};
+const treads = {...physical, species: 'Iron Treads', ability: 'Quark Drive', item: 'Booster Energy',
+    moves: ['Earthquake']};
+const kingdra = {...fast, species: 'Kingdra', ability: 'Swift Swim', nature: 'Modest', moves: ['Dragon Pulse']};
+const altaria = {...fast, species: 'Altaria', ability: 'Cloud Nine', moves: ['Dragon Pulse']};
+const clear = {...altaria, ability: 'Natural Cure'};
+const pult = {...fast, species: 'Dragapult', ability: 'Infiltrator', moves: ['Shadow Ball']};
+for (const [own, foe, weather, speeds] of [
+    [pult, wake, 'sunnyday', [421, 522]],
+    [pult, {...wake, evs: fast.evs}, 'sunnyday', [421, 348]],
+    [pult, {...wake, item: 'Utility Umbrella'}, 'sunnyday', [421, 522]],
+    [pult, treads, '', [421, 513]],
+    [kingdra, altaria, 'raindance', [269, 284]],
+    [{...kingdra, item: 'Utility Umbrella'}, clear, 'raindance', [269, 284]],
+    [kingdra, {...clear, item: 'Utility Umbrella'}, 'raindance', [538, 284]],
+]) {
+    turn(own, foe, (battle, a, d) => {
+        if (weather) battle.field.setWeather(weather, a);
+        assert.deepEqual([a.getActionSpeed(), d.getActionSpeed()], speeds, own.species + ' vs ' + foe.species);
+        d.hp = 50;
+        battle.makeChoices('move 1', 'move 1');
+        const first = battle.log.find(line => line.startsWith('|move|'));
+        assert.ok(first.startsWith(speeds[0] > speeds[1] ? '|move|p1a:' : '|move|p2a:'), first);
+    });
+}
+console.log('Automatic Speed boosts and weather suppression passed against Showdown');

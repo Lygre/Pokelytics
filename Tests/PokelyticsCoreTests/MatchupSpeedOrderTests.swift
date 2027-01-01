@@ -100,6 +100,73 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         try verify(set, rule, .fail)
     }
 
+    func testSunAndBoosterEnergyActivateTheHighestStatOnce() throws {
+        var wake = PokemonSet(species: "Walking Wake", ability: "Protosynthesis", nature: "Timid",
+                              evs: Stats(spa: 244, spe: 252), moves: ["Draco Meteor"])
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "walkingwake"
+        rule.target = .set(dragapult)
+        try verify(wake, rule, .fail)
+        rule.conditions.weather = .sun
+        let automatic = try verify(wake, rule, .pass)
+        XCTAssertTrue(automatic.details[0].contains("522"))
+        wake.item = "Utility Umbrella"
+        try verify(wake, rule, .pass)
+        rule.target = .set(.init(species: "Altaria", ability: "Cloud Nine", nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252)))
+        let suppressed = try verify(wake, rule, .pass)
+        XCTAssertTrue(suppressed.details[0].contains("348 vs Altaria"))
+        rule.target = .set(dragapult)
+        wake.item = "Booster Energy"
+        rule.conditions.own.speedBoost = true
+        let explicit = try verify(wake, rule, .pass)
+        XCTAssertTrue(explicit.details[0].contains("522"))
+        rule.conditions.own.speedBoost = false
+        rule.conditions.weather = .clear
+        try verify(wake, rule, .pass)
+        // At 252 SpA, Special Attack reaches 349 and wins the boost over 348 Speed.
+        wake.evs.spa = 252
+        try verify(wake, rule, .fail)
+        rule.conditions.own.boosts.spe = 1
+        rule.conditions.own.boosts.spa = 2
+        rule.benchmark = 550
+        try verify(wake, rule, .fail)
+        XCTAssertEqual(SpeedAnalyzer.line(set: treads, catalog: catalog).effective, 513)
+        XCTAssertEqual(SpeedAnalyzer.line(set: treads, modifiers: .init(), tera: nil,
+                                          withAbilities: false, catalog: catalog).effective, 342)
+        rule.subject = "irontreads"
+        rule.conditions = .init()
+        rule.conditions.terrain = "Electric"
+        rule.benchmark = 513
+        let tie = try verify(treads, rule, .fail)
+        XCTAssertTrue(tie.details[0].contains("Tie"))
+    }
+
+    func testCloudNineSuppressesWeatherOnBothSidesAndUmbrellaOnlyForItsHolder() throws {
+        var kingdra = PokemonSet(species: "Kingdra", ability: "Swift Swim", nature: "Modest",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        var altaria = PokemonSet(species: "Altaria", ability: "Cloud Nine", nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "altaria"
+        rule.target = .set(kingdra)
+        rule.conditions.weather = .rain
+        let order = try verify(altaria, rule, .pass)
+        XCTAssertTrue(order.details[0].contains("284 vs Kingdra 269"))
+        rule.subject = "kingdra"
+        rule.target = .set(altaria)
+        try verify(kingdra, rule, .fail)
+        altaria.ability = "Natural Cure"
+        altaria.item = "Utility Umbrella"
+        rule.target = .set(altaria)
+        try verify(kingdra, rule, .pass)
+        kingdra.item = "Utility Umbrella"
+        try verify(kingdra, rule, .fail)
+        rule.benchmark = 300
+        kingdra.item = nil
+        try verify(kingdra, rule, .pass)
+    }
+
     func testTrickRoomPreviewSavedTestAndEditGoalAgreeAcrossWraparound() throws {
         let member = Member(set: treads)
         let modifiers = SpeedModifiers(stage: 2, tailwind: true, speedBoost: true)
@@ -117,6 +184,35 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
     }
 
     #if canImport(JavaScriptCore)
+    func testAutomaticSpeedEffectsReverseMoveFirstAndKO() throws {
+        let wake = PokemonSet(species: "Walking Wake", ability: "Protosynthesis", nature: "Timid",
+                              evs: Stats(spa: 244, spe: 252), moves: ["Draco Meteor"])
+        var iron = treads
+        iron.moves = ["Earthquake"]
+        let kingdra = PokemonSet(species: "Kingdra", ability: "Swift Swim", nature: "Modest",
+                                evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        let altaria = PokemonSet(species: "Altaria", ability: "Cloud Nine", nature: "Timid",
+                                evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        var own = dragapult
+        own.item = nil
+        for (subject, foe, weather) in [(own, wake, SpeedWeather.sun), (own, iron, .clear),
+                                        (kingdra, altaria, .rain)] {
+            var rule = MatchupRule(kind: .answers)
+            rule.count = 1
+            rule.standard = .fasterKO
+            rule.target = .set(foe)
+            rule.incomingMove = foe.moves[0]
+            rule.conditions.opponent.hp = 50
+            rule.conditions.weather = weather
+            try verify(subject, rule, .fail)
+            var endgame = MatchupRule(kind: .endgame)
+            endgame.subject = subject.species
+            endgame.finishes = [.init(target: .set(foe), move: subject.moves[0], incomingMove: foe.moves[0],
+                                      conditions: rule.conditions)]
+            try verify(subject, endgame, .fail)
+        }
+    }
+
     func testTerrainAndTrickRoomAffectBothFasterKOAndEndgame() throws {
         var electric = MatchupConditions()
         electric.terrain = "Electric"

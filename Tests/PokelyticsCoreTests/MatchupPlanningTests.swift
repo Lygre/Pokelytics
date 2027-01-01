@@ -180,7 +180,8 @@ final class MatchupPlanningTests: XCTestCase {
                 team.matchupTests.append(.init(name: set.species, rule: speed))
             }
             let tests = Set(team.matchupTests.map(\.id))
-            // The primary goal already passes. All selected Speed tests need a Scarf.
+            // The primary goal already passes. Each selected member needs a
+            // Speed boost. Iron Treads can use Booster Energy or a Choice Scarf.
             let request = EditRequest(team: team, goal: .init(metric: .role(.hazards), desired: 1),
                                       allowed: [.item], requiredMatchupTests: tests)
             let quick = try await EditSearch.quick(request, catalog: catalog)
@@ -192,7 +193,14 @@ final class MatchupPlanningTests: XCTestCase {
             let plan = try XCTUnwrap((depth == 2 ? quick : deep).results.first)
             XCTAssertEqual(plan.edits.count, depth)
             let next = try EditSearch.proposedTeam(for: plan, current: request, team: team, catalog: catalog)
-            XCTAssertTrue(next.members.prefix(depth).allSatisfy { $0.set.item == "choicescarf" })
+            let evaluator = MatchupEvaluator(catalog: catalog)
+            for (index, test) in next.matchupTests.enumerated() {
+                let set = next.members[index].set
+                let items = index == 1 ? ["choicescarf", "boosterenergy"] : ["choicescarf"]
+                XCTAssertTrue(items.contains(set.item ?? ""), "\(set.species) · \(String(describing: set.item))")
+                XCTAssertEqual(SpeedAnalyzer.line(set: set, catalog: catalog).effective, [204, 513, 388][index])
+                XCTAssertEqual(evaluator.evaluate(test, in: next).status, .pass)
+            }
             team.matchupTests[0].rule.benchmark = 10_000
             XCTAssertThrowsError(try EditSearch.proposedTeam(for: plan, current: request, team: team, catalog: catalog))
         }

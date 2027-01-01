@@ -64,7 +64,7 @@ struct MatchupConditionsEditor: View {
             Text("Battle conditions")
         } footer: {
             if mode == .speed {
-                Text("Stages are entered before any Tera effect. Weather and terrain apply to both sides. An active Speed trigger requires Quark Drive or Protosynthesis.")
+                Text("Enter stages before Tera. Weather and terrain apply to both sides. Sun, Electric Terrain and Booster Energy activate matching abilities automatically. Use the Speed trigger for an already active boost.")
             } else {
                 Text("Each check assumes the attack hits without a critical hit. Use the highest roll for survival and the lowest for a knockout. Set boosts that have already happened.")
             }

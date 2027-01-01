@@ -91,8 +91,11 @@ public struct MatchupEvaluator: Sendable {
         guard side.hasValidStatus, ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
         let tera = side.tera ? TeraPreview.configured(set: set, catalog: catalog) : nil
         if side.tera && (tera == nil || tera == .stellar) { return nil }
+        let suppression = opponent?.ability.map(catalog.resolve)
+        let suppressed = (suppression == "cloudnine" || suppression == "airlock")
+            && opponent.map { orderAbilityActive($0, against: set, catalog: catalog) } == true
         let modifiers = SpeedModifiers(stage: side.boosts.spe, paralyzed: side.paralyzed, tailwind: side.tailwind,
-                                       weather: conditions.weather, speedBoost: side.speedBoost)
+                                       weather: suppressed ? .clear : conditions.weather, speedBoost: side.speedBoost)
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera,
                                   withAbilities: orderAbilityActive(set, against: opponent, catalog: catalog),
                                   otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty,

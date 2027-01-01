@@ -396,7 +396,9 @@ struct Benchmark {
         let six = EditRequest(team: team, goal: thresholds[0], constraints: Array(thresholds.dropFirst()), allowed: [.item])
         try await timeEdit("All six", six, catalog, runs: runs, deep: true) {
             guard let plan = $0.results.first else { return false }
-            return $0.progress.depth == 6 && plan.edits.count == 6 && plan.edits.allSatisfy { $0.proposed.item == "choicescarf" }
+            return $0.progress.depth == 6 && plan.edits.count == 6
+                && plan.edits.allSatisfy { $0.fields == [.item] }
+                && thresholds.allSatisfy { $0.count(in: plan.after) == 1 }
         }
         try await cancellation(original, catalog, runs: runs)
     }

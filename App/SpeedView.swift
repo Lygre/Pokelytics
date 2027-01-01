@@ -218,7 +218,7 @@ private struct SpeedControls: View {
                     ForEach(SpeedWeather.allCases, id: \.self) { Text($0.rawValue.capitalized) }
                 }
                 Toggle("Quark Drive or Protosynthesis Speed trigger", isOn: $value.speedBoost)
-                Text("Conditions apply to this row only. Weather needs a matching ability. A Speed trigger requires Speed to be the highest stat after stages.")
+                Text("Conditions apply to this row only. Sun and Booster Energy activate matching abilities automatically. Use the trigger for an already active boost. Speed must be the highest stat after stages.")
                     .font(.footnote)
                 Button("Clear conditions") { value = .init() }
             }

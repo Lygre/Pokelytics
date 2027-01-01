@@ -64,7 +64,7 @@ final class DeepEditSearchTests: XCTestCase {
     func testAllDepthsReachEachMembersStrictSpeedGoal() async throws {
         let c = try Catalog.bundled()
         let original = try faultLine(c)
-        // A Scarf is the only available item that beats each member's own Speed.
+        // Iron Treads can use Booster Energy, which wins the item tie-break.
         // Lock the suffix to make the requested depth the only possible solution.
         for depth in 1...6 {
             var team = original
@@ -84,7 +84,9 @@ final class DeepEditSearchTests: XCTestCase {
             XCTAssertEqual(report.progress.depth, depth)
             XCTAssertTrue(goals.allSatisfy { $0.count(in: plan.after) == 1 })
             var expected = team
-            for i in 0..<depth { expected.members[i].set.item = "choicescarf" }
+            for i in 0..<depth {
+                expected.members[i].set.item = i == 1 ? "boosterenergy" : "choicescarf"
+            }
             XCTAssertEqual(try EditSearch.proposedTeam(for: plan, current: request, team: team, catalog: c), expected)
         }
     }
