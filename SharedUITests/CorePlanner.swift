@@ -38,10 +38,21 @@ extension SmogonCoreJourneyTests {
             press(plannerControl("adaptive-strategy-review"))
             // The three-plan example requires retaining Heal Bell and matching a
             // Speed benchmark. These live plans need not have either property.
+            #if os(macOS)
+            // Use the two-plan example without leaving a Mac field edit in flight.
+            let question = find("review-question")
+            XCTAssertTrue(question.waitForExistence(timeout: 10))
+            let third = app.buttons["Remove plan C"].firstMatch
+            if third.exists {
+                press(plannerControl(third))
+                XCTAssertTrue(third.waitForNonExistence(timeout: 8))
+            }
+            press(plannerControl("review-example"))
+            checkText(question, "Compare A on risk and Ground weaknesses.")
+            #else
             let question = plannerControl("review-question")
             press(question)
             question.typeText("Compare A on risk and Ground weaknesses.")
-            #if os(iOS)
             let hideKeyboard = app.buttons["Hide keyboard"].firstMatch
             if hideKeyboard.exists && hideKeyboard.isHittable { press(hideKeyboard) }
             #endif
