@@ -22,9 +22,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
             }
             guard (1...stats.hp).contains(side.hp ?? stats.hp),
                   Stat.allCases.allSatisfy({ (-6...6).contains(side.boosts[$0]) }),
-                  (0...5).contains(side.alliesFainted),
-                  ["", "brn", "psn", "tox", "slp", "frz"].contains(side.status),
-                  !side.paralyzed || side.status.isEmpty else {
+                  (0...5).contains(side.alliesFainted), side.hasValidStatus else {
                 throw DamageIssue("Check \(form.name)’s HP, stages and status.")
             }
             item = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name }

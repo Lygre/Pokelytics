@@ -3,6 +3,25 @@ import XCTest
 @testable import PokelyticsCore
 
 final class MatchupTestTests: AnalysisTestCase {
+    func testQuickFeetUsesAnyMajorStatusWithoutAddingParalysis() {
+        let jolteon = PokemonSet(species: "Jolteon", ability: "Quick Feet", nature: "Timid", evs: Stats(spe: 252))
+        let evaluator = MatchupEvaluator(catalog: catalog)
+        var side = MatchupSide()
+        func speed() -> Int? { evaluator.line(jolteon, side, MatchupConditions())?.effective }
+        XCTAssertEqual(speed(), 394)
+        for status in ["brn", "psn", "tox", "slp", "frz"] {
+            side.status = status
+            XCTAssertEqual(speed(), 591, status)
+        }
+        side.status = "unknown"
+        XCTAssertNil(speed())
+        side.status = "brn"
+        side.paralyzed = true
+        XCTAssertNil(speed())
+        side.status = ""
+        XCTAssertEqual(speed(), 591)
+    }
+
     func testSpeedTriggerComparesAllStagedStatsOnEitherSide() {
         let valiant = PokemonSet(species: "Iron Valiant", ability: "Quark Drive", nature: "Jolly",
                                  evs: Stats(atk: 252, spe: 252))

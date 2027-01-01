@@ -55,6 +55,10 @@ extension MatchupEvaluator {
                 }
                 received = hit
                 conditions.own.hp = hit.hp - hit.maximum
+                if hit.maximum > 0, catalog.resolve(rule.incomingMove) == "clearsmog" {
+                    conditions.own.boosts = .zero
+                    details.append(prefix + "Clear Smog reset stat stages before the reply.")
+                }
                 // A change of item, form or stats between attacks can change
                 // the return hit. Do not invent a post-hit state in these cases.
                 if hit.maximum > 0 && (["knockoff", "trick", "switcheroo", "uturn", "voltswitch", "flipturn",

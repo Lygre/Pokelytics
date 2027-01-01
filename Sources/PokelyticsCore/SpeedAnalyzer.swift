@@ -48,7 +48,8 @@ public enum SpeedAnalyzer {
     }
 
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
-                     withAbilities: Bool, otherStages: Stats = .zero, catalog: Catalog) -> SpeedLine {
+                     withAbilities: Bool, otherStages: Stats = .zero, hasOtherStatus: Bool = false,
+                     catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
@@ -115,7 +116,7 @@ public enum SpeedAnalyzer {
             else { chain(scarf ? 6144 : 2048, name + (scarf ? " ×1.5" : " ×0.5")) }
         }
         if modifiers.tailwind { chain(8192, "Tailwind ×2") }
-        if modifiers.paralyzed && ability == "quickfeet" { chain(6144, "Quick Feet ×1.5") }
+        if (modifiers.paralyzed || hasOtherStatus) && ability == "quickfeet" { chain(6144, "Quick Feet ×1.5") }
         var effective = (staged * modifier + 2047) >> 12
         if modifiers.paralyzed && ability != "quickfeet" {
             effective /= 2

@@ -82,6 +82,56 @@ final class MatchupCombatTests: AnalysisTestCase {
     }
 
     #if canImport(JavaScriptCore)
+    func testClearSmogResetsStagesBeforeSurviveAndKOReply() throws {
+        let dragonite = PokemonSet(species: "Dragonite", ability: "Multiscale", nature: "Adamant",
+                                   evs: Stats(atk: 252, spe: 252), moves: ["Ice Spinner"])
+        let foe = PokemonSet(species: "Amoonguss", ability: "Regenerator", nature: "Bold",
+                             evs: Stats(hp: 252, def: 252), moves: ["Clear Smog", "Sludge Bomb"])
+        var team = Team(members: [Member(set: dragonite)])
+        var rule = MatchupRule(kind: .answers)
+        rule.target = .set(foe)
+        rule.standard = .surviveKO
+        rule.count = 1
+        rule.conditions.own.boosts.atk = 6
+        rule.incomingMove = "Sludge Bomb"
+        XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .pass)
+        rule.incomingMove = "Clear Smog"
+        let verdict = result(team, rule, OfflineDamageCalculator.shared)
+        XCTAssertEqual(verdict.status, .fail, "\(verdict.details)")
+        let test = MatchupTest(name: "Clear Smog", rule: rule)
+        team.matchupTests = [test]
+        let check = try MatchupRequirementCheck(team: team, required: [test.id], catalog: catalog)
+        XCTAssertFalse(check.passes([dragonite]))
+        rule.conditions.opponent.hp = 100
+        XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .pass)
+    }
+
+    func testQuickFeetChangesFasterKOAndRequiredAnswersOnEitherSide() throws {
+        let jolteon = PokemonSet(species: "Jolteon", ability: "Quick Feet", nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let dragapult = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Timid",
+                                   evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        var team = Team(members: [Member(set: jolteon)])
+        var rule = MatchupRule(kind: .answers)
+        rule.standard = .fasterKO
+        rule.count = 1
+        rule.target = .set(dragapult)
+        rule.incomingMove = "shadowball"
+        rule.conditions.opponent.hp = 50
+        XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .fail)
+        rule.conditions.own.status = "brn"
+        let test = MatchupTest(name: "Quick Feet", rule: rule)
+        team.matchupTests = [test]
+        let check = try MatchupRequirementCheck(team: team, required: [test.id], catalog: catalog)
+        XCTAssertTrue(check.passes([jolteon]))
+        XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .pass)
+        team.members = [Member(set: dragapult)]
+        rule.target = .set(jolteon)
+        rule.conditions.own.status = ""
+        rule.conditions.opponent.status = "tox"
+        XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .fail)
+    }
+
     func testParadoxDamageUsesAutomaticActivationAndValidatesExplicitSpeed() throws {
         var bolt = PokemonSet(species: "Raging Bolt", ability: "Protosynthesis", nature: "Modest",
                               evs: Stats(spa: 252), moves: ["Thunderbolt"])

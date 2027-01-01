@@ -87,13 +87,13 @@ public struct MatchupEvaluator: Sendable {
     }
 
     func line(_ set: PokemonSet, _ side: MatchupSide, _ conditions: MatchupConditions) -> SpeedLine? {
-        guard ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
+        guard side.hasValidStatus, ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
         let tera = side.tera ? TeraPreview.configured(set: set, catalog: catalog) : nil
         if side.tera && (tera == nil || tera == .stellar) { return nil }
         let modifiers = SpeedModifiers(stage: side.boosts.spe, paralyzed: side.paralyzed, tailwind: side.tailwind,
                                        weather: conditions.weather, speedBoost: side.speedBoost)
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera, withAbilities: true,
-                                  otherStages: side.boosts, catalog: catalog)
+                                  otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty, catalog: catalog)
     }
 
     func uncertainOrder(_ set: PokemonSet) -> Bool {

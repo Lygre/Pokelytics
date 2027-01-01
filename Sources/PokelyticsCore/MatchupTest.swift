@@ -38,6 +38,10 @@ public struct MatchupSide: Hashable, Codable, Sendable {
     public var status = ""
     public var alliesFainted = 0
 
+    var hasValidStatus: Bool {
+        paralyzed ? status.isEmpty : ["", "brn", "psn", "tox", "slp", "frz"].contains(status)
+    }
+
     public init() {}
 }
 
