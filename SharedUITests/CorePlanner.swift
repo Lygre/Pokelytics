@@ -250,32 +250,38 @@ extension SmogonCoreJourneyTests {
     }
 
     private func plannerControl(_ id: String, up: Bool = false) -> XCUIElement {
-        plannerControl(find(id), up: up)
+        plannerControl(find(id), up: up, identifier: id)
     }
 
     /// Scroll the right side of the wide planner and the innermost sheet of a
     /// nested Mac presentation. The outer sheet can still report valid hit points.
-    private func plannerControl(_ target: XCUIElement, up: Bool = false) -> XCUIElement {
+    private func plannerControl(_ target: XCUIElement, up: Bool = false, identifier: String? = nil) -> XCUIElement {
         for attempt in 0..<20 {
             let exists = target.exists
+            #if os(macOS)
+            // AppKit can report a hit on a row behind a fixed footer. Check
+            // the list that clips it, including in the nested preference sheet.
+            let sheet = app.sheets.allElementsBoundByIndex.last ?? app.windows.firstMatch
+            let list = identifier.flatMap { id in
+                sheet.scrollViews.containing(.any, identifier: id).allElementsBoundByIndex.last
+            }
+            let pane = list ?? sheet
+            let bounds = pane.frame
+            guard !bounds.isEmpty, bounds.midX.isFinite, bounds.midY.isFinite else { continue }
+            let frame = exists ? target.frame : .null
+            #endif
             if exists && target.isHittable {
                 #if os(iOS)
                 if !coveredByBar(target, inSheet: true) { return target }
                 #else
-                return target
+                if list == nil || bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) { return target }
                 #endif
             }
             var above = attempt < 10 ? up : !up
             #if os(macOS)
-            let sheet = app.sheets.allElementsBoundByIndex.last ?? app.windows.firstMatch
-            let bounds = sheet.frame
-            // During sheet changes AppKit can briefly return CGRect.null. Never
-            // synthesize a scroll at an infinite point or on the sheet behind it.
-            guard !bounds.isEmpty, bounds.midX.isFinite, bounds.midY.isFinite else { continue }
-            let frame = exists ? target.frame : .null
             if !frame.isEmpty { above = frame.midY < bounds.midY }
             let x = frame.isEmpty ? 0.68 : min(0.90, max(0.1, (frame.midX - bounds.minX) / bounds.width))
-            sheet.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.6)).scroll(byDeltaX: 0, deltaY: above ? 280 : -280)
+            pane.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.6)).scroll(byDeltaX: 0, deltaY: above ? 280 : -280)
             #else
             let screen = app.frame
             let frame = exists ? target.frame : .null
