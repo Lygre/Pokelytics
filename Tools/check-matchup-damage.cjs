@@ -240,3 +240,19 @@ turn({...hawlucha, item: 'Sitrus Berry', moves: ['Acrobatics']}, {...tusk, item:
     assert.equal(d.hp, 0);
 });
 console.log('Sitrus Berry changed Torrent and Acrobatics before the reply');
+
+const bomb = {...physical, species: 'Maushold', ability: 'Technician', item: 'Wide Lens', moves: ['Population Bomb']};
+const shark = {...physical, species: 'Garchomp', ability: 'Rough Skin', moves: ['Earthquake']};
+for (const [item, helmet, hits] of [['Wide Lens', '', 9], ['Wide Lens', 'Rocky Helmet', 4],
+                                    ['Protective Pads', 'Rocky Helmet', 10]]) {
+    turn({...bomb, item}, {...shark, item: helmet}, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: 'Population Bomb', hits: 10};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(battle.log.some(line => line.startsWith('|-hitcount|') && line.endsWith('|' + hits)));
+        assert.equal(range.minimum, 36 * hits);
+        assert.equal(range.maximum, 43 * hits);
+        assert.equal(a.hp === 0, hits < 10);
+    });
+}
+console.log('Rough Skin, Rocky Helmet and Protective Pads matched the number of possible hits');

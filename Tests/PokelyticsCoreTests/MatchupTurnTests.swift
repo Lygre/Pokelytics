@@ -187,6 +187,31 @@ final class MatchupTurnTests: AnalysisTestCase {
         _ = try incoming(dn, delibird, hp: 1, expected: .review)
     }
 
+    func testContactDamageCanStopPopulationBombBeforeTheLastHit() throws {
+        var mice = PokemonSet(species: "Maushold", item: "Wide Lens", ability: "Technician",
+                              nature: "Jolly", evs: physical, moves: ["Population Bomb"])
+        var shark = PokemonSet(species: "Garchomp", ability: "Rough Skin", nature: "Jolly",
+                               evs: physical, moves: ["Earthquake"])
+        let result = try verify(mice, shark, .fail)
+        XCTAssertTrue(result.details.joined().contains("324–387"), "\(result.details)")
+        XCTAssertTrue(result.details.joined().contains("9 hits"))
+        shark.item = "Rocky Helmet"
+        let hit = try incoming(shark, mice, expected: .pass)
+        XCTAssertTrue(hit.details.joined().contains("144–172"), "\(hit.details)")
+        var c = MatchupConditions()
+        c.own.hp = 84
+        c.opponent.hp = 50
+        try verify(mice, shark, .fail, conditions: c)
+        c.own.hp = 85
+        try verify(mice, shark, .pass, conditions: c)
+        mice.item = "Protective Pads"
+        try verify(mice, shark, .pass)
+        mice.item = "Wide Lens"
+        let rabbit = PokemonSet(species: "Azumarill", ability: "Huge Power", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Play Rough"])
+        try verify(mice, rabbit, .pass)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

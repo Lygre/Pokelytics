@@ -69,6 +69,26 @@ function matchupRange(json) {
         attackerSide: side(input.attacker.side), defenderSide: side(input.defender.side)
     });
     const result = calc.calculate(gen, a, d, move, field);
+    // Contact damage happens after each successful hit. Rough Skin and
+    // Iron Barbs stack with Rocky Helmet, rounding independently.
+    const aAbility = d.ability === 'Neutralizing Gas' && a.item !== 'Ability Shield' ? '' : a.ability;
+    const dAbility = a.ability === 'Neutralizing Gas' && d.item !== 'Ability Shield' ? '' : d.ability;
+    const aItem = aAbility === 'Klutz' ? '' : a.item;
+    const dItem = dAbility === 'Klutz' ? '' : d.item;
+    const contact = move.flags.contact && !['Long Reach', 'Magic Guard'].includes(aAbility)
+        && aItem !== 'Protective Pads' && !(move.flags.punch && aItem === 'Punching Glove');
+    const recoil = contact ?
+        (['Rough Skin', 'Iron Barbs'].includes(dAbility) ? Math.max(1, Math.floor(a.maxHP() / 8)) : 0)
+        + (dItem === 'Rocky Helmet' ? Math.max(1, Math.floor(a.maxHP() / 6)) : 0) : 0;
+    let contactHits;
+    if (recoil && result.damage.length > 1 && Array.isArray(result.damage[0])) {
+        const limit = Math.ceil(a.curHP() / recoil);
+        if (limit < result.damage.length) {
+            if (aItem?.endsWith(' Berry') || data.drain) throw Error('Check recovery between contact hits.');
+            contactHits = limit;
+            result.damage = result.damage.slice(0, limit);
+        }
+    }
     let [lo, hi] = result.range();
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     if (halfHP && hi > 0) {
@@ -85,8 +105,8 @@ function matchupRange(json) {
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
     // The calculator gives raw damage. Its cloned defender already accounts
     // for Mold Breaker, Neutralizing Gas and Ability Shield.
-    const survives = d.curHP() === d.maxHP() && move.hits === 1 &&
-        ((d.item === 'Focus Sash' && d.ability !== 'Klutz') ||
+    const survives = d.curHP() === d.maxHP() && (contactHits ?? move.hits) === 1 &&
+        (dItem === 'Focus Sash' ||
          result.defender.ability === 'Sturdy');
     const cap = survives ? d.curHP() - 1 : Infinity;
     // Keep the actual single-hit rolls for HP-dependent replies. A held
@@ -94,5 +114,5 @@ function matchupRange(json) {
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
         ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
-                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls});
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits});
 }
