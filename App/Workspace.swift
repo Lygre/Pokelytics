@@ -13,6 +13,9 @@ final class Workspace {
         didSet {
             if team != oldValue {
                 activeEditID = nil
+                if team.id != oldValue.id && !builderSearch.options.requiredMatchupTests.isEmpty {
+                    builderSearch.options.requiredMatchupTests = []
+                }
                 builderSearch.invalidate()
                 freshPicks = freshPicks.filter { id in
                     guard team.id == oldValue.id, let old = oldValue.members.first(where: { $0.id == id })
@@ -63,6 +66,7 @@ final class Workspace {
     var selection: UUID? { didSet { if selection != oldValue { activeEditID = nil } } }
     var activeEditID: UUID?
     let analysis = AnalysisModel()
+    let matchupMonitor = MatchupMonitor()
     var fixIntent: FixIntent?
     var destination: Destination = .builder
     var message: String?
@@ -429,9 +433,23 @@ enum Resolution {
     case keepBoth(UUID)
 }
 
+enum RestoreMatchupTests {
+    case current, historical
+}
+
 extension Workspace {
+    /// A clean editor may be behind a save from another device. Only the
+    /// destination team's own unsaved edits take priority over its latest save.
+    func differingTestsForRestore(_ source: Team) -> Team? {
+        let destination = team.id == source.id && dirty ? team : store.state.graph.current(source.id)?.team
+        guard let destination, destination.matchupTests != source.matchupTests ||
+                destination.matchupSuites != source.matchupSuites else { return nil }
+        return destination
+    }
+
     func restore(versionID: UUID, asCopy: Bool, discardCurrent: Bool = false,
-                 expectedHeads: Set<UUID>? = nil, saveCurrentAsCopy: Bool = false) throws {
+                 expectedHeads: Set<UUID>? = nil, saveCurrentAsCopy: Bool = false,
+                 matchupTests: RestoreMatchupTests? = nil) throws {
         let graph = store.state.graph
         guard let source = graph.versions[versionID]?.team, !graph.pending.contains(versionID),
               expectedHeads == nil || expectedHeads == graph.heads(for: source.id),
@@ -439,6 +457,15 @@ extension Workspace {
         let finishing = discardCurrent || saveCurrentAsCopy
         if dirty && !finishing && !canKeepDraft { throw LibraryError.stale }
         var value = asCopy ? source.independentCopy(name: "\(source.name) copy") : source
+        if !asCopy, let destination = differingTestsForRestore(source) {
+            guard let matchupTests else {
+                throw EditError.invalid("Choose which matchup tests to keep before restoring.")
+            }
+            if matchupTests == .current {
+                value.matchupTests = destination.matchupTests
+                value.matchupSuites = destination.matchupSuites
+            }
+        }
         value.editRevision = max(value.editRevision, team.editRevision) + 1
         let version = TeamVersion(team: value, parents: asCopy ? [] : graph.heads(for: source.id),
                                   operation: asCopy ? .copied : .restored)
@@ -480,5 +507,75 @@ extension Workspace {
         // Resolution concerns the saved library only. A dirty editor keeps its
         // captured base and can be compared or saved as a separate branch.
         refreshLibrary()
+    }
+}
+
+extension Workspace {
+    var savedMatchupSuites: [MatchupSuite] {
+        let graph = store.state.suites
+        return graph.suiteIDs.compactMap { graph.current($0)?.suite }.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        }
+    }
+
+    var conflictingSuiteIDs: [UUID] {
+        let graph = store.state.suites
+        return graph.suiteIDs.filter { graph.heads(for: $0).count > 1 }.sorted { $0.uuidString < $1.uuidString }
+    }
+
+    func suiteHeads(for id: UUID) -> [SuiteVersion] {
+        let graph = store.state.suites
+        return graph.heads(for: id).compactMap { graph.versions[$0] }.sorted {
+            $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date
+        }
+    }
+
+    /// Library edits must never change the open team's history or draft session.
+    func saveSuite(_ suite: MatchupSuite, expectedHead: UUID? = nil) throws {
+        try store.transaction { next in
+            let heads = next.suites.heads(for: suite.id)
+            if let expectedHead {
+                guard heads == [expectedHead], let previous = next.suites.current(suite.id)?.suite else {
+                    throw LibraryError.stale
+                }
+                guard previous != suite else { return }
+            } else {
+                guard heads.isEmpty, !next.suites.versions.values.contains(where: { $0.suiteID == suite.id })
+                else { throw LibraryError.stale }
+            }
+            try next.suites.insert([SuiteVersion(suite: suite, parents: heads)])
+        }
+    }
+
+    func deleteSuite(_ id: UUID, expectedHead: UUID) throws {
+        try store.transaction { next in
+            guard next.suites.heads(for: id) == [expectedHead], next.suites.current(id)?.suite != nil else {
+                throw LibraryError.stale
+            }
+            try next.suites.insert([SuiteVersion(deleting: id, parents: [expectedHead])])
+        }
+    }
+
+    func resolveSuite(_ id: UUID, heads: Set<UUID>, choice: Resolution) throws {
+        let selected: UUID
+        switch choice {
+        case .use(let version), .keepBoth(let version): selected = version
+        }
+        try store.transaction { next in
+            guard heads.count > 1, next.suites.heads(for: id) == heads, heads.contains(selected),
+                  let version = next.suites.versions[selected] else { throw LibraryError.stale }
+            var revisions: [SuiteVersion] = []
+            if case .keepBoth = choice {
+                for other in heads where other != selected {
+                    if let suite = next.suites.versions[other]?.suite {
+                        revisions.append(SuiteVersion(suite: suite.independentCopy()))
+                    }
+                }
+            }
+            revisions.append(version.suite.map { SuiteVersion(suite: $0, parents: heads) }
+                ?? SuiteVersion(deleting: id, parents: heads))
+            try next.suites.insert(revisions)
+        }
     }
 }

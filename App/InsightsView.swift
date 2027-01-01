@@ -91,6 +91,7 @@ struct InsightsView: View {
             if workspace.fixIntent?.teamID == workspace.team.id { keep = true }
         }
         .onChange(of: workspace.team.id) {
+            if !model.options.requiredMatchupTests.isEmpty { model.options.requiredMatchupTests = [] }
             if workspace.fixIntent?.teamID != workspace.team.id { workspace.fixIntent = nil; keep = false }
         }
         .onChange(of: workspace.team.members.isEmpty) {
@@ -139,7 +140,7 @@ struct InsightsView: View {
                 if let message = report.message, report.readiness.blocking.isEmpty || !report.ranked.isEmpty {
                     Text(message)
                 }
-                if model.request?.mode == .swap && report.readiness.blocking.isEmpty {
+                if model.request?.mode == .swap && report.readiness.blocking.isEmpty && report.currentPassesMatchups {
                     LabeledContent("Keep current team", value: "0.00")
                     if let best = report.ranked.first, best.score.quarterPoints < 0 {
                         Text("The lowest-cost qualifying swap scores \(points(best.score.quarterPoints)) compared with keeping this team.")
@@ -389,6 +390,7 @@ struct TeammateFilters: View {
                     typeControls("Keep attacking coverage", $options.keepCoverage)
                     roleControls("Required team roles", $options.requiredRoles)
                 }
+                MatchupRequirementPicker(team: workspace.team, required: $options.requiredMatchupTests)
                 ScoringPreferences(profile: $options.profile)
                 Button("Reset filters and preferences") { options = SearchOptions() }
             }
@@ -489,6 +491,7 @@ struct ChangePreview: View {
     var body: some View {
         NavigationStack {
             List {
+                RecommendedMatchupChanges(workspace: workspace, choice: choice)
                 Section("Proposed change") {
                     BuildHeading(species: workspace.catalog.species[choice.speciesID],
                                  name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)

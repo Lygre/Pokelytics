@@ -113,9 +113,32 @@ public struct Team: Identifiable, Codable, Hashable, Sendable {
     public var name, formatID, catalogRevision: String
     public var editRevision: Int
     public var members: [Member]
+    public var matchupTests: [MatchupTest]
+    public var matchupSuites: [MatchupSuite]
+
+    public var allMatchupTests: [MatchupTest] {
+        matchupTests + matchupSuites.flatMap(\.tests)
+    }
+
     public init(id: UUID = UUID(), name: String = "Untitled team", formatID: String = "gen9ou",
-                catalogRevision: String = "", editRevision: Int = 0, members: [Member] = []) {
+                catalogRevision: String = "", editRevision: Int = 0, members: [Member] = [],
+                matchupTests: [MatchupTest] = [], matchupSuites: [MatchupSuite] = []) {
         self.id = id; self.name = name; self.formatID = formatID
         self.catalogRevision = catalogRevision; self.editRevision = editRevision; self.members = members
+        self.matchupTests = matchupTests
+        self.matchupSuites = matchupSuites
+    }
+
+    // Earlier saves, unfinished drafts and queued sync records predate matchup tests.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        formatID = try values.decode(String.self, forKey: .formatID)
+        catalogRevision = try values.decode(String.self, forKey: .catalogRevision)
+        editRevision = try values.decode(Int.self, forKey: .editRevision)
+        members = try values.decode([Member].self, forKey: .members)
+        matchupTests = try values.decodeIfPresent([MatchupTest].self, forKey: .matchupTests) ?? []
+        matchupSuites = try values.decodeIfPresent([MatchupSuite].self, forKey: .matchupSuites) ?? []
     }
 }

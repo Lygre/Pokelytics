@@ -53,9 +53,16 @@ struct SpeedView: View {
                 if let threshold = report.context.benchmark {
                     Section("Benchmark · \(threshold)") {
                         Text("\(report.earlier.count) teammates \(model.trickRoom ? "move earlier at equal priority" : "strictly outspeed").")
+                        saveTest(report, benchmark: threshold)
                         Button("Find another earlier move") { workspace.requestFix(.speed(threshold), context: report.context) }
                             .disabled(!report.canSearch)
                         NavigationLink("Check benchmark dependencies", value: AnalysisRoute.dependencies(nil))
+                    }
+                }
+                if let opponent = report.context.scenario.opponent,
+                   opponent.knownSet(catalog: workspace.catalog) != nil {
+                    Section("Against " + opponent.testLabel(in: workspace.catalog)) {
+                        saveTest(report, opponent: opponent)
                     }
                 }
                 order(report)
@@ -85,6 +92,49 @@ struct SpeedView: View {
                 SpeedControls(value: $model.opponentSpeed)
             }
         }
+    }
+
+    private func saveTest(_ report: TeamReport, opponent: ThreatTarget? = nil,
+                          benchmark: Int? = nil) -> some View {
+        let scenario = report.context.scenario
+        let modified = report.team.members.filter { scenario.speed[$0.id] != nil }
+        let subject = modified.count == 1 ? modified.first : workspace.selectedMember ?? report.team.members.first
+        var rule = MatchupRule(kind: .speed)
+        rule.benchmark = benchmark
+        rule.target = opponent?.frozen(in: workspace.catalog)
+        rule.conditions.trickRoom = scenario.trickRoom
+        if let subject {
+            rule.subject = workspace.catalog.effectiveSpecies(for: subject.set)?.id ?? subject.set.species
+            let state = scenario.speed[subject.id] ?? SpeedModifiers()
+            rule.conditions.own.boosts.spe = state.stage
+            rule.conditions.own.paralyzed = state.paralyzed
+            rule.conditions.own.tailwind = state.tailwind
+            rule.conditions.own.speedBoost = state.speedBoost
+            rule.conditions.own.tera = scenario.tera?.memberID == subject.id
+            rule.conditions.weather = state.weather
+        }
+        if opponent != nil {
+            let state = scenario.opponentSpeed
+            rule.conditions.opponent.boosts.spe = state.stage
+            rule.conditions.opponent.paralyzed = state.paralyzed
+            rule.conditions.opponent.tailwind = state.tailwind
+            rule.conditions.opponent.speedBoost = state.speedBoost
+            if let tera = scenario.opposingTera, case .set(var foe) = rule.target {
+                switch tera {
+                case .ordinary(let type):
+                    foe.teraType = type
+                    foe.stellarTera = nil
+                case .stellar:
+                    foe.teraType = nil
+                    foe.stellarTera = true
+                }
+                rule.target = .set(foe)
+                rule.conditions.opponent.tera = true
+            }
+            if rule.conditions.weather == .clear { rule.conditions.weather = state.weather }
+        }
+        return NewMatchupTestButton(workspace: workspace, rule: rule,
+                                    identifier: opponent == nil ? "matchup-speed-number" : "matchup-speed-opponent")
     }
 
     @ViewBuilder private func order(_ report: TeamReport) -> some View {

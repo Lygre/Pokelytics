@@ -48,8 +48,9 @@ protocol LibraryTransport: Actor {
 extension LibraryContents {
     var outgoing: [SyncRecord] {
         let versions = graph.versions.values.filter { !graph.pending.contains($0.id) }.map(SyncRecord.version)
+        let definitions = suites.versions.values.filter { !suites.pending.contains($0.id) }.map(SyncRecord.suiteVersion)
         let owned = drafts.records.values.filter { $0.id.source == installation }.map(SyncRecord.draft)
-        return versions + owned
+        return versions + owned + definitions
     }
 
     /// Rebuild from immutable versions and the latest local sequence. One row
@@ -63,9 +64,11 @@ extension LibraryContents {
 
     mutating func receive(_ records: [SyncRecord], fields: [String: Data], acknowledgement: Bool) throws {
         if !acknowledgement {
-            let result = try LibraryMerge.reduce(local: .init(graph: graph, drafts: drafts), incoming: records)
+            let result = try LibraryMerge.reduce(local: .init(graph: graph, drafts: drafts, suites: suites),
+                                                 incoming: records)
             graph = result.state.graph
             drafts = result.state.drafts
+            suites = result.state.suites
         }
         for record in records {
             guard record.sequence >= sync.received[record.key] ?? 0 else { continue }

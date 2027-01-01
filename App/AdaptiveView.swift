@@ -10,6 +10,7 @@ extension AdaptiveGoals {
         let goals = completion
         var lines = goals.moves.map { catalog.moves[catalog.resolve($0)]?.name ?? $0 }
         if goals.differentProviders { lines.append("Different teammates") }
+        if !goals.requiredMatchupTests.isEmpty { lines.append("Required matchup tests · \(goals.requiredMatchupTests.count)") }
         for role in UtilityRole.allCases where goals.requiredRoles.contains(role) { lines.append(role.label) }
         for type in PokeType.allCases {
             let name = type.rawValue.capitalized
@@ -169,7 +170,7 @@ struct AdaptiveView: View {
             Section {
                 Button("Keep My Six") { model.keepSix(); close() }
             } footer: {
-                Text("Opens the bounded edit search with supported role goals and weakness caps. Review other requirements separately.")
+                Text("Opens the bounded edit search with required matchup tests, supported role goals and weakness caps. Review other requirements separately.")
             }
         }
         Section {
@@ -351,6 +352,7 @@ struct AdaptiveView: View {
                 model.draft.completion.profile = options.profile
                 model.draft.completion.excludedSets = options.excludedSets
                 model.draft.completion.excludedSpecies = options.excludedSpecies
+                model.draft.completion.requiredMatchupTests = options.requiredMatchupTests
                 model.invalidate()
             }))
         case .question(let question):

@@ -2,6 +2,30 @@
 
 **Version 1.3 (7)** is a Gen 9 OU singles team builder for Mac, iPhone and iPad. Import a Showdown team, identify a lost role or uncovered opponent, and preview a change to one or more teammates. Save versions for comparison, restore earlier work, or resume a draft as an independent copy. Editing, analysis, search, history and export all work locally. Private iCloud transfer requires a provisioned build and explicit consent on each device.
 
+## Permanent matchup tests
+
+Open **Builder → Matchup tests** or **Coverage → Matchup tests**. Save a test from Speed, Threats or Dependencies, or choose **Add matchup test** and enter the conditions yourself. Give it a name and an optional note about the loss. The preview explains the result even when the current team fails. Saving a known opponent freezes its set, so unpinning the threat or changing a preview leaves the test intact.
+
+| Test | What counts as passing |
+|---|---|
+| Speed | The selected form acts strictly earlier at equal priority than a number or a known set. A tie fails. Set boosts, weather, paralysis, Tailwind and Trick Room as needed. |
+| Role resilience | At least two teammates supply the role, so one provider remains after any single loss. |
+| Independent answers | The requested number of distinct teammates each have super-effective coverage, move first and guarantee a KO, or survive the selected attack and guarantee a KO in reply. Select one standard per test. |
+| Damage survival | The highest noncritical roll of the selected attack leaves at least 1 HP. Blank starting HP tracks the current maximum. |
+| No-Tera endgame | One closer has the required moves and team support, moves first and guarantees the KO in every listed position without using its own Tera. Set boosts already earned for each position. Each position starts independently. |
+
+For example, import [Fault Line](Fixtures/ground-six.txt), save a two-attacker coverage test against Corviknight and add Fire Punch to Dragonite. Check the result in Builder, then undo. The test stays on the team and returns to its previous result. **Changes since save** highlights regressions against the saved version. Normal edits and saves remain available. In a planner, open **Require matchup tests** to restrict that search to passing results. The planner checks the final team, including both members of a pair. Applying only pick five retains the requirement for pick six. A failed or unresolved test cannot qualify.
+
+**Suite library** lets you save a named group, then copy it onto a team. For a missing teammate, reassign the test, skip it, or keep the missing form for later. Team copies evolve independently. Saved versions and drafts retain their own rules. Restoring a version with different rules offers a choice, and restoring as a copy uses the snapshot. Showdown text excludes tests and notes.
+
+Damage checks run offline and assume successful noncritical hits. A guaranteed KO uses the minimum roll. Missing information and unsupported effects such as an unresolved Disguise can produce **Needs review**. These tests do not simulate reaching the setup, a continuous sweep, accuracy, random secondary effects or a whole battle. Super-effective coverage uses the starting matchup and is separate from the damage checks.
+
+### Verify the matchup engine
+
+Run `swift test --filter Matchup`. The app uses JavaScriptCore to run the bundled [@smogon/calc 0.12.0](https://registry.npmjs.org/@smogon/calc/-/calc-0.12.0.tgz) data and engine. The package files `dist/data/production.min.js` and `dist/production.min.js` are stored as `SmogonData.js` and `SmogonCalc.js` in [Resources](Sources/PokelyticsCore/Resources), alongside the [MIT license](Sources/PokelyticsCore/Resources/SmogonCalc-LICENSE.txt) and the local bridge. With the pinned Showdown checkout built, run `node Tools/check-matchup-damage.cjs` to compare seven ranges against 112 noncritical rolls.
+
+In Xcode run `MatchupJourneyTests` on Mac and `JourneyTests/testMatchupSurvivesUnpinPairedEditUndoAndRelaunch` on iPhone and iPad. The tests use isolated local libraries. See [CloudKit setup](Tools/Signing/CloudKit.md) for schema deployment and a two-device check.
+
 ## Adaptive Team Builder
 
 Start in **Builder** or **Insights**. With one to three members, choose **Next teammate** for a single addition or **Plan the remaining slots** for a complete proposal. The latter retains up to 12 four-member cores by default, considers every legal finish for each retained core and reports the skipped branches. **Search wider** increases the budget. A wider search can find other plans. With four or five members, **Finish the Six → Explore finishes** checks every legal completion. At six, **Compare swaps** includes keeping the current team when it qualifies. **Keep My Six** opens the existing edit search with supported weakness and role goals.
@@ -206,7 +230,7 @@ From the original trio, lock Kingambit and pin Choice Band Rillaboom in Swap mod
 - In Speed, the unmodified sample shows Dragapult 421, Iron Treads 342, Dragonite 259, Primarina and Clefable tied at 156, then Kingambit 136. Dragonite at +1 reaches 388. Stages, held items including Choice Scarf and Power items, Klutz, Tailwind, paralysis, Quick Feet, matching weather abilities and explicit Speed triggers for Quark Drive and Protosynthesis affect the comparison. Trick Room reverses equal-priority order and retains ties. Check move priority and conditions separately.
 - Preview one member's Tera and, for a known opposing set, its opposing Tera. Inspect both defensive changes and offensive bonuses. Ogerpon loses its original ability on transformation. Teal Mask gains one capped Speed stage. Other Embody Aspect stat gains and Stellar's turn-dependent bonuses are outside this model. Stellar prevents scenario search. Reset leaves the original export unchanged.
 
-These are ordinary hit and provider checks. They exclude damage rolls, knockout predictions, turn simulation, secondary effects, field-dependent immunities, move conversions and unsupported item or ability interactions. For example, Fling has unconfirmed coverage because its held item must be available and throwable. A resistance alone cannot establish a safe switch. Missing or unsupported inputs appear with limitations. The app does not estimate usage or infer an opponent's build.
+The ordinary hit and provider reports exclude damage rolls, knockout predictions, turn simulation, secondary effects, field-dependent immunities, move conversions and unsupported item or ability interactions. For example, Fling has unconfirmed coverage because its held item must be available and throwable. A resistance alone cannot establish a safe switch. Missing or unsupported inputs appear with limitations. The app does not estimate usage or infer an opponent's build.
 
 ## Keep My Six
 
@@ -231,7 +255,7 @@ Upgrade reads a temporary copy of the V1 SwiftData file and its journal. V2 keep
 
 The default build uses local storage. For [development builds on both platforms](Tools/Signing/CloudKit.md), use the same Apple Developer team, provisioned CloudKit container and push capability. Only iOS needs the background remote notification mode. Use `POKELYTICS_CLOUDKIT=YES`, `POKELYTICS_CONTAINER=iCloud.app.pokelytics.rebuild` and `POKELYTICS_CLOUD_ENVIRONMENT=Development` for both Debug and Apple Development-signed Release builds. Keep these settings in the ignored `Config/LocalCloud.xcconfig`. Simulators and unsigned builds keep the live transport disabled.
 
-In **Settings → iCloud** on Mac or **Saved teams → iCloud sync** on iOS, confirm separately on each device before anything transfers. The private `TeamLibraryV2` zone receives saved versions, deletion records and the latest unfinished content for each source session, including confirmed incomplete imports and preserved lines. Selection, undo, pins, analysis controls, computed reports and unconfirmed clipboard text stay local. The app persists its queue and [CKSyncEngine](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5) state locally. It requests sync after a short idle period, on backgrounding and on return. Pending changes remain queued until acknowledged.
+In **Settings → iCloud** on Mac or **Saved teams → iCloud sync** on iOS, confirm separately on each device before anything transfers. The private `TeamLibraryV2` zone receives saved versions, deletion records and the latest unfinished content for each source session, including confirmed incomplete imports and preserved lines. Sync also includes reusable matchup suites and tests saved with a team, including their opponent sets, conditions and notes. Selection, undo, pins, analysis controls, computed reports and unconfirmed clipboard text stay local. The app persists its queue and [CKSyncEngine](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5) state locally. It requests sync after a short idle period, on backgrounding and on return. Pending changes remain queued until acknowledged.
 
 - Check status, pending count and last completed exchange. **Pause sync** keeps local data and existing cloud records. For quota or network errors keep working locally, export important teams, fix the reported condition and use **Sync now** with the same account.
 - A changed account pauses transfers. Association with a different account requires a separate decision to upload this library. Unknown records are retained locally for recovery. A missing zone requires explicit rebuilding. Never reset a production zone as a local troubleshooting step.

@@ -172,7 +172,21 @@ final class LibrarySyncCoordinator {
             try store.transaction { $0.sync.checkpoint = data }
         case .received(let records, let fields):
             do {
-                try store.transaction { try $0.receive(records, fields: fields, acknowledgement: false) }
+                // A newer build may now understand a previously quarantined
+                // record. Retire its warning only after a successful merge,
+                // preserving the original bytes for local recovery.
+                let metadata = store.state.sync
+                let prefix = "icloud/\(metadata.account?.key ?? "unbound")/\(UUID().uuidString)"
+                var recovered: [String: Data] = [:]
+                for record in records {
+                    if let bytes = metadata.quarantine[record.key] {
+                        recovered["\(prefix)/\(record.key)"] = bytes
+                    }
+                }
+                try store.transaction(recovery: recovered) { next in
+                    try next.receive(records, fields: fields, acknowledgement: false)
+                    for record in records { next.sync.quarantine[record.key] = nil }
+                }
             } catch let error as LibraryError {
                 try store.transaction { $0.sync.quarantine[UUID().uuidString] = try JSONEncoder().encode(records) }
                 issue = error.localizedDescription

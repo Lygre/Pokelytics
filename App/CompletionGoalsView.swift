@@ -62,6 +62,7 @@ struct CompletionGoalsView: View {
                     roleControls("Required team roles", $goals.requiredRoles)
                     typeControls("Keep attacking coverage", $goals.keepCoverage)
                 }
+                MatchupRequirementPicker(team: workspace.team, required: $goals.requiredMatchupTests)
                 if includeSlots {
                 Section {
                     if workspace.team.members.count <= 4 { slot("Fifth", $goals.fifth) }

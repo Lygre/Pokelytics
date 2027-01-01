@@ -25,6 +25,7 @@ struct AdaptiveRequirements: View {
                     Button("Moves, roles, coverage and collection") { editing = true }
                     ForEach(goals.labels(model.catalog), id: \.self) { Text($0).font(.footnote) }
                 }
+                MatchupRequirementPicker(team: model.workspace.team, required: $goals.completion.requiredMatchupTests)
                 Section("Weakness caps · base typing") {
                     Picker("Type", selection: $type) {
                         ForEach(PokeType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }

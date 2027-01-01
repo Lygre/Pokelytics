@@ -121,6 +121,9 @@ struct ExchangeView: View {
                     }
                 }
             }
+            if preview.canConfirm && preview.proposed.id == workspace.team.id {
+                MatchupChanges(before: workspace.team, after: preview.proposed, catalog: workspace.catalog)
+            }
             Section("Import review") {
                 ForEach(preview.diagnostics.indices, id: \.self) { index in
                     let diagnostic = preview.diagnostics[index]

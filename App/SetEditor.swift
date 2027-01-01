@@ -148,6 +148,9 @@ struct SetEditor: View {
                 let set = member.set
                 Form {
                     #if os(iOS)
+                    if actions != nil && !workspace.team.allMatchupTests.isEmpty {
+                        MatchupSummary(workspace: workspace)
+                    }
                     if let actions { BuilderPicks(workspace: workspace, actions: actions) }
                     #endif
                     Section {
@@ -411,6 +414,7 @@ struct SetEditor: View {
                     BuildHeading(species: form, name: form?.name ?? species, set: revised)
                     Text("Your item, ability, moves and training carry over. You can correct flagged fields in the editor.")
                 }
+                MatchupChanges(before: workspace.team, after: proposed, catalog: catalog)
                 Section("Local checks") {
                     if issues.isEmpty { Text("No local issues found.") }
                     ForEach(issues.indices, id: \.self) { Text(issues[$0].message) }

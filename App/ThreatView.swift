@@ -171,8 +171,9 @@ struct ThreatView: View {
     }
 }
 
-private struct OpponentPaste: View {
+struct OpponentPaste: View {
     let catalog: Catalog
+    var actionTitle = "Analyze opponent"
     let choose: (ThreatTarget) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -204,7 +205,7 @@ private struct OpponentPaste: View {
                                 }
                             }
                             Text("Local check only. Additional fields are preserved but unchecked.").font(.footnote)
-                            Button("Analyze opponent") {
+                            Button(actionTitle) {
                                 dismiss()
                                 choose(target)
                             }
@@ -275,6 +276,10 @@ struct ThreatDetail: View {
                     .disabled(!pinned && (!threat.available || pins.count == 6))
                     .accessibilityIdentifier("threat-pin")
                     if !pinned && pins.count == 6 { Text("Unpin a target to save this one.").font(.footnote) }
+                    if threat.available {
+                        NewMatchupTestButton(workspace: workspace, rule: answersRule,
+                                             identifier: "matchup-threat")
+                    }
                     Button("Find another attacker") {
                         workspace.requestFix(.attackers(target), context: report.context,
                                              protecting: threat.attackerIDs.count == 1 ? threat.attackerIDs : [])
@@ -350,6 +355,13 @@ struct ThreatDetail: View {
         .navigationTitle(target.name(catalog: catalog))
         .inlineNavigationTitle()
         .onAppear { model.select(target) }
+    }
+
+    private var answersRule: MatchupRule {
+        var rule = MatchupRule(kind: .answers)
+        rule.target = target.frozen(in: catalog)
+        rule.incomingMove = attackOptions(target.knownSet(catalog: catalog), catalog).first ?? ""
+        return rule
     }
 
     @ViewBuilder private func opposing(_ set: PokemonSet, report: TeamReport) -> some View {

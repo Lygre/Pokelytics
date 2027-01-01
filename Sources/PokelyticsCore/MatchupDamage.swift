@@ -1,0 +1,164 @@
+import Foundation
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
+
+public struct DamageRequest: Encodable, Hashable, Sendable {
+    public struct Combatant: Encodable, Hashable, Sendable {
+        public let species, nature, ability: String
+        public let item, gender, tera: String?
+        public let maxHP, level: Int
+        public let evs, ivs: Stats
+        public let side: MatchupSide
+
+        init(_ set: PokemonSet, side: MatchupSide, catalog: Catalog) throws {
+            guard let form = catalog.effectiveSpecies(for: set), form.eligible,
+                  let abilityID = ThreatAnalyzer.knownAbility(set, catalog: catalog),
+                  let ability = catalog.abilities[abilityID]?.name,
+                  let nature = set.nature.flatMap({ catalog.natures[catalog.resolve($0)] }),
+                  let stats = StatCalculator.calculate(set: set, species: form, nature: nature),
+                  set.level == 1 || set.evs.total > 0 else {
+                throw DamageIssue("Review \(set.species)’s form, ability and training.")
+            }
+            guard (1...stats.hp).contains(side.hp ?? stats.hp),
+                  Stat.allCases.allSatisfy({ (-6...6).contains(side.boosts[$0]) }),
+                  (0...5).contains(side.alliesFainted),
+                  ["", "brn", "psn", "tox", "slp", "frz"].contains(side.status),
+                  !side.paralyzed || side.status.isEmpty else {
+                throw DamageIssue("Check \(form.name)’s HP, stages and status.")
+            }
+            item = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name }
+            if set.item != nil && item == nil { throw DamageIssue("Unknown held item.") }
+            if side.tera {
+                guard case .ordinary(let type) = TeraPreview.configured(set: set, catalog: catalog),
+                      form.requiredTeraType.map({ $0.lowercased() == type.rawValue }) ?? true else {
+                    throw DamageIssue("Review \(form.name)’s Tera type.")
+                }
+                tera = type.rawValue.capitalized
+            } else { tera = nil }
+            if side.speedBoost && !["quarkdrive", "protosynthesis"].contains(abilityID) {
+                throw DamageIssue("The selected Speed trigger no longer applies.")
+            }
+            self.species = form.name
+            self.nature = nature.name
+            self.ability = ability
+            self.gender = set.gender
+            self.side = side
+            self.maxHP = stats.hp
+            self.level = set.level
+            self.evs = set.evs
+            self.ivs = set.ivs
+        }
+    }
+    public let attacker, defender: Combatant
+    public let move, weather, terrain: String
+    public let hits: Int?
+
+    public init(attacker: PokemonSet, defender: PokemonSet, move: String, conditions: MatchupConditions,
+                incoming: Bool, catalog: Catalog) throws {
+        let id = catalog.resolve(move)
+        guard let record = catalog.moves[id], record.eligible, record.category != .status,
+              attacker.moves.contains(where: { catalog.resolve($0) == id }) else {
+            throw DamageIssue("Choose an equipped damaging move.")
+        }
+        guard !["ragefist", "lastrespects", "beatup", "fling", "bide",
+                "counter", "mirrorcoat", "metalburst", "comeuppance", "endeavor", "finalgambit",
+                "fissure", "guillotine", "horndrill", "sheercold"].contains(id) else {
+            throw DamageIssue("\(record.name) requires additional battle state.")
+        }
+        let own = conditions.own, foe = conditions.opponent
+        self.attacker = try Combatant(attacker, side: incoming ? foe : own, catalog: catalog)
+        self.defender = try Combatant(defender, side: incoming ? own : foe, catalog: catalog)
+        self.move = record.name
+        hits = incoming ? conditions.hits : conditions.outgoingHits
+        guard ["", "Misty", "Grassy", "Electric", "Psychic"].contains(conditions.terrain) else {
+            throw DamageIssue("Unknown terrain.")
+        }
+        terrain = conditions.terrain
+        weather = conditions.weather == .clear ? "" : conditions.weather.rawValue.capitalized
+    }
+}
+
+public struct DamageRange: Codable, Equatable, Sendable {
+    public let minimum, maximum, hp, maxHP: Int
+    public let protected: Bool
+    public init(minimum: Int, maximum: Int, hp: Int, maxHP: Int, protected: Bool = false) {
+        self.minimum = minimum
+        self.maximum = maximum
+        self.hp = hp
+        self.maxHP = maxHP
+        self.protected = protected
+    }
+    public var survives: Bool { maximum < hp }
+    public var guaranteesKO: Bool { minimum >= hp }
+    var display: String {
+        let percent = String(format: "%.1f–%.1f%%", Double(minimum) * 100 / Double(maxHP), Double(maximum) * 100 / Double(maxHP))
+        let remaining = "\(max(0, hp - maximum))–\(max(0, hp - minimum))"
+        return "\(minimum)–\(maximum) damage (\(percent)) · \(hp)/\(maxHP) HP → \(remaining) HP" +
+            (protected ? " · Single-hit protection" : "")
+    }
+}
+
+struct DamageIssue: LocalizedError {
+    let reason: String
+    init(_ reason: String) { self.reason = reason }
+    var errorDescription: String? { reason }
+}
+
+public protocol DamageCalculating: Sendable {
+    func range(_ request: DamageRequest) throws -> DamageRange
+}
+
+/// All access to the JS VM and bounded cache is serialized. Neither JSValues
+/// nor Swift objects are exposed to a script supplied by a player.
+public final class OfflineDamageCalculator: DamageCalculating, @unchecked Sendable {
+    public static let shared = OfflineDamageCalculator()
+    private let lock = NSLock()
+    private var cache: [DamageRequest: DamageRange] = [:]
+    #if canImport(JavaScriptCore)
+    private var context: JSContext?
+
+    private func load() throws -> JSContext {
+        if let context { return context }
+        guard let vm = JSContext() else { throw DamageIssue("Cannot start the offline calculator.") }
+        vm.evaluateScript("var window = {};")
+        for resource in ["SmogonData", "SmogonCalc", "SmogonBridge"] {
+            guard let url = Bundle.module.url(forResource: resource, withExtension: "js") else {
+                throw DamageIssue("Missing offline resource \(resource).")
+            }
+            vm.evaluateScript(try String(contentsOf: url, encoding: .utf8))
+            if let error = vm.exception { throw DamageIssue(error.toString()) }
+        }
+        context = vm
+        return vm
+    }
+    #endif
+
+    public func range(_ request: DamageRequest) throws -> DamageRange {
+        #if canImport(JavaScriptCore)
+        return try lock.withLock {
+            if let cached = cache[request] { return cached }
+            let vm = try load()
+            vm.exception = nil
+            let json = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+            let response = vm.objectForKeyedSubscript("matchupRange")?.call(withArguments: [json])
+            if let error = vm.exception {
+                let why = error.toString() ?? "Check this damage calculation."
+                vm.exception = nil
+                throw DamageIssue(why)
+            }
+            guard let string = response?.toString() else { throw DamageIssue("No damage calculation available.") }
+            let value = try JSONDecoder().decode(DamageRange.self, from: Data(string.utf8))
+            guard value.minimum >= 0, value.maximum >= value.minimum, value.maxHP == request.defender.maxHP,
+                  value.hp == (request.defender.side.hp ?? request.defender.maxHP) else {
+                throw DamageIssue("Invalid damage calculation.")
+            }
+            if cache.count >= 4096 { cache.removeAll(keepingCapacity: true) }
+            cache[request] = value
+            return value
+        }
+        #else
+        throw DamageIssue("Provide a damage calculator on this platform.")
+        #endif
+    }
+}

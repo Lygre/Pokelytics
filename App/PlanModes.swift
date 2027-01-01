@@ -42,6 +42,7 @@ extension AdaptivePlanner {
         options.profile = goals.completion.profile
         options.excludedSets = goals.completion.excludedSets
         options.excludedSpecies = goals.completion.excludedSpecies
+        options.requiredMatchupTests = goals.completion.requiredMatchupTests
         return options
     }
 
@@ -121,7 +122,8 @@ extension AdaptivePlanner {
         }
         let first = goals.first ?? EditGoal(metric: .role(.hazardRemoval), desired: 1)
         workspace.requestFix(first.metric, context: AnalysisContext(targets: live.pins),
-                             desired: first.desired, requirements: Array(goals.dropFirst()))
+                             desired: first.desired, requirements: Array(goals.dropFirst()),
+                             requiredMatchupTests: draft.completion.requiredMatchupTests)
     }
 
     /// Empty drafts can only start from a chosen, real set. Confirm it using
@@ -152,6 +154,7 @@ struct RosterPreview: View {
         NavigationStack {
             List {
                 if let team = try? model.checked(row) {
+                    MatchupChanges(before: model.workspace.team, after: team, catalog: model.catalog)
                     Section { PlanCard(model: model, row: row, detailed: true, selectable: false) }
                     Section(model.pool?.readiness.evidence == .complete ? "Local team checks passed" : "Draft · details pending") {
                         ForEach(team.members) { member in
