@@ -1,0 +1,87 @@
+{
+  "haze": {
+    "exact": {
+      "bestGainQ": -23,
+      "candidateCount": 5,
+      "feasibleCount": 1,
+      "tiedAdditions": [
+        [
+          "heatran-trap",
+          "tornadustherian-rain",
+          "toxapex-haze",
+          "weavile-boots"
+        ]
+      ],
+      "unrestrictedCount": 2
+    },
+    "oldGapsQ": [
+      null,
+      0
+    ],
+    "pool": [
+      "heatran-trap",
+      "tornadustherian-rain",
+      "toxapex-haze",
+      "toxapex-pool",
+      "weavile-boots"
+    ],
+    "source": "adv-core-utility-04",
+    "widths": [
+      1,
+      12
+    ]
+  },
+  "webs": {
+    "exact": {
+      "bestGainQ": 43,
+      "candidateCount": 20,
+      "feasibleCount": 496,
+      "tiedAdditions": [
+        [
+          "clefable-rocks",
+          "landorustherian-scarf",
+          "samurotthisui-dance",
+          "tentacruel-spin"
+        ],
+        [
+          "clefable-wish",
+          "landorustherian-scarf",
+          "samurotthisui-dance",
+          "tentacruel-spin"
+        ]
+      ],
+      "unrestrictedCount": 4090
+    },
+    "oldGapsQ": [
+      0,
+      12
+    ],
+    "pool": [
+      "cinderace-pivot",
+      "clefable-rocks",
+      "clefable-wish",
+      "glimmora-lead",
+      "glimmora-meteor",
+      "greattusk-offensive",
+      "ironcrown-specs",
+      "ironcrown-terrain",
+      "ironhands-drain",
+      "landorustherian-scarf",
+      "latias-wish",
+      "mandibuzz-defog",
+      "maushold-tidy",
+      "rotomwash-scarf",
+      "samurotthisui-dance",
+      "samurotthisui-lead",
+      "slowkinggalar-pivot",
+      "slowkinggalar-vest",
+      "tentacruel-spin",
+      "tinglu-phaze"
+    ],
+    "source": "core-webs-ho-b",
+    "widths": [
+      12,
+      24
+    ]
+  }
+}

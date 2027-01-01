@@ -1,0 +1,2188 @@
+{
+  "catalog": "10a37449d4ee78445987a9139a31455fb5e2841540e65c7b2ca639a20914d775",
+  "comparison": "structural-v1",
+  "kit": "ea19dec460db2cb91d4c86b11e0a41d7938e2248ac8a58d1d75f720c078ad8e4",
+  "profile": "Standard-v1",
+  "protocol": "2a4c01c24e9758e59a30aa55a83cd9bd4c9ac83f888b2809d9a90197dd78c240",
+  "rows": {
+    "adv-blissdozo-01": {
+      "bestQ": 89,
+      "domain": "adbc6e83ba89ed9c9dd0898c252dc21f0ca41cbaed666464790ef0afb50ad3d7",
+      "evidence": "complete",
+      "exact": "d1839a4f88162f671f5512685cdef3cd834d9feaa551e67109245bf22c557973",
+      "first": "quaquaval-spin",
+      "metrics": {
+        "1": 8,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-blissdozo-02": {
+      "bestQ": -12,
+      "domain": "6c2ad1dda69723ac65b4e7374b3fe053994dababc511b3ea6bacda288427de41",
+      "evidence": "typesOnly",
+      "exact": "00eae8b92f71124f8d7440b9fc1ebc2e0039baaee03c1199b197044a83e9807a",
+      "first": "thundurustherian-plot",
+      "metrics": {
+        "1": 4,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-blissdozo-03": {
+      "bestQ": 80,
+      "domain": "f8e052bbe1ce6821d9186c77f1dc20eff5bfbd2a321291760599e590fd2812d5",
+      "evidence": "complete",
+      "exact": "a25d0d9e94b3b30301a1a54415cce00a7bc934962d24745328fe0ccb22fcd1b0",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 33,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-blissdozo-04": {
+      "bestQ": 29,
+      "domain": "3d516b602ae33ee3d16de4c5a24c664b8e879fe7c5cb7156577db3ca0d2faefa",
+      "evidence": "complete",
+      "exact": "c21d5d3968702dc3ee97f6e17a3bbc576b5e678d680192279b1493bf24b41dc6",
+      "first": "torkoal-sun",
+      "metrics": {
+        "1": 1,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-blissdozo-05": {
+      "bestQ": 63,
+      "domain": "3e43ce3282742252ddcec20ecdc7aa960fb00ca1bc081ae6c1ef530fd87c8af6",
+      "evidence": "complete",
+      "exact": "90a548f2228b27c9923a8cb3d99eefa775f2fde560c3b47e0d4aba960bb2a3f1",
+      "first": "scizor-band",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-blissdozo-06": {
+      "bestQ": 38,
+      "domain": "ea7d4b7379943ed342b258e47ab56a856dcc38ec06281006ad605767c7a8def2",
+      "evidence": "knownMoves",
+      "exact": "2004625bf9c1726e92544c771dd54bdd0e37e99b2733dfae8aa887917f695466",
+      "first": "armarouge-room",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-blissdozo-07": {
+      "bestQ": 24,
+      "domain": "d193850f2a34fc570b40841d029ff218cca99a4550aa17dcb7cd9c33e48112b9",
+      "evidence": "complete",
+      "exact": "9d0548f2bd581fc39abe7d231be0b7f372ca997d1bb93d77ae83b144a9b748ec",
+      "first": "espeon-screens",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-blissdozo-08": {
+      "bestQ": 13,
+      "domain": "9ee69c2283db44e83043c638b60fdf283c854487d203284544542d88bdd8323f",
+      "evidence": "complete",
+      "exact": "ca93799823287b48363607adb6dca19c7168199cbe649270b3d75b27fd462b64",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-blissdozo-09": {
+      "bestQ": 3,
+      "domain": "c053f35f14b1d4dc62343ea4c6cc91c923200c1af0952e2f1f35c2b69e6ad55e",
+      "evidence": "complete",
+      "exact": "4e280d09ab97c3b00950c6c0b1925d084de4ee050b19b80c89836fd053894801",
+      "metrics": {}
+    },
+    "adv-blissdozo-10": {
+      "bestQ": null,
+      "domain": "d52de8706c337fb41a052a8f870b3514ec0f9b70c67b15cd2fca962674124dd7",
+      "evidence": "complete",
+      "exact": "7ddbabf458f7365d31844105ad4beae4e546d76735f0f71c94b77bdb25bb3796",
+      "first": "irontreads-support",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-core-utility-01": {
+      "bestQ": 44,
+      "domain": "2c32bffdee72d8fa58f1623258f4625d4bae7853104df3c2add88408abf50055",
+      "evidence": "complete",
+      "exact": "85b126f58b4e98c5933e5727d46c1430a579f5599e1f086816f2207ecd5f530d",
+      "first": "azumarill-vest",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-core-utility-02": {
+      "bestQ": -32,
+      "domain": "7d89db6703adc04bd6c4ceaf76260a6c71e7cf971713b04fdc743c53bed75490",
+      "evidence": "typesOnly",
+      "exact": "feaf1b856fc299247c209cf5f4b2b9d0d09b45230ecbad6789bf681641b31451",
+      "first": "toxapex-haze",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-core-utility-03": {
+      "bestQ": 37,
+      "domain": "12e2189da81a9eadb81f32db401d11e21875e682262bff2e882cb4fc3b317222",
+      "evidence": "complete",
+      "exact": "67e6ea4ad432e3a6bf6900502b8d86e36fed6da7cff4f6cfe889aba1e30848a4",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-core-utility-04": {
+      "bestQ": 7,
+      "domain": "9b7fba0fc6d0b15e9a41387af094d7f6cc94df44b37e40e5b6d35cbb846c948e",
+      "evidence": "complete",
+      "exact": "2d75794a167861fc6ed0ac7377f1352d1bfbf8a8a10b5ffa46b42861512e5270",
+      "first": "toxapex-pool",
+      "metrics": {
+        "1": null,
+        "12": 2,
+        "24": 0,
+        "first": null,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-core-utility-05": {
+      "bestQ": 47,
+      "domain": "0375593e72c99b92761b7d5c0b22a100530edb711e1a677a2220f96b5ee530b6",
+      "evidence": "complete",
+      "exact": "ff5a6c91b5bf9af661308a10d22f834f2fb99f92afc339005fd74f290b329b66",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-core-utility-06": {
+      "bestQ": 30,
+      "domain": "a7f4a8b0c5be7bcdde90fac24d562243a27e57677738aa9e193894b62c1821d2",
+      "evidence": "knownMoves",
+      "exact": "3939e6a3e627e3d7fff63acac22751a48cb6d784b74c1ac29665e6a78c06309c",
+      "first": "ironcrown-specs",
+      "metrics": {
+        "1": 2,
+        "12": 0,
+        "24": 0,
+        "first": 2,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-core-utility-07": {
+      "bestQ": 23,
+      "domain": "fd4a1750ada50cef5a96cfe10a71ec9668260982d5700cc44fadcc9ff33c844b",
+      "evidence": "complete",
+      "exact": "55770525edaeddf0fd6cab2310e354ae38ef1a94cd20f212478fedf175cd2453",
+      "first": "ironcrown-specs",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-core-utility-08": {
+      "bestQ": 8,
+      "domain": "53adb36d58149ae32a90b380ad855d58383ca6f0a54ebb46dcedca4ee530325f",
+      "evidence": "complete",
+      "exact": "ec04b8d1c39552e1e588e3752ceffe2a8e29161361d3a076c3ffd55aed168ca7",
+      "first": "ironcrown-terrain",
+      "metrics": {
+        "finish": 0,
+        "first": null,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-core-utility-09": {
+      "bestQ": 34,
+      "domain": "25f3d69ae58af838a4f56c50acc1a028d8e93a358b826ea61e8062cdb757262d",
+      "evidence": "complete",
+      "exact": "77ad84575164d6695b2710f1a2426931b24d27c342f292dec10e31e9dcc5938f",
+      "metrics": {}
+    },
+    "adv-core-utility-10": {
+      "bestQ": null,
+      "domain": "04df8e9a546b8396a1ded0d01a9e421ed9df31b4944bfb9ac8e38d60a2e6e5d4",
+      "evidence": "complete",
+      "exact": "7ddbabf458f7365d31844105ad4beae4e546d76735f0f71c94b77bdb25bb3796",
+      "first": "skarmory-press",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-darkrai-offense-01": {
+      "bestQ": 61,
+      "domain": "7bc0af87064d02e6965057b6ede3aa97a4a96872a1eb0b594376b5d5de51b517",
+      "evidence": "complete",
+      "exact": "5d798222623d202f08ec03f9068b0cfdfd73b9b82c80b783883d630aa4aed768",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 5,
+        "12": 5,
+        "24": 0,
+        "first": 8,
+        "rollout": 8,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-darkrai-offense-02": {
+      "bestQ": -12,
+      "domain": "23a97039740db0217b016abac15e7075fd877365d15a0aa8139a31f730acf04c",
+      "evidence": "typesOnly",
+      "exact": "9faa1891dd9dc40b6bc05348397490d4ea5a613087a76b965bf74ed52da66af1",
+      "first": "hatterene-room",
+      "metrics": {
+        "1": 8,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-darkrai-offense-03": {
+      "bestQ": 18,
+      "domain": "1c1a2614c4d432c483ee018e8cb79f7078b6e6102206416517ad0fd4153fe575",
+      "evidence": "complete",
+      "exact": "c0401f34778eab6cfd62c97b8352595920a4afe3544a73eedbe9d520478e8be4",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-darkrai-offense-04": {
+      "bestQ": 13,
+      "domain": "e3d2bfab8102845c9fe3ca2e9418d1fa5b0ae636ccf77f47c9cab918516c9460",
+      "evidence": "complete",
+      "exact": "984ac0b64a389f94391c27401ea0fb08acbaf7574d38deb2fed9cd52a9fc59c9",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-darkrai-offense-05": {
+      "bestQ": 25,
+      "domain": "9ce84288d82e8e5e4d89db0196c1f1e916e6d1e91511163f72cfee6b5b0113d1",
+      "evidence": "complete",
+      "exact": "a75e17bb022d9d38ff84fbe84431c598d3291bad400324ac090e935f9c4265f5",
+      "first": "clefable-rocks",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-darkrai-offense-06": {
+      "bestQ": 13,
+      "domain": "b820e6460db9e5a9412191e12d35aead65fca02140dc277856877b5ad9439a44",
+      "evidence": "knownMoves",
+      "exact": "5b54b598a37395903992bca9baead2308365333d03939050657130541342e4bc",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-darkrai-offense-07": {
+      "bestQ": 38,
+      "domain": "06af543beb1a48cf98267cadf4fd98e8c724c742273563845dd9aef6c2c53024",
+      "evidence": "complete",
+      "exact": "37b05c09b91904f546e0e9a813e8940610303d5efebbabe090461361f7694995",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 2,
+        "rollout": 2,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-darkrai-offense-08": {
+      "bestQ": 8,
+      "domain": "8ca1464356550d2ca5bc5dce53becc9826a0a309926241f61dc953a06838cb59",
+      "evidence": "complete",
+      "exact": "9674819b1cae64a4bd41d2d606f57d84c305311b3cc8f0c5b5419e066a9aea5b",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-darkrai-offense-09": {
+      "bestQ": 31,
+      "domain": "2bcb8c1300abc72c9177ca12b0d6d15c1d6a9e4bfbb1a11c13c4558d75471062",
+      "evidence": "complete",
+      "exact": "e5e2c2fd9583aecf3e7ee2e749682d6a39a223da6ba25d457624ae576e1fdf5d",
+      "metrics": {}
+    },
+    "adv-darkrai-offense-10": {
+      "bestQ": null,
+      "domain": "0bcdc561c3c7f109a417e66cb788ed72529323a03487ffcbe8749d5858595c92",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "hippowdon-sand",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-grassy-terrain-bo-01": {
+      "bestQ": 55,
+      "domain": "3fdf8e833a925906a6a317176c95f2fef33b3e4e85a243f1bc226ad7ac2aff7c",
+      "evidence": "complete",
+      "exact": "654a0a6f6d1b1de0356458474a82d089f61d78e57d12c95141d8fdcb085289bc",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 8,
+        "12": 0,
+        "24": 0,
+        "first": 4,
+        "rollout": 4,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-grassy-terrain-bo-02": {
+      "bestQ": -44,
+      "domain": "d995a6bfacbbe3c1f0011964ab8917e36a6aa898b4815a7fe08ef0cb409f9874",
+      "evidence": "typesOnly",
+      "exact": "46adc4429e365b03637adb15f788e96064f8ca12b83a00b808b0c7fffd09217c",
+      "first": "skarmory-press",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-grassy-terrain-bo-03": {
+      "bestQ": -5,
+      "domain": "f90e03f998d61c59acce7fee20f99e493a627420f553fc3e19a483c2da43d0f6",
+      "evidence": "complete",
+      "exact": "46cf76b5247d01a8d28ca2ef0ce0697ecb89aa5b4786228963aeec678dc341e7",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-grassy-terrain-bo-04": {
+      "bestQ": -9,
+      "domain": "2e1ab93746426be162f4b199b5e9cb04036acfc643191b3bd2c40bf21ad23906",
+      "evidence": "complete",
+      "exact": "c92ee47cf36f0d18ea21f7c318388612e1ba9703a18e86f98297f36acdc29981",
+      "first": "toxapex-pool",
+      "metrics": {
+        "1": null,
+        "12": 0,
+        "24": 0,
+        "first": null,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-grassy-terrain-bo-05": {
+      "bestQ": -6,
+      "domain": "b46b840adb1771c121088905d722412bbaf81a83eb93e7b3ba40f3a100af6872",
+      "evidence": "complete",
+      "exact": "1af165d6bfdcfc65d835e14eb966ce2c05e1ebd5ed8f3d79134b7814d5eed841",
+      "first": "primarina-calm",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-grassy-terrain-bo-06": {
+      "bestQ": -13,
+      "domain": "20e7922c0bc565cad13d1bc9a448d6167a469466ebcd8f78ba7ceaaa61bdfabb",
+      "evidence": "knownMoves",
+      "exact": "6f79c5661f32a5470ab0dd537dadc237c56dc188f4026dcff7dc4ae8b81482bc",
+      "first": "azumarill-vest",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 5,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-grassy-terrain-bo-07": {
+      "bestQ": 1,
+      "domain": "72d2be7f4ec1e0251b48dbf384795e6144cb0686fdf3f9c30afc1d2bd2bf8edf",
+      "evidence": "complete",
+      "exact": "999992c23cb73fbba4d9ca7638ed49a445ac8e8745c6059df31a5b7c672cf647",
+      "first": "pelipper-rain",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-grassy-terrain-bo-08": {
+      "bestQ": 4,
+      "domain": "46993e220cef0e98bcb2d68e6184824b5f886df706fab18368665bfbba6fa34b",
+      "evidence": "complete",
+      "exact": "ad18533aa04c325fcc22c3aac27eca5716e8a837c5ebc690f798e30ca6b2b4a6",
+      "first": "clefable-rocks",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-grassy-terrain-bo-09": {
+      "bestQ": 1,
+      "domain": "c1c72ef4e76b185db9630d249d5e2102a2d39e49c263e9138084b923a9c7a91d",
+      "evidence": "complete",
+      "exact": "e04a6a44abc638d5680f29d3f674b83db3efaa171356ec2225918cfce8a570e0",
+      "metrics": {}
+    },
+    "adv-grassy-terrain-bo-10": {
+      "bestQ": null,
+      "domain": "fd436715fd26496b82e5d3dd3a3646c036b8af04d619ef8f42748205dd2ca60f",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "hatterene-calm",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hazard-stack-01": {
+      "bestQ": 47,
+      "domain": "34da7b07535dbab12505ca0f2c71aacd4d40eeabee6d997b0b0bf344a452a6c7",
+      "evidence": "complete",
+      "exact": "7d2c36c935414fa18ec2453fe228f7435c6330e4612856ab335579bbe7ccf25f",
+      "first": "gholdengo-scarf",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 13,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-hazard-stack-02": {
+      "bestQ": -12,
+      "domain": "a97e88753b93c6b1ee32592a0a5e8b70613edf1e50b5771ab5f5d388b52eff4d",
+      "evidence": "typesOnly",
+      "exact": "a35c38dec613aed4b2c4fa79bac2f89bf97319612883c87706f86e14254db565",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 4,
+        "12": 0,
+        "24": 0,
+        "first": 4,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-hazard-stack-03": {
+      "bestQ": 19,
+      "domain": "eadbf5a2161ffec3c45c965c83b8fc6d4a4868b6a0a769fe5afbe2c879b2adf6",
+      "evidence": "complete",
+      "exact": "f223206275ebce2c717ce71feb665be94a26e6fa6be501bfb388ea5dd94bd430",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-hazard-stack-04": {
+      "bestQ": -11,
+      "domain": "af255b110dfa54b7fb25de809306ac5e5d0989847de0927530ca53650dc589b6",
+      "evidence": "complete",
+      "exact": "bd84c6825eac85690ff9e4aa4d5a18c8601a36eceb7786662dab58cee53f20fe",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hazard-stack-05": {
+      "bestQ": 1,
+      "domain": "4de696949419b365b08544434e39f61e045d609b72586e04cf4569dc1abd5f17",
+      "evidence": "complete",
+      "exact": "8137083339471b1fa8ee6398a8c7c5c728098ad7b92efd4ae4ed60adae8abee1",
+      "first": "azumarill-drum",
+      "metrics": {
+        "1": 5,
+        "12": 0,
+        "24": 0,
+        "first": 5,
+        "rollout": 5,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-hazard-stack-06": {
+      "bestQ": 25,
+      "domain": "5d8d63aab5eacbf7a88856b2b1fe2e5f34068be53ccda86ac9d632f27b97cb0c",
+      "evidence": "knownMoves",
+      "exact": "a596e2258d12e58600031bb9c7751424a32ab56023a49fb3048a37885573132c",
+      "first": "torkoal-sun",
+      "metrics": {
+        "1": 11,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-hazard-stack-07": {
+      "bestQ": 22,
+      "domain": "5adaafcede0b90c96653b952e774aa667d8182e26d06535fbad462f71312c058",
+      "evidence": "complete",
+      "exact": "cd48e43d1d7f06d23e676795f6e32d09a9160a551b810de6a517299d3bab6dc7",
+      "first": "quaquaval-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 5,
+        "rollout": 5,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-hazard-stack-08": {
+      "bestQ": 3,
+      "domain": "76c1ddc278cb64ab9bad44a0fe880a6e0f634caaece0dcca2140b8711790f3ee",
+      "evidence": "complete",
+      "exact": "071ca94a110ffb9a0ebdf2253592509801f5911889ccbc1eab72d1bd1d721791",
+      "first": "rotomwash-pivot",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-hazard-stack-09": {
+      "bestQ": 21,
+      "domain": "3b8b651db4f43b9f0bd03c1684f47cc3abcd8a442825c25a25070a8cda1c21aa",
+      "evidence": "complete",
+      "exact": "b6db5c3cf9271109123d64a38057ea7bb5b4864b13e29ddce2ce31fef52ecaaf",
+      "metrics": {}
+    },
+    "adv-hazard-stack-10": {
+      "bestQ": null,
+      "domain": "d142330f2bc9213d8dd52a64eda95ded4951531c2468c8dd09f0067908cc0755",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "thundurustherian-plot",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hydrapple-fwg-01": {
+      "bestQ": 57,
+      "domain": "b9bc77e4ea86b0340dade76e49adea3dbcb65df44a5a2e1a5434e765179ce1e3",
+      "evidence": "complete",
+      "exact": "fe322881c8499165df5cc3de481363a17a7dbbe89acfaf09bbf3b70c2d0d99d9",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-hydrapple-fwg-02": {
+      "bestQ": -16,
+      "domain": "612535ed5c24f97b6125381ca4c5ae96729ced36ff97e1744e092223d84b5801",
+      "evidence": "typesOnly",
+      "exact": "e4255ca283a55f9ef25a72460105fb7c90e349b8309c6c55a73ef34d167292c1",
+      "first": "gholdengo-setup",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-hydrapple-fwg-03": {
+      "bestQ": 54,
+      "domain": "571ad24d180b2b2bb8c9fa76a631c4febdeb5f7a2ee809644467e133c77e7928",
+      "evidence": "complete",
+      "exact": "dbe7268be4c9e2ca605334f021aafc5b0ad0ec0e47b9b3bcb46b0fa421fd657d",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 12,
+        "12": 0,
+        "24": 0,
+        "first": 6,
+        "rollout": null,
+        "top3": 6
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hydrapple-fwg-04": {
+      "bestQ": 37,
+      "domain": "d30f3b39fbccd5081dffadbdfd57affdb1ed07ed1c2cca18af0a315d865fc81f",
+      "evidence": "complete",
+      "exact": "60db2d9ee2c8e2e12d5dbaa0a095b43a6ae0002df90d2e14b053a31f0b7c9e2a",
+      "first": "excadrill-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hydrapple-fwg-05": {
+      "bestQ": 13,
+      "domain": "0b29a267085375ec1bbabbfe039fc08729c610fa2974c04fce2558d088662ccd",
+      "evidence": "complete",
+      "exact": "d11fa8db1086cec8ed956542f701b8ed583098fa71fef5b0b319d9be423f02a5",
+      "first": "irontreads-support",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-hydrapple-fwg-06": {
+      "bestQ": 13,
+      "domain": "3a7e556c1370c69035e8bf3c239ebff54d73b8de24d545863f57b6946228401f",
+      "evidence": "knownMoves",
+      "exact": "16f709589b3b6b5e71902584c8448813386c1ceb29731088e40ddf8ae317bef4",
+      "first": "excadrill-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-hydrapple-fwg-07": {
+      "bestQ": 11,
+      "domain": "d4b4b0a158f9ea90c95b44db2e5ff77ea46efdcbbfa894fbfec71853baae85d7",
+      "evidence": "complete",
+      "exact": "9c3e27f5b02029049bd1974ddcb85ddfb63da20ff229ed61ee8a8e99741f8b63",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "finish": 0,
+        "first": 5,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-hydrapple-fwg-08": {
+      "bestQ": -11,
+      "domain": "359e7c7c9900ae7b242c81b17e5d695744d7e8931e5925ed6a77d8ca612f75c7",
+      "evidence": "complete",
+      "exact": "863100930ee4147455ec00b0f8dd72a655b22fad9a0ff4b757d2aaadb105c834",
+      "first": "hatterene-room",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-hydrapple-fwg-09": {
+      "bestQ": 53,
+      "domain": "df546ea2e3d158f87cd70038444ce8265a691e18a6f3295587bc1f9554209f10",
+      "evidence": "complete",
+      "exact": "24168ff2a538671bae095c5943258bfc43ca02adfbf66b73a2604c1780f0c9a9",
+      "metrics": {}
+    },
+    "adv-hydrapple-fwg-10": {
+      "bestQ": null,
+      "domain": "58e68133d90e63ae6fb2be9994f8e1a4953e7820c5dcbaa1ac42c72ec1cf8c18",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "zoroarkhisui-trick",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-01": {
+      "bestQ": 6,
+      "domain": "f26bc12e9828b2fef143e86afe8702bbb05ab8cfef65767a00c6ed21acc0eb82",
+      "evidence": "complete",
+      "exact": "532d8913437dad6459dc80077f9c64d9865c25e59289e154a0cf7b3a75b2f3c9",
+      "first": "samurotthisui-dance",
+      "metrics": {
+        "1": 4,
+        "12": 2,
+        "24": 0,
+        "first": 4,
+        "rollout": 6,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-screens-ho-02": {
+      "bestQ": -16,
+      "domain": "1c17a99e4c56d770dd964b486f2bae9df2a340133caf151e35a60204746843db",
+      "evidence": "typesOnly",
+      "exact": "32441bcce2d041a03ae28974dda7f332784749ffa225a4aba612faecd5e3eaca",
+      "first": "grimmsnarl-disrupt",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-screens-ho-03": {
+      "bestQ": 12,
+      "domain": "e613cbba7cac29da90c495200b9d9c57c26028826dd8bde6b47af6706fba487f",
+      "evidence": "complete",
+      "exact": "480d5dbbffb258c85f841cc232a99b3f5fef9192d03e29532a79f985634b6dde",
+      "first": "primarina-pivot",
+      "metrics": {
+        "1": 2,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-04": {
+      "bestQ": -6,
+      "domain": "9c300798e42f07f86b0ce1b91d2d301fd148e15f1bf0e951b633ed2d8bbf295c",
+      "evidence": "complete",
+      "exact": "7522c18e636104b49229ce38027ec39537fb96eb4e980683aa13604673be00f0",
+      "first": "azumarill-vest",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-05": {
+      "bestQ": 24,
+      "domain": "d51fa5b615ac4959d06ef0168df556cc8322d3237c7767f8f0c602e99bf0b628",
+      "evidence": "complete",
+      "exact": "89731b2f611a033440072c0f63755d06af59288461359c79f31eb8f4b9118c37",
+      "first": "azumarill-drum",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-06": {
+      "bestQ": 8,
+      "domain": "3fdeee9823b752299571f81092eacfd21ecb4e23ed25a88f4f0db43c2b66fb93",
+      "evidence": "knownMoves",
+      "exact": "f8ed879f9201c4b3e81c84b5199948080bb237f11b2e7a8443546b490408a6b5",
+      "first": "meowscarada-scarf",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 10,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-screens-ho-07": {
+      "bestQ": 3,
+      "domain": "94b9debd76a9028eaa57e61d55b869a1491ebd5304a6a05e6222020d2d21d2e0",
+      "evidence": "complete",
+      "exact": "a2a9526582a5a77ce101ce3430ede0d7a7b5655354876d209a531fe1247f3e9b",
+      "first": "barraskewda-band",
+      "metrics": {
+        "finish": 0,
+        "first": 7,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-08": {
+      "bestQ": 9,
+      "domain": "308c88a777620678fd0e7d2fb9afc78760b388781a33b11f57cb671c6c250c15",
+      "evidence": "complete",
+      "exact": "ab89c76c360ddcf5bc0cf06c588a2d710621472c2bba3373a0307f18467ffc38",
+      "first": "ogerponwellspring-dance",
+      "metrics": {
+        "finish": 0,
+        "first": null,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-screens-ho-09": {
+      "bestQ": 25,
+      "domain": "4cd4e9389469a2ff6057ff239b9c5eecf82ec8ddf02f5d6ef9114e5beeb9bf59",
+      "evidence": "complete",
+      "exact": "59ba4f4e2c69e093af02f0f16656232e53026fa91b39d98a55aedc9e744ea94f",
+      "metrics": {}
+    },
+    "adv-screens-ho-10": {
+      "bestQ": null,
+      "domain": "bd6e28b8c793ff99b0d9ac36ec151fb8d206f7b01ba214e989a8a9c618a1eb10",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "landorustherian-scarf",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-voltturn-01": {
+      "bestQ": 59,
+      "domain": "a937fb4a794381b6701867043deba70d2dabe9872681aa26015b3c0b62ed46a1",
+      "evidence": "complete",
+      "exact": "1a3ac62f3cf71dd071023986043d20f4aa764edbe605bdc6a250da2c406c9497",
+      "first": "azumarill-vest",
+      "metrics": {
+        "1": 11,
+        "12": 0,
+        "24": 0,
+        "first": 11,
+        "rollout": 11,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-voltturn-02": {
+      "bestQ": -32,
+      "domain": "3eead0b39f5fe27baad6e1df8a0ac17f00c3257ffbce0e71f13c667604f1908e",
+      "evidence": "typesOnly",
+      "exact": "e5f24562c5d891d1fd4a9a15aaf79c3a2f25e72a95e01db9c29945bacc8b937d",
+      "first": "skarmory-press",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-voltturn-03": {
+      "bestQ": 24,
+      "domain": "15a21ba0f02b86359dd22786d25cd160663b62d34089f1828ad8c130d7d370a8",
+      "evidence": "complete",
+      "exact": "3cdc331e8d814cdce6ecd7375bd3e6b7a9a59c38e6f4fe6ef53605f49e951ae1",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 4,
+        "rollout": 4,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-voltturn-04": {
+      "bestQ": 16,
+      "domain": "fad4846fef791aa6d6bd846a46c6208b3c1e0d4bfc689c1dd7cd07068b8091b4",
+      "evidence": "complete",
+      "exact": "12a8389780c83174b202b6d2970f7afaf5b3f8a9fafc80e6f765287044bdf10d",
+      "first": "maushold-tidy",
+      "metrics": {
+        "1": null,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-voltturn-05": {
+      "bestQ": 35,
+      "domain": "24e624c5733094d44bfc8dddbafec14240679aba73f5fd726a80d87621e8a54b",
+      "evidence": "complete",
+      "exact": "026f10819107bc7699c93341ae50e4e4384d6489e4ae636172823a1be39c73b8",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 4,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-voltturn-06": {
+      "bestQ": 11,
+      "domain": "a7f8e858e7b872d3775c5da410f34d548f92bceaa2a7f0d5315648f69f8d4558",
+      "evidence": "knownMoves",
+      "exact": "f466057e48b3536753bfdacae6b747a29619b224198a5520494778bf31102631",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-voltturn-07": {
+      "bestQ": 28,
+      "domain": "6158c28c3300325d6b1737a2efbcbcb328ec3f270b0ef12f78591770a4a9d4da",
+      "evidence": "complete",
+      "exact": "cc368bf895f97069006dd01af3f091e811ae4f2cf65fab20158986d63e8f0174",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-voltturn-08": {
+      "bestQ": 15,
+      "domain": "ba1e5744f4e33994c8376b2870741a7d1181512ce9d58fe79245093cb2d66936",
+      "evidence": "complete",
+      "exact": "dad8bc420df95d06a3f6726c3aa8581ee5db687de20b0e976947dfcfab2726d7",
+      "first": "primarina-pivot",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-voltturn-09": {
+      "bestQ": 24,
+      "domain": "5d3ebe1c1d2204967da5f7ddbda5e71b4d4bbc4033d86685991dd519d570b6b0",
+      "evidence": "complete",
+      "exact": "2fc2e62a6af31730794050800894abdabd3312baf47994d801440190d4370dc1",
+      "metrics": {}
+    },
+    "adv-voltturn-10": {
+      "bestQ": null,
+      "domain": "a6acbbf00f466cf976724b25a8cbfdb6eff8f2b26afe406d287a124db5d5e814",
+      "evidence": "complete",
+      "exact": "7ddbabf458f7365d31844105ad4beae4e546d76735f0f71c94b77bdb25bb3796",
+      "first": "clodsire-unaware",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-webs-ho-01": {
+      "bestQ": 57,
+      "domain": "f7b903aa86f29f3ab59782a2d71ea80d6fbe063cdd536ae101e1bf318aed56b1",
+      "evidence": "complete",
+      "exact": "7bfa6d92c19a2a77b77a25af8a24898150d6bad555d4fec53eb4aba70c0e9f84",
+      "first": "ursaluna-guts",
+      "metrics": {
+        "1": 1,
+        "12": 1,
+        "24": 1,
+        "first": 1,
+        "rollout": 1,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-webs-ho-02": {
+      "bestQ": -32,
+      "domain": "4b65be9a9b0647cf62696bdb7d4b823f3033806104f825755ca3119739152e8c",
+      "evidence": "typesOnly",
+      "exact": "29e3d3bc6bf7b36899e10ba124d85f699d7708fa1a702e4a5334e1c28ca69126",
+      "first": "irontreads-lead",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-webs-ho-03": {
+      "bestQ": 42,
+      "domain": "d7da7837f9fd660669e69a2e4c0c9da2885727f82fab0ec40a957ffa179ba7c3",
+      "evidence": "complete",
+      "exact": "9c0dd4331b3f06fd2c84d3d628e770799e1882b158c37cc11931f4722544f8be",
+      "first": "landorustherian-scarf",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-webs-ho-04": {
+      "bestQ": 4,
+      "domain": "047d0a63aecba654365ab89e091f19a93ac9ddffc447d605882fb43a33325ced",
+      "evidence": "complete",
+      "exact": "4036619bf990ad2ee83f4f9e4ba067fe85650d06b60a2d38778d7ac511259ee5",
+      "first": "gliscor-toxic",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-webs-ho-05": {
+      "bestQ": 22,
+      "domain": "59476c506ff5bf787ae098ac1d608c01f1ddb7157e90a524cd535fc7224e85a1",
+      "evidence": "complete",
+      "exact": "851a097584011bbd0403c771430b8343eef696a4d49968ce7440a7bfe11b9d2e",
+      "first": "clefable-rocks",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 6,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-webs-ho-06": {
+      "bestQ": 10,
+      "domain": "53f5d8c286d11d623447525841d2c86952d67b7c0007d5ad5a9034d08a5d512f",
+      "evidence": "knownMoves",
+      "exact": "2a46beff40a54a6a99eb042d31020e769b63a6dd33197c2b0fc27225e0d2df50",
+      "first": "greattusk-bulky",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 7,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-webs-ho-07": {
+      "bestQ": 15,
+      "domain": "b4d063e59d445bf704583fa7505321e78d49d9b4fd48117814145e9f601eac10",
+      "evidence": "complete",
+      "exact": "7f85bf2033fa2b4d5e2379a18ae0e7a1c6220bd6c7d1f3b7918b3c1f243df9ce",
+      "first": "irontreads-support",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-webs-ho-08": {
+      "bestQ": 1,
+      "domain": "beb75319906540835e8e7eedc15e70c3d0c2fc5389a5a8a89d9113af9db6f23d",
+      "evidence": "complete",
+      "exact": "734185c3b7ac6d1dc10f256ee978c9fc3e92a9ff81f65586be1d7434bcf3441b",
+      "first": "clefable-wish",
+      "metrics": {
+        "finish": 0,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-webs-ho-09": {
+      "bestQ": 16,
+      "domain": "7a1f496df9b02c66ce6358bb3f9de1a6d5add3423f25e02a96e8a3cb08a4d352",
+      "evidence": "complete",
+      "exact": "4b91ba7417f2099e110089cc93fa669fdb309e6557d1128f9a7898e33be8e1da",
+      "metrics": {}
+    },
+    "adv-webs-ho-10": {
+      "bestQ": null,
+      "domain": "92b3107d043a18c02a6d9d8365da8186f5d637fba78b7bcb2822233b85c6063e",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "garchomp-rough",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-zama-screens-01": {
+      "bestQ": 88,
+      "domain": "315ad352c84575ff62c6e296d9d2acab8867fcbfa2d323a7fcf994953fc3e6b2",
+      "evidence": "complete",
+      "exact": "ea1646562ed137c39187ae636b024787693bc41701e3579ecf2500fd263b595b",
+      "first": "landorustherian-helmet",
+      "metrics": {
+        "1": 2,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 1,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "adv-zama-screens-02": {
+      "bestQ": -28,
+      "domain": "671cc548a0281fc4f383ddfc7c7bb73480fdc350c1b86f3dacf5f01bfc7e9f43",
+      "evidence": "typesOnly",
+      "exact": "c2695d78959c0271c4e0cc5d7342d156b5d2bfcf30e98066fbc48be98bca7551",
+      "first": "cinderace-band",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-zama-screens-03": {
+      "bestQ": 57,
+      "domain": "5b7073f763bdd616e255f4776c9b2f7f75a404d3a138998e3692c2a3a20e9055",
+      "evidence": "complete",
+      "exact": "08178a0b11cc29aa30f4a9ecd92372f044f506c379d5a289cc0053a43d80491c",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 6,
+        "12": 0,
+        "24": 0,
+        "first": 8,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-zama-screens-04": {
+      "bestQ": 13,
+      "domain": "a7e4eb934082cc820b1bf139db8356fe7f15463b408006cd6bb3b7933c4d5e47",
+      "evidence": "complete",
+      "exact": "86ea81378a8dbcc2ebea3bbfe04089bc369c9b8d028c58098ec397fed7a2f6a9",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 1,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "adv-zama-screens-05": {
+      "bestQ": 41,
+      "domain": "fe0c96c169db92cfabbd3395f42faf3ff51b12bcf4fd2e085d07e792a8a5c997",
+      "evidence": "complete",
+      "exact": "f2d999b600f96d1c73e5d0b8abd42a93cb68578333814a04fdc1c846686eb864",
+      "first": "irontreads-support",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-zama-screens-06": {
+      "bestQ": 31,
+      "domain": "13bcf0534d13ebbeb094d7d462e03eb9823df7d970bbc6f6806a2a6c866e45bb",
+      "evidence": "knownMoves",
+      "exact": "a061ed0ee5e74251b70b6dbc0666a15c76ffd8b156e7a614d81ee1c76f8a2634",
+      "first": "rotomwash-scarf",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "evidenceBoundary"
+    },
+    "adv-zama-screens-07": {
+      "bestQ": 33,
+      "domain": "56e6a19241eb07e978fe32620f4ec77e0c3058f4daab7edae8afb5eca5c2c1f1",
+      "evidence": "complete",
+      "exact": "e75fcab0b929b9236cd0da3d7c566c2e3b2408f6788ee8e145507ca61e67bce7",
+      "first": "irontreads-support",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-zama-screens-08": {
+      "bestQ": 26,
+      "domain": "aa6ac84914fb6b241569b27c09f00afb98606c433ae2ce2eb8c364a51b984b88",
+      "evidence": "complete",
+      "exact": "21965866f2b7c89d951021cfd3ed899b49598a3d9ec3e417daf8cf61769d9c10",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "finish": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "adv-zama-screens-09": {
+      "bestQ": 43,
+      "domain": "cbfedfe76b017772305c8e62c79a16475ebe91c6bb872f74dbd734e1a18de4bc",
+      "evidence": "complete",
+      "exact": "e2faad65f82493e8c52f4039773774346b4d8bda4ef18c56c0424b42a1b56fab",
+      "metrics": {}
+    },
+    "adv-zama-screens-10": {
+      "bestQ": null,
+      "domain": "11d38f640069e5e92057a652301999161ff25b69a881ff8a3b1233ddcdb05490",
+      "evidence": "complete",
+      "exact": "0e0d444b6c7dd8b0f804813d81433cdc7c597809d33e434741be8f5b19a29e1b",
+      "first": "landorustherian-helmet",
+      "metrics": {
+        "1": null,
+        "12": null,
+        "24": null,
+        "first": null,
+        "rollout": null,
+        "top3": null
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-blimax-a": {
+      "bestQ": 53,
+      "domain": "9608a78cee07d6795737221d0bd382762e9274494379c4e238851be95a54df2c",
+      "evidence": "complete",
+      "exact": "cc7c09cf7848a93ef1fa8e7a981ad75e885aca543756177c63def1e53fc87bda",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": 9,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-blimax-b": {
+      "bestQ": 53,
+      "domain": "a6ebe215ea4b7d8efcc44b7b810f1023967ae2b9221fcbd780ffc0e04a181690",
+      "evidence": "complete",
+      "exact": "cc7c09cf7848a93ef1fa8e7a981ad75e885aca543756177c63def1e53fc87bda",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": 9,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-blissdozo-a": {
+      "bestQ": 94,
+      "domain": "3304b5285fbe8d1a25762fe295310d7d9d83fab960d026ba7595f58e54750b59",
+      "evidence": "complete",
+      "exact": "748077e971f34454bea18e9977c45ea37535b3bd19f68e2589c8daaaab850a21",
+      "first": "landorustherian-scarf",
+      "metrics": {
+        "1": 20,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 15,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-blissdozo-b": {
+      "bestQ": 77,
+      "domain": "411eae99176539e3d78278c8a307caca8fe37a899baa160e2ad5cf8ec80bfb19",
+      "evidence": "complete",
+      "exact": "cebb750b544de727e5854a60f21773c1ad3c93b3ef5a199bdcdf10ca4f9b0f0f",
+      "first": "irontreads-support",
+      "metrics": {
+        "1": 19,
+        "12": 1,
+        "24": 1,
+        "first": 15,
+        "journey": 18,
+        "rollout": null,
+        "top3": 5
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-core-utility-a": {
+      "bestQ": 63,
+      "domain": "7af4cbaec843c56d274f4247dddeb0129be12641b747bc20dad405f509082446",
+      "evidence": "complete",
+      "exact": "a13dd0bb92dd2dd4b7865f8993c35e301097b120463f17923e20b0f95a2b2308",
+      "first": "quaquaval-spin",
+      "metrics": {
+        "1": 31,
+        "12": 0,
+        "24": 0,
+        "first": 19,
+        "journey": 24,
+        "rollout": null,
+        "top3": 6
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-core-utility-b": {
+      "bestQ": 63,
+      "domain": "86540d26d04033ec8884a87ff8315dcd5e0d290101d441afa75d537b8a3950cc",
+      "evidence": "complete",
+      "exact": "5b1e6df1027ae40c73346300e6422551964e1b29137a6262767b1222e8917cac",
+      "first": "quaquaval-spin",
+      "metrics": {
+        "1": 32,
+        "12": 0,
+        "24": 0,
+        "first": 22,
+        "journey": 26,
+        "rollout": null,
+        "top3": 10
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-darkrai-offense-a": {
+      "bestQ": 37,
+      "domain": "1e4a20784eea6f9205d65e62b6770ec8200f503647c54dee914dce8a6c47bae6",
+      "evidence": "complete",
+      "exact": "a18551248f0015d4a686410426f6000db5a33423cd0ac02461d79a2e73fd853e",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 3,
+        "journey": 3,
+        "rollout": 5,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-darkrai-offense-b": {
+      "bestQ": 36,
+      "domain": "d11ec2dfb55e32952dcf77c05739d5155389ffbfe3e79ac4ea28aa59a30abae1",
+      "evidence": "complete",
+      "exact": "c8391832c60fdc275ff18e33a4629244e181f0119acf853d7baae7e8c5d85b51",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 2,
+        "journey": 2,
+        "rollout": 4,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-garg-moltres-a": {
+      "bestQ": 62,
+      "domain": "c2d6d395a72301d113088b5483e8b14241046452e6dc8445fdcfc6d799969599",
+      "evidence": "complete",
+      "exact": "f9b7071ebca183abcd088b36dddff4dd10f937500a724046377d10eebd8df2de",
+      "first": "tsareena-spin",
+      "metrics": {
+        "1": 2,
+        "12": 2,
+        "24": 2,
+        "first": 2,
+        "journey": 2,
+        "rollout": 2,
+        "top3": 2
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-garg-moltres-b": {
+      "bestQ": 62,
+      "domain": "afa8813c0c526e8b2be28048756e56a5490bdf3bdc2139bf4bb5b161539eaf6f",
+      "evidence": "complete",
+      "exact": "f9b7071ebca183abcd088b36dddff4dd10f937500a724046377d10eebd8df2de",
+      "first": "tsareena-spin",
+      "metrics": {
+        "1": 2,
+        "12": 2,
+        "24": 2,
+        "first": 2,
+        "journey": 2,
+        "rollout": 2,
+        "top3": 2
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-grassy-terrain-bo-a": {
+      "bestQ": -16,
+      "domain": "5a1b021f1fe665f684c432417e2694141c43c65b3342eb69b26d61dcb40ebc85",
+      "evidence": "complete",
+      "exact": "91c2ef9787fe506c53d35d3578a1215d4958f4ce63e66d8ef08eb4c2ab44f25b",
+      "first": "pelipper-specs",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 4,
+        "journey": 0,
+        "rollout": null,
+        "top3": 4
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-grassy-terrain-bo-b": {
+      "bestQ": -6,
+      "domain": "797bdd5ea6bf444be65bf0006f6aed58436e465f52f36032d5e5967f2aaec25b",
+      "evidence": "complete",
+      "exact": "a90210f924f957fd43db9e143dbc564be5f8dbc6bece3d897e82d4d09629f611",
+      "first": "clefable-rocks",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 3,
+        "journey": 0,
+        "rollout": null,
+        "top3": 3
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-hazard-stack-a": {
+      "bestQ": 57,
+      "domain": "ea3597f8d4726c389dd140a18c54d6063fd33d414893249704d341091fd7664a",
+      "evidence": "complete",
+      "exact": "5ec5499d79eefeaf104bb0186b758879a57965ea56248844110293777462da77",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 6,
+        "12": 2,
+        "24": 2,
+        "first": 0,
+        "journey": 2,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-hazard-stack-b": {
+      "bestQ": 69,
+      "domain": "4bf663fbd674b6d979f543fb493c497ede1b148439448850c68089ba9b3e2f70",
+      "evidence": "complete",
+      "exact": "23616e85f0fbff25522681faa5d2d82ee2e812cb85f93f931639d5f61655e434",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 6,
+        "journey": 7,
+        "rollout": 7,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-hoopa-u-pivot-spam-a": {
+      "bestQ": 41,
+      "domain": "bfe02681f43182af224d99e87f45663a0d274874b6e9825f6fb5e44aaaada72b",
+      "evidence": "complete",
+      "exact": "a80894054c6dd1c87ae7506f7bd52dfbe36efb981ce4e8dc8f6c890c40eb115d",
+      "first": "azumarill-vest",
+      "metrics": {
+        "1": 3,
+        "12": 0,
+        "24": 0,
+        "first": 3,
+        "journey": 3,
+        "rollout": null,
+        "top3": 1
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-hydrapple-fwg-a": {
+      "bestQ": 43,
+      "domain": "6cf49d2e8f8ad0e9bf0b4288402791cd5a518e5d5a4c414baa98fba0758ed630",
+      "evidence": "complete",
+      "exact": "8ff23f1e3c4283cb9de41bd5c396ad19ba157b05aa4f74032bc2825bb9c9ed03",
+      "first": "excadrill-spin",
+      "metrics": {
+        "1": 3,
+        "12": 0,
+        "24": 0,
+        "first": 8,
+        "journey": 8,
+        "rollout": null,
+        "top3": 5
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-hydrapple-fwg-b": {
+      "bestQ": 43,
+      "domain": "958e55b3627a017b29a0733b2577c6e8d8c69035b7a012cfad9f1cf3a129a126",
+      "evidence": "complete",
+      "exact": "8ff23f1e3c4283cb9de41bd5c396ad19ba157b05aa4f74032bc2825bb9c9ed03",
+      "first": "excadrill-spin",
+      "metrics": {
+        "1": 3,
+        "12": 0,
+        "24": 0,
+        "first": 8,
+        "journey": 8,
+        "rollout": null,
+        "top3": 5
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-screens-ho-a": {
+      "bestQ": 58,
+      "domain": "34aa403313baf1d86b846bc5b7580a7d325744e654d61c54398612445e46c6a6",
+      "evidence": "complete",
+      "exact": "70346b98c9919f651c1dbea8e86ccc1b0e23ff58c1a5ff86f9f509eb6117ed28",
+      "first": "meowscarada-scarf",
+      "metrics": {
+        "1": 11,
+        "12": 11,
+        "24": 11,
+        "first": 21,
+        "journey": 21,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-screens-ho-b": {
+      "bestQ": 58,
+      "domain": "2c8cacd6dcaffe03195171ec74e8287ba582f4ef9dd4498b2f8c45b70522c926",
+      "evidence": "complete",
+      "exact": "70346b98c9919f651c1dbea8e86ccc1b0e23ff58c1a5ff86f9f509eb6117ed28",
+      "first": "meowscarada-scarf",
+      "metrics": {
+        "1": 11,
+        "12": 11,
+        "24": 11,
+        "first": 21,
+        "journey": 21,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-standard-rain-a": {
+      "bestQ": 17,
+      "domain": "f7a515b7026838ec827191b3653176dabfa00ea629501902fbd2665143de61d9",
+      "evidence": "complete",
+      "exact": "a58c3a66aed7ddb619abc86f1520fe39ab3c2891f16d45cb97cdd80489914647",
+      "first": "hydrapple-plot",
+      "metrics": {
+        "1": 19,
+        "12": 0,
+        "24": 0,
+        "first": 19,
+        "journey": 19,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-standard-rain-b": {
+      "bestQ": 32,
+      "domain": "dd9fe6c6fa822358d236145ee0aac4b50cbdd32def232c08812e3b166cc0e8cf",
+      "evidence": "complete",
+      "exact": "511042eefdb66b815e31a035ab300e0b1cd9dc3f8063d0e10a423ec53f1c8901",
+      "first": "ironvaliant-mixed",
+      "metrics": {
+        "1": 24,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-standard-sand-a": {
+      "bestQ": 49,
+      "domain": "bbfcfe6bfe0a3cb78a03d914f1bdccba17bb9070d69bc5b7334f332eb60f3369",
+      "evidence": "complete",
+      "exact": "89732af5594ca83d1ad50faa8733d5a1b7486ea8ede993529f6b89f7b7aa1c96",
+      "first": "tornadustherian-rain",
+      "metrics": {
+        "1": 9,
+        "12": 9,
+        "24": 13,
+        "first": 9,
+        "journey": 28,
+        "rollout": 9,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-standard-sand-b": {
+      "bestQ": 49,
+      "domain": "1a8c9fae88ae58047c4c6ee783559cc8c680c748b29da051eac9ec8df5a5b640",
+      "evidence": "complete",
+      "exact": "0e3b288299656c93503c3effae892cd40c28a1e29cb366768d5187655338d658",
+      "first": "tornadustherian-rain",
+      "metrics": {
+        "1": 6,
+        "12": 6,
+        "24": 0,
+        "first": 6,
+        "journey": 23,
+        "rollout": 6,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-standard-sun-a": {
+      "bestQ": 18,
+      "domain": "d3ce4ec6c4961b3661f4a4def53b81d69fb570825d07df8a6224c0e4cc43720f",
+      "evidence": "complete",
+      "exact": "d693d1aa47b53d5f23941b21fc55d80aafb9ba7f53d0bdb60d0ba02fb7781a73",
+      "first": "corviknight-press",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-standard-sun-b": {
+      "bestQ": 18,
+      "domain": "a861e28a8a690d96a339ba5c1dc8e9a4ea0e8f55a1b05c14597b561b3be4414e",
+      "evidence": "complete",
+      "exact": "d693d1aa47b53d5f23941b21fc55d80aafb9ba7f53d0bdb60d0ba02fb7781a73",
+      "first": "corviknight-press",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-torn-hatt-a": {
+      "bestQ": 82,
+      "domain": "23204de5e365f455ec6add84ee6f4d12ee020523523f2a4b87c577af396427f5",
+      "evidence": "complete",
+      "exact": "f76284962586b7c0bcda0f68bd6e86629991395dc22052c70f6ab01b34f1888e",
+      "first": "excadrill-spin",
+      "metrics": {
+        "1": 19,
+        "12": 2,
+        "24": 2,
+        "first": 0,
+        "journey": 2,
+        "rollout": 2,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "core-trick-room-a": {
+      "bestQ": 63,
+      "domain": "771bb1f8f7153cb28121c4b777319571a7debb72e6754740363c31801d6d5a4d",
+      "evidence": "complete",
+      "exact": "85d42c1815deff8f79994c29c5e214c45e5addd1bf880d2fdc70971d02751d85",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-trick-room-b": {
+      "bestQ": 63,
+      "domain": "d89b97ca0ad12857328a0891792f1024afd39980eedd60296edcc9212b1a6f54",
+      "evidence": "complete",
+      "exact": "85d42c1815deff8f79994c29c5e214c45e5addd1bf880d2fdc70971d02751d85",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-voltturn-a": {
+      "bestQ": 55,
+      "domain": "f4bbd5212515e92778d1dc681b5e954fcd5e0b1e13c66b7d0c26ea0437544234",
+      "evidence": "complete",
+      "exact": "62b443708c7cc48f3162d751ce48b5b719b85227cc50317acccfecc8e6fe1cf4",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 2,
+        "12": 2,
+        "24": 2,
+        "first": 13,
+        "journey": 15,
+        "rollout": null,
+        "top3": 2
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-voltturn-b": {
+      "bestQ": 54,
+      "domain": "1eaf41bb7b7b41e37f3cf6561a955497f5ed3ce863d63a4538b075358c4d25a9",
+      "evidence": "complete",
+      "exact": "f9e86687cf28028feee5d3f54e1d953e2990dab2834f91ec57d1e4cca2dfbfd9",
+      "first": "glimmora-lead",
+      "metrics": {
+        "1": 1,
+        "12": 0,
+        "24": 0,
+        "first": 11,
+        "journey": 16,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-webs-ho-a": {
+      "bestQ": 46,
+      "domain": "0e816060ed378c0c50349ba4127b96998506d7143d4fd97d11c74894dbf3ac9d",
+      "evidence": "complete",
+      "exact": "3b7a4aadf304b1f77ff1a5701e0f57bf72b96f36fd3d922ff09c4cbea8e49eff",
+      "first": "greattusk-offensive",
+      "metrics": {
+        "1": 22,
+        "12": 0,
+        "24": 0,
+        "first": 6,
+        "journey": 7,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-webs-ho-b": {
+      "bestQ": 43,
+      "domain": "a626fb2a43edbeb365e6d9613f98a95b8b51289311472518cad604e0fdf648b4",
+      "evidence": "complete",
+      "exact": "f6d4ffd14f6d96a0aeebd7c1ebcdc7dbfc160fce7498b11bc182e79b0427aace",
+      "first": "greattusk-offensive",
+      "metrics": {
+        "1": 22,
+        "12": 0,
+        "24": 8,
+        "first": 8,
+        "journey": 9,
+        "rollout": null,
+        "top3": 8
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-weezing-g-fwg-a": {
+      "bestQ": 39,
+      "domain": "9e7ca25e30ed97a9a6a396afb7887008f97fa080a7e84edd085c83dee0f2b327",
+      "evidence": "complete",
+      "exact": "03fbda5890f72cd55e1cdca2edfe31ddfe56a1d1c0f427194292b26374bcfd5e",
+      "first": "thundurustherian-plot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-weezing-g-fwg-b": {
+      "bestQ": 43,
+      "domain": "564bcd1441433448606e45a665a7617331687782b3a8f6f745b928db79c08447",
+      "evidence": "complete",
+      "exact": "64e72a6ef866ca7bbd4e642c3b2bbf4f66f7d9a3a00a929460cc4c043cbf2409",
+      "first": "thundurustherian-plot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "journey": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "core-zama-screens-a": {
+      "bestQ": 49,
+      "domain": "bcbb91ab0974f5d814b85bf338727016b729286611111a7fce03186d268d29d4",
+      "evidence": "complete",
+      "exact": "85f318a6340046f509c98cc7ae3f957c330fc3b15a458b6ef1e097ab2c307577",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 16,
+        "12": 0,
+        "24": 0,
+        "first": 16,
+        "journey": 16,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "core-zama-screens-b": {
+      "bestQ": 49,
+      "domain": "2b5115f9d2439df99897a578a6d5fdc6c7e821d7f5004a39c78a74fdea8b165c",
+      "evidence": "complete",
+      "exact": "85f318a6340046f509c98cc7ae3f957c330fc3b15a458b6ef1e097ab2c307577",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 16,
+        "12": 0,
+        "24": 0,
+        "first": 16,
+        "journey": 16,
+        "rollout": null,
+        "top3": 0
+      },
+      "rolloutStatus": "goalMiss"
+    },
+    "hold-electric-01": {
+      "bestQ": 58,
+      "domain": "13b44b55cb6c0bf9130b2b50f5275156c72501d8076ee5c11cdf20eeb21fed91",
+      "evidence": "complete",
+      "exact": "47a12619223b58bca5fcb7a54cca21e1e4e9c865ae86f1386643b9c85239def7",
+      "first": "dondozo-rest",
+      "metrics": {
+        "1": 1,
+        "12": 1,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "hold-electric-02": {
+      "bestQ": 60,
+      "domain": "489942b8045cb6bc4eb721da0b82115120eec6da2abd1821daea20316defeee9",
+      "evidence": "complete",
+      "exact": "2628e967189eb01d31361553c75afe33e327f7b8fbfd1328fbaf379d33e5dde7",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "hold-electric-03": {
+      "bestQ": 16,
+      "domain": "da824dafcba0f62506f16d04d065bb7e89f7757ca27d74ef1d69c14531623cf6",
+      "evidence": "complete",
+      "exact": "f50c38dc8e4da88d2b2badae97f7b5cc552a6d3bcb324b2825ffb3eb0fb11fd7",
+      "first": "tentacruel-spin",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    },
+    "hold-wish-01": {
+      "bestQ": 90,
+      "domain": "7a5d460359d2333ed10793fbbc678aa2498cf8b940bf56aba16044fa9101aebb",
+      "evidence": "complete",
+      "exact": "8fd746636795faf2c26c52f87d0fb3797485185fbb0238794563723df9632532",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 0,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 16,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "hold-wish-02": {
+      "bestQ": 23,
+      "domain": "614857ba2feab7701bd4d7bf46016157983020f1a50ce52968e1dbae795317aa",
+      "evidence": "complete",
+      "exact": "37eac0cdbd4080e2096471ab7cd5ddc62d067f5a2048e118ee0fa710945a6f68",
+      "first": "corviknight-pivot",
+      "metrics": {
+        "1": 7,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 8,
+        "top3": 0
+      },
+      "rolloutStatus": "shortfall"
+    },
+    "hold-wish-03": {
+      "bestQ": 26,
+      "domain": "a02814a052155916aac3be4c0a07766a311096b1adbaea86ccf2bb24d54ac3cf",
+      "evidence": "complete",
+      "exact": "b0441aa07e38a7b46f6590c7bd4c0198fe34f866915588d30dfafca14e548319",
+      "first": "scizor-band",
+      "metrics": {
+        "1": 6,
+        "12": 0,
+        "24": 0,
+        "first": 0,
+        "rollout": 0,
+        "top3": 0
+      },
+      "rolloutStatus": "optimum"
+    }
+  },
+  "schema": 1
+}
