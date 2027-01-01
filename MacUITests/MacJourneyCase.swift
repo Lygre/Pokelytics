@@ -57,13 +57,22 @@ class MacJourneyCase: XCTestCase {
 
     func click(_ id: String, in pane: XCUIElement? = nil,
                file: StaticString = #filePath, line: UInt = #line) {
-        click(element(id), in: pane, file: file, line: line)
+        // A list row under the sheet's fixed footer can still report a hit point.
+        // Use its enclosing list as the clip rectangle, including in nested sheets.
+        let list = app.sheets.scrollViews.containing(.any, identifier: id).firstMatch
+        click(element(id), in: pane ?? (list.exists ? list : nil), file: file, line: line)
     }
 
     func click(_ target: XCUIElement, in pane: XCUIElement? = nil,
                file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(target.exists || target.waitForExistence(timeout: 12), "Missing \(target)", file: file, line: line)
-        if !target.isHittable {
+        func reachable() -> Bool {
+            guard target.isHittable else { return false }
+            guard let pane else { return true }
+            let frame = target.frame
+            return pane.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        if !reachable() {
             let container = pane ?? app.sheets.allElementsBoundByIndex.last ?? app.sheets.firstMatch
             XCTAssertTrue(container.exists, "No scroll container for \(target)", file: file, line: line)
             // Sheets have no hit point of their own. Scroll over the relevant list.
@@ -74,12 +83,19 @@ class MacJourneyCase: XCTestCase {
                 let frame = target.frame
                 let above = !frame.isEmpty && frame.midY < bounds.midY
                 point.scroll(byDeltaX: 0, deltaY: above ? 275 : -275)
-                if target.isHittable { break }
+                if reachable() { break }
             }
-            XCTAssertTrue(target.isHittable, "Unreachable \(target)", file: file, line: line)
+            XCTAssertTrue(reachable(), "Unreachable \(target)", file: file, line: line)
         }
         // AX reports NSTextView as disabled even while it accepts input.
         target.click()
+    }
+
+    func confirm(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        // AppKit also publishes these actions on the Touch Bar.
+        let button = app.sheets.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        click(button, file: file, line: line)
+        XCTAssertTrue(button.waitForNonExistence(timeout: 8), file: file, line: line)
     }
 
     func roster(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -149,7 +165,7 @@ class MacJourneyCase: XCTestCase {
         } else {
             click("saved-team-" + name)
         }
-        if keepingDraft { click("Keep as draft") }
+        if keepingDraft { confirm("Keep as draft") }
         XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 8))
         waitFor("held-item")
     }

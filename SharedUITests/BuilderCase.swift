@@ -79,7 +79,13 @@ class BuilderCase: XCTestCase {
                 // Sheets sit above the underlying tabs, which stay in the accessibility tree.
                 if pane == .sheet || pane == .exchange || !coveredByBar(target) { return target }
                 #else
-                return target
+                // AppKit can report a hit point on a row clipped by the toolbar.
+                guard pane == .report || pane == .editor else { return target }
+                let list = app.scrollViews.containing(.any, identifier: id).firstMatch
+                let frame = target.frame
+                if !list.exists || list.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+                    return target
+                }
                 #endif
             }
             var above = i < 7 ? up : !up
@@ -207,7 +213,22 @@ class BuilderCase: XCTestCase {
         } else {
             press(picker)
         }
-        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch)
+        let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        if (id == "editor-nature" || id == "editor-tera"), !option.waitForExistence(timeout: 2) {
+            // Long menus create later options only after scrolling. The menu's
+            // accessibility frame can extend beyond the bottom of the screen.
+            let menu = app.collectionViews.containing(.button, identifier: "Unspecified").firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "Missing \(id) menu")
+            let bounds = menu.frame.intersection(app.frame)
+            let center = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: bounds.midX, dy: bounds.midY))
+            let offset = min(bounds.height / 5, 100)
+            for _ in 0..<4 where !option.exists {
+                center.withOffset(CGVector(dx: 0, dy: offset)).press(
+                    forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 0, dy: -offset)))
+            }
+        }
+        press(option)
         #endif
     }
 

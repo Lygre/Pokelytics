@@ -115,7 +115,8 @@ final class ManualTeamJourneyTests: BuilderCase {
 
     private func backInPicker() {
         #if os(macOS)
-        app.typeKey("[", modifierFlags: .command)
+        press(app.sheets.buttons["chevron.backward"].firstMatch)
+        XCTAssertTrue(find("catalog-search").waitForExistence(timeout: 8))
         #else
         let back = app.buttons["BackButton"].firstMatch
         press(back.exists ? back : app.navigationBars.buttons.firstMatch)
@@ -149,8 +150,12 @@ final class ManualTeamJourneyTests: BuilderCase {
 
         choose("member-rotomwash", .roster, up: true)
         choose("editor-remove-member", .editor)
+        #if os(macOS)
+        press(app.sheets.buttons["Remove member"].firstMatch)
+        #else
         let remove = find("editor-confirm-remove")
         press(remove.waitForExistence(timeout: 2) ? remove : app.buttons["Remove member"].firstMatch)
+        #endif
         XCTAssertTrue(find("member-rotomwash").waitForNonExistence(timeout: 8))
         addSpecies("Rotom-Heat")
         roster()
@@ -290,7 +295,15 @@ final class ManualTeamJourneyTests: BuilderCase {
         enter("editor-ev-atk", "252")
         enter("editor-ev-def", "6", invalid: "7")
         enter("editor-iv-spe", "0", invalid: "32")
+        #if os(macOS)
+        // Only the leading chevron expands this grouped form disclosure.
+        let disclosure = visible("editor-details", .editor)
+        let editor = app.scrollViews.containing(.any, identifier: "editor-details").firstMatch
+        editor.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 34, dy: disclosure.frame.midY - editor.frame.minY)).click()
+        #else
         choose("editor-details", .editor)
+        #endif
         pickMenu("editor-gender", "Female")
         pickMenu("editor-shiny", "Yes")
         enter("editor-ball", "Poke Ball")
