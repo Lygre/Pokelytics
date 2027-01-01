@@ -166,9 +166,21 @@ final class TeamAnalysisJourneyTests: BuilderCase {
             let field = visible("speed-benchmark", .report, up: true)
             replaceText(field, with: "285")
             checkText(field, "285")
+            let count = "\(earlier) teammates strictly outspeed."
+            #if os(macOS)
+            // AppKit exposes the heading in the outline snapshot, outside
+            // the list of addressable static texts.
+            let result = app.staticTexts.matching(NSPredicate(format: "value == %@", count)).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 10), count)
+            func hasHeading(_ row: any XCUIElementSnapshot) -> Bool {
+                row.label == "Benchmark · 285" || row.title == "Benchmark · 285"
+                    || row.children.contains(where: hasHeading)
+            }
+            XCTAssertTrue(hasHeading(try app.snapshot()), "Benchmark · 285")
+            #else
             XCTAssertTrue(app.staticTexts["Benchmark · 285"].firstMatch.waitForExistence(timeout: 10))
-            let result = app.staticTexts["\(earlier) teammates strictly outspeed."].firstMatch
-            XCTAssertTrue(result.waitForExistence(timeout: 10), "Expected \(earlier) teammates above 285")
+            XCTAssertTrue(app.staticTexts[count].firstMatch.waitForExistence(timeout: 10), count)
+            #endif
             #if os(iOS)
             // The number pad can obscure the tab bar on a compact phone.
             let builder = app.buttons["Builder"].firstMatch
