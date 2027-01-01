@@ -123,6 +123,10 @@ extension MatchupEvaluator {
                 conditions.own.hp = hit.hp - hit.maximum
                 if hit.maximum > 0 {
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts, details: &details)
+                    if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(catalog.resolve(request.move)) {
+                        details.append("\(request.move) removed \(conditions.terrain) Terrain before the reply.")
+                        conditions.terrain = ""
+                    }
                 }
                 // A change of item, form or stats between attacks can change
                 // the return hit. Do not invent a post-hit state in these cases.

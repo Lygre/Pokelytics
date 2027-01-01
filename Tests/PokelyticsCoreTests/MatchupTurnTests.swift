@@ -67,6 +67,27 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(alternative, tusk, .pass, conditions: c)
     }
 
+    func testIceSpinnerAndSteelRollerRemoveTerrainBeforeTheReply() throws {
+        let rillaboom = PokemonSet(species: "Rillaboom", ability: "Grassy Surge", nature: "Adamant",
+                                  evs: Stats(hp: 252, atk: 252), moves: ["Wood Hammer"])
+        let evs = Stats(hp: 212, atk: 44, spe: 252)
+        var tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: evs, moves: ["Ice Spinner"])
+        var treads = PokemonSet(species: "Iron Treads", ability: "Quark Drive", nature: "Jolly",
+                                evs: evs, moves: ["Steel Roller"])
+        var c = MatchupConditions()
+        c.terrain = "Grassy"
+        let ice = try verify(rillaboom, tusk, .fail, reply: true, conditions: c)
+        XCTAssertTrue(ice.details.joined().contains("332–392"), "\(ice.details)")
+        tusk.moves = ["Stone Edge"]
+        try verify(rillaboom, tusk, .pass, reply: true, conditions: c)
+        c.opponent.hp = 220
+        let steel = try verify(rillaboom, treads, .fail, reply: true, conditions: c)
+        XCTAssertTrue(steel.details.joined().contains("178–211"), "\(steel.details)")
+        treads.moves = ["Iron Head"]
+        try verify(rillaboom, treads, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

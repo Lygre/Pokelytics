@@ -187,3 +187,18 @@ for (const [set, sun, immediate] of [
     }, [2, 2, 3, 4]); // Both Power Herb attacks land under this seed.
 }
 console.log('Charge, delayed and conditional turns passed against Showdown');
+
+const boom = {species: 'Rillaboom', nature: 'Adamant', evs: {hp: 252, atk: 252},
+    ability: 'Grassy Surge', moves: ['Wood Hammer']};
+const spinner = {evs: {hp: 212, atk: 44, spe: 252}, item: ''};
+for (const [foe, hp] of [[{...tusk, ...spinner}, 424], [{...treads, ...spinner, moves: ['Steel Roller']}, 220]]) {
+    turn(boom, foe, (battle, a, d) => {
+        d.hp = hp;
+        assert.equal(battle.field.terrain, 'grassyterrain');
+        battle.makeChoices('move 1', 'move 1');
+        const removed = battle.log.indexOf('|-fieldend|move: Grassy Terrain');
+        const replyIndex = battle.log.findIndex(line => line.startsWith('|move|p1a: Rillaboom|Wood Hammer|'));
+        assert.ok(removed >= 0 && removed < replyIndex && d.hp > 0, foe.moves[0]);
+    });
+}
+console.log('Ice Spinner and Steel Roller removed terrain before Wood Hammer');
