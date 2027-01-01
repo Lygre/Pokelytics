@@ -231,7 +231,17 @@ extension SmogonCoreJourneyTests {
     }
 
     private func resistanceControl(_ type: String, in goals: XCUIElement) -> XCUIElement {
-        let control = goals.descendants(matching: .any)["sixth-resist-" + type.lowercased()].firstMatch
+        let id = "sixth-resist-" + type.lowercased()
+        #if os(iOS)
+        // The grouped form can propagate the disclosure's identifier and
+        // read the badge twice, e.g. "Dragon, Dragon". Scope both to slot six.
+        let control = goals.switches.matching(NSPredicate(
+            format: "identifier == %@ OR (identifier == 'sixth-resist' AND label IN %@)",
+            id, [type, "\(type), \(type)"] as NSArray
+        )).firstMatch
+        #else
+        let control = goals.descendants(matching: .any)[id].firstMatch
+        #endif
         return plannerControl(control)
     }
 
