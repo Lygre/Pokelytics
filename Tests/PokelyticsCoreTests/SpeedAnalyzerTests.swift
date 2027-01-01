@@ -4,6 +4,26 @@ import XCTest
 
 final class SpeedAnalyzerTests: AnalysisTestCase {
 
+    func testSavedSpeedPreviewRequiresSharedWeatherOnlyForAnOpponent() throws {
+        let rain = SpeedModifiers(stage: 1, tailwind: true, weather: .rain)
+        let clear = SpeedModifiers()
+        XCTAssertNil(MatchupConditions.speedPreview(own: rain, opponent: clear, trickRoom: false))
+        XCTAssertNil(MatchupConditions.speedPreview(own: clear, opponent: rain, trickRoom: false))
+        XCTAssertNil(MatchupConditions.speedPreview(own: rain, opponent: .init(weather: .sun), trickRoom: false))
+        let foe = SpeedModifiers(stage: -1, paralyzed: true, weather: .rain, speedBoost: true)
+        let match = try XCTUnwrap(MatchupConditions.speedPreview(own: rain, opponent: foe, trickRoom: true))
+        XCTAssertEqual(match.weather, .rain)
+        XCTAssertTrue(match.trickRoom)
+        XCTAssertEqual(match.own.boosts.spe, 1)
+        XCTAssertTrue(match.own.tailwind)
+        XCTAssertEqual(match.opponent.boosts.spe, -1)
+        XCTAssertTrue(match.opponent.paralyzed)
+        XCTAssertTrue(match.opponent.speedBoost)
+        let benchmark = try XCTUnwrap(MatchupConditions.speedPreview(own: rain, opponent: nil, trickRoom: false))
+        XCTAssertEqual(benchmark.weather, .rain)
+        XCTAssertEqual(benchmark.opponent, MatchupSide())
+    }
+
     func testFaultLineOrder() throws {
         let team = try faultLine()
         let reference = try MatchupReference.load()

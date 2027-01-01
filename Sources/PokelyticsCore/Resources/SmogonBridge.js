@@ -19,7 +19,9 @@ function matchupRange(json) {
             gender: set.gender, evs: set.evs, ivs: set.ivs, boosts: side.boosts,
             status: side.paralyzed ? 'par' : side.status, curHP: side.hp,
             teraType: set.tera, alliesFainted: side.alliesFainted,
-            boostedStat: side.speedBoost ? 'spe' : undefined
+            // 'auto' lets the calculator check the field or Booster Energy
+            // and compare staged stats. An explicit trigger is already active.
+            boostedStat: side.speedBoost ? 'spe' : 'auto'
         };
         const pokemon = new calc.Pokemon(gen, lookup(gen.species, set.species).name, options);
         if (pokemon.maxHP() !== set.maxHP || (side.hp != null && side.hp !== pokemon.curHP())) {

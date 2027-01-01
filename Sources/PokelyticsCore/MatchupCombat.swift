@@ -1,5 +1,10 @@
 import Foundation
 
+private let drainingAttacks: Set<String> = [
+    "absorb", "bitterblade", "bouncybubble", "drainingkiss", "drainpunch", "dreameater", "gigadrain",
+    "hornleech", "leechlife", "matchagotcha", "megadrain", "oblivionwing", "paraboliccharge"
+]
+
 extension MatchupEvaluator {
     func answers(_ rule: MatchupRule, _ sets: [PokemonSet]) -> CheckEvidence {
         guard let target = rule.target, !target.typing(catalog: catalog).isEmpty,
@@ -44,10 +49,7 @@ extension MatchupEvaluator {
                 let hit = try damage.range(request)
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
-                let drains = ["absorb", "bitterblade", "bouncybubble", "drainingkiss", "drainpunch",
-                              "dreameater", "gigadrain", "hornleech", "leechlife", "matchagotcha",
-                              "megadrain", "oblivionwing", "paraboliccharge"]
-                if hit.maximum > 0, drains.contains(catalog.resolve(rule.incomingMove)),
+                if hit.maximum > 0, drainingAttacks.contains(catalog.resolve(rule.incomingMove)),
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
                 }
@@ -132,9 +134,14 @@ extension MatchupEvaluator {
         guard let left = line(set, conditions.own, conditions), let right = line(foe, conditions.opponent, conditions),
               let l = left.effective, let r = right.effective,
               let mine = left.priority[catalog.resolve(move)], let theirs = right.priority[catalog.resolve(incoming)],
-              let a = mine.value, let b = theirs.value else {
+              let ownPriority = mine.value, let opposingPriority = theirs.value else {
             return .review("Check \(name(set)) and \(name(foe))’s Speed, moves and priority.")
         }
+        func triageBonus(_ user: PokemonSet, _ attack: String) -> Int {
+            user.ability.map(catalog.resolve) == "triage" && drainingAttacks.contains(catalog.resolve(attack)) ? 3 : 0
+        }
+        let a = ownPriority + triageBonus(set, move)
+        let b = opposingPriority + triageBonus(foe, incoming)
         if a == b && (uncertainOrder(set) || uncertainOrder(foe)) {
             return .review("Items or abilities may change the order at equal priority.")
         }
@@ -150,7 +157,7 @@ extension MatchupEvaluator {
                           conditions: MatchupConditions) -> CheckEvidence {
         let id = catalog.resolve(move)
         guard !["suckerpunch", "thunderclap", "upperhand", "fakeout", "firstimpression", "focuspunch",
-                "solarbeam", "solarblade", "fly", "dig", "dive", "phantomforce", "skullbash"].contains(id),
+                "solarbeam", "solarblade", "meteorbeam", "fly", "dig", "dive", "phantomforce", "skullbash"].contains(id),
               !["slp", "frz"].contains(conditions.own.status) else {
             return .review("\(name(set)) · \(catalog.moves[id]?.name ?? move) requires a turn condition.")
         }

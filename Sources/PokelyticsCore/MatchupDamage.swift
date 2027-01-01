@@ -36,7 +36,8 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
                 }
                 tera = type.rawValue.capitalized
             } else { tera = nil }
-            if side.speedBoost && !["quarkdrive", "protosynthesis"].contains(abilityID) {
+            if side.speedBoost && (!["quarkdrive", "protosynthesis"].contains(abilityID)
+                                   || !SpeedAnalyzer.speedIsHighest(stats, boosts: side.boosts)) {
                 throw DamageIssue("The selected Speed trigger no longer applies.")
             }
             self.species = form.name

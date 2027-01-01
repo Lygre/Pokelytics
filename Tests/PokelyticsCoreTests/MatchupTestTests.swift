@@ -3,6 +3,33 @@ import XCTest
 @testable import PokelyticsCore
 
 final class MatchupTestTests: AnalysisTestCase {
+    func testSpeedTriggerComparesAllStagedStatsOnEitherSide() {
+        let valiant = PokemonSet(species: "Iron Valiant", ability: "Quark Drive", nature: "Jolly",
+                                 evs: Stats(atk: 252, spe: 252))
+        let team = Team(members: [Member(set: valiant)])
+        let evaluator = MatchupEvaluator(catalog: catalog)
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "ironvaliant"
+        rule.benchmark = 500
+        rule.conditions.own.speedBoost = true
+        func status() -> MatchupStatus { evaluator.evaluate(.init(name: "Trigger", rule: rule), in: team).status }
+        XCTAssertEqual(status(), .pass)
+        for stat in [Stat.atk, .def, .spa, .spd] {
+            rule.conditions.own.boosts = .zero
+            rule.conditions.own.boosts[stat] = 4
+            XCTAssertEqual(status(), .review, stat.rawValue)
+        }
+        rule.conditions.own.boosts = Stats(atk: 2)
+        XCTAssertEqual(status(), .review)
+        rule.conditions.own.boosts.spe = 2
+        XCTAssertEqual(status(), .pass)
+        rule.benchmark = nil
+        rule.target = .set(valiant)
+        rule.conditions.opponent.speedBoost = true
+        rule.conditions.opponent.boosts.atk = 2
+        XCTAssertEqual(status(), .review)
+    }
+
     func testSpeedTracksFormTrainingTiesAndUnresolvedSets() throws {
         var team = try faultLine()
         var rule = MatchupRule(kind: .speed)

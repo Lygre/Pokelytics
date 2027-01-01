@@ -82,6 +82,62 @@ final class MatchupCombatTests: AnalysisTestCase {
     }
 
     #if canImport(JavaScriptCore)
+    func testParadoxDamageUsesAutomaticActivationAndValidatesExplicitSpeed() throws {
+        var bolt = PokemonSet(species: "Raging Bolt", ability: "Protosynthesis", nature: "Modest",
+                              evs: Stats(spa: 252), moves: ["Thunderbolt"])
+        let blissey = PokemonSet(species: "Blissey", ability: "Natural Cure", nature: "Calm",
+                                 evs: Stats(hp: 252, spd: 252))
+        var conditions = MatchupConditions()
+        func range() throws -> [Int] {
+            let request = try DamageRequest(attacker: bolt, defender: blissey, move: "Thunderbolt",
+                                            conditions: conditions, incoming: false, catalog: catalog)
+            let hit = try OfflineDamageCalculator.shared.range(request)
+            return [hit.minimum, hit.maximum]
+        }
+        XCTAssertEqual(try range(), [99, 117])
+        bolt.item = "Booster Energy"
+        XCTAssertEqual(try range(), [127, 151])
+        bolt.item = nil
+        conditions.weather = .sun
+        XCTAssertEqual(try range(), [127, 151])
+        conditions.own.speedBoost = true
+        XCTAssertThrowsError(try range())
+    }
+
+    func testTriageChangesOrderOnlyForDrainingAttacks() {
+        let dragapult = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Timid",
+                                   evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let comfey = PokemonSet(species: "Comfey", ability: "Triage", nature: "Modest",
+                                evs: Stats(hp: 252, spa: 252), moves: ["Draining Kiss", "Dazzling Gleam"])
+        var rule = MatchupRule(kind: .answers)
+        rule.standard = .fasterKO
+        rule.count = 1
+        rule.conditions.own.hp = 100
+        rule.conditions.opponent.hp = 100
+        func status(_ own: PokemonSet, _ foe: PokemonSet, _ incoming: String) -> MatchupStatus {
+            rule.target = .set(foe)
+            rule.incomingMove = incoming
+            return result(Team(members: [Member(set: own)]), rule, OfflineDamageCalculator.shared).status
+        }
+        XCTAssertEqual(status(dragapult, comfey, "Draining Kiss"), .fail)
+        XCTAssertEqual(status(dragapult, comfey, "Dazzling Gleam"), .pass)
+        XCTAssertEqual(status(comfey, dragapult, "Shadow Ball"), .pass)
+    }
+
+    func testMeteorBeamCannotCertifyAnImmediateFinish() {
+        let glimmora = PokemonSet(species: "Glimmora", ability: "Toxic Debris", nature: "Timid",
+                                  evs: Stats(spa: 252, spe: 252), moves: ["Meteor Beam"])
+        let foe = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Adamant",
+                             evs: Stats(atk: 252, spe: 252), moves: ["Earthquake"])
+        var rule = MatchupRule(kind: .endgame)
+        rule.subject = "glimmora"
+        rule.finishes = [.init(target: .set(foe), move: "Meteor Beam", incomingMove: "Earthquake")]
+        rule.finishes[0].conditions.opponent.hp = 100
+        let verdict = result(Team(members: [Member(set: glimmora)]), rule, OfflineDamageCalculator.shared)
+        XCTAssertEqual(verdict.status, .review)
+        XCTAssertTrue(verdict.details.joined().contains("turn condition"))
+    }
+
     func testEmbeddedGenNineEngineAndDistinctReplies() throws {
         let calculator = OfflineDamageCalculator.shared
         var team = try faultLine()

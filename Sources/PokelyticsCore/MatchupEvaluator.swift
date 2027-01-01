@@ -92,7 +92,8 @@ public struct MatchupEvaluator: Sendable {
         if side.tera && (tera == nil || tera == .stellar) { return nil }
         let modifiers = SpeedModifiers(stage: side.boosts.spe, paralyzed: side.paralyzed, tailwind: side.tailwind,
                                        weather: conditions.weather, speedBoost: side.speedBoost)
-        return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera, withAbilities: true, catalog: catalog)
+        return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera, withAbilities: true,
+                                  otherStages: side.boosts, catalog: catalog)
     }
 
     func uncertainOrder(_ set: PokemonSet) -> Bool {
