@@ -20,10 +20,13 @@ class BuilderCase: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
-        #else
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         #endif
         app.launch()
+        #if os(macOS)
+        // Match LaunchTests. Additional defaults arguments can leave the
+        // single-window Mac app running with no window to automate.
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
+        #endif
         XCTAssertTrue(find("add-member").waitForExistence(timeout: 30))
     }
 

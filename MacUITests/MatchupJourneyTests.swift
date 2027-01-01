@@ -6,8 +6,9 @@ final class MatchupJourneyTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["POKELYTICS_UI_STORE"] = UUID().uuidString
-        app.launchArguments = ["-offlineCopilot", "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-offlineCopilot"]
         app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
         func control(_ id: String) -> XCUIElement {
             let element = app.descendants(matching: .any)[id].firstMatch
             XCTAssertTrue(element.waitForExistence(timeout: 15), "Missing \(id)")
