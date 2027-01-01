@@ -142,6 +142,17 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         XCTAssertTrue(tie.details[0].contains("Tie"))
     }
 
+    func testAdaptiveDefaultSpeedDoesNotAssumeActivationButRequiredMatchupsDo() throws {
+        let plan = try PlanContext(AdaptiveGoals(), pins: [], tier: .complete, catalog: catalog)
+        let lead = try XCTUnwrap(catalog.sets.first { $0.id == "irontreads-lead" })
+        XCTAssertEqual(plan.source(lead).speed, 342)
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "irontreads"
+        rule.benchmark = 421
+        let battle = try verify(lead.set, rule, .pass)
+        XCTAssertTrue(battle.details[0].contains("513"))
+    }
+
     func testCloudNineSuppressesWeatherOnBothSidesAndUmbrellaOnlyForItsHolder() throws {
         var kingdra = PokemonSet(species: "Kingdra", ability: "Swift Swim", nature: "Modest",
                                  evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])

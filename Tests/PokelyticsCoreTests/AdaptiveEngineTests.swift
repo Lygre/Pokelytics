@@ -130,7 +130,7 @@ extension AdaptiveEngineTests {
             for row in pool.rows {
                 let final = try pool.proposed(row, team: team, catalog: c)
                 let detailed = TeamAnalyzer.analyze(final, catalog: c)
-                let speed = final.members.compactMap { SpeedAnalyzer.line(set: $0.set, catalog: c).effective }.sorted(by: >)
+                let speed = final.members.compactMap { SpeedAnalyzer.defaultLine(set: $0.set, catalog: c).effective }.sorted(by: >)
                 let reports = pool.pins.map { ThreatAnalyzer.report(team: final, target: $0, catalog: c) }
                 let expected: [Int] = [
                     -detailed.defense.values.map(\.risk).reduce(0, +),

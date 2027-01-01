@@ -30,7 +30,7 @@ final class PlanSource: Sendable {
             mask |= 1 << (context.requiredSpecies.count + i)
         }
         matches = mask
-        speed = SpeedAnalyzer.line(set: set, catalog: catalog).effective
+        speed = SpeedAnalyzer.defaultLine(set: set, catalog: catalog).effective
         if let fast = context.goals.fastSpecial, let speed,
            speed > fast.threshold || (fast.inclusive && speed == fast.threshold) {
             fastSpecial = moves.contains { id in

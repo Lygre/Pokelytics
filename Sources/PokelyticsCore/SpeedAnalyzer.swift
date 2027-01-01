@@ -34,6 +34,13 @@ public enum SpeedAnalyzer {
         line(set: set, modifiers: modifiers, tera: nil, withAbilities: true, catalog: catalog)
     }
 
+    /// Adaptive ranking and strategy review compare unactivated roster
+    /// speeds. Held modifiers like Choice Scarf still count in this view.
+    public static func defaultLine(set: PokemonSet, catalog: Catalog) -> SpeedLine {
+        line(set: set, modifiers: .init(), tera: nil, withAbilities: true,
+             activateBoosterEnergy: false, catalog: catalog)
+    }
+
     private static func stagedStat(_ value: Int, stage: Int) -> Int {
         value * (2 + max(0, stage)) / (2 - min(0, stage))
     }
@@ -49,7 +56,7 @@ public enum SpeedAnalyzer {
 
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
                      withAbilities: Bool, otherStages: Stats = .zero, hasOtherStatus: Bool = false,
-                     electricTerrain: Bool = false, catalog: Catalog) -> SpeedLine {
+                     electricTerrain: Bool = false, activateBoosterEnergy: Bool = true, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
@@ -109,7 +116,8 @@ public enum SpeedAnalyzer {
             || (ability == "protosynthesis" && modifiers.weather == .sun)
         // A selected trigger can outlast the abilities toggle. Automatic and
         // explicit activation represent one boost, even with a matching field.
-        if explicit || (paradox && (fromField || item == "boosterenergy")) {
+        let fromItem = activateBoosterEnergy && item == "boosterenergy"
+        if explicit || (paradox && (fromField || fromItem)) {
             var boosts = otherStages
             boosts.spe = stage
             if paradox, speedIsHighest(stats, boosts: boosts) {
