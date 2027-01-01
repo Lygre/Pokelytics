@@ -98,6 +98,7 @@ final class MatchupCombatTests: AnalysisTestCase {
         rule.incomingMove = "Clear Smog"
         let verdict = result(team, rule, OfflineDamageCalculator.shared)
         XCTAssertEqual(verdict.status, .fail, "\(verdict.details)")
+        XCTAssertTrue(verdict.details.joined().contains("178–210"), "\(verdict.details)")
         let test = MatchupTest(name: "Clear Smog", rule: rule)
         team.matchupTests = [test]
         let check = try MatchupRequirementCheck(team: team, required: [test.id], catalog: catalog)
@@ -125,6 +126,13 @@ final class MatchupCombatTests: AnalysisTestCase {
         let check = try MatchupRequirementCheck(team: team, required: [test.id], catalog: catalog)
         XCTAssertTrue(check.passes([jolteon]))
         XCTAssertEqual(result(team, rule, OfflineDamageCalculator.shared).status, .pass)
+        var endgame = MatchupRule(kind: .endgame)
+        endgame.subject = "jolteon"
+        endgame.finishes = [.init(target: .set(dragapult), move: "Shadow Ball", incomingMove: "Shadow Ball",
+                                  conditions: rule.conditions)]
+        XCTAssertEqual(result(team, endgame, OfflineDamageCalculator.shared).status, .pass)
+        endgame.finishes[0].conditions.own.status = ""
+        XCTAssertEqual(result(team, endgame, OfflineDamageCalculator.shared).status, .fail)
         team.members = [Member(set: dragapult)]
         rule.target = .set(jolteon)
         rule.conditions.own.status = ""

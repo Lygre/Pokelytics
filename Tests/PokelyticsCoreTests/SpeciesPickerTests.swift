@@ -31,7 +31,10 @@ final class SpeciesPickerTests: AnalysisTestCase {
             XCTAssertTrue(paste.canConfirm, name)
             let team = try JSONDecoder().decode(Team.self, from: JSONEncoder().encode(paste.proposed))
             XCTAssertEqual(ShowdownCodec.export(team, catalog: catalog), name)
-            let opponent = ThreatTarget.set(try XCTUnwrap(team.members.first?.set))
+            let opponent = try XCTUnwrap(OpponentPreview(text: name, catalog: catalog).target)
+            XCTAssertEqual(opponent.knownSet(catalog: catalog), team.members.first?.set)
+            let saved = try JSONDecoder().decode(ThreatTarget.self, from: JSONEncoder().encode(opponent))
+            XCTAssertEqual(saved, opponent)
             XCTAssertFalse(opponent.typing(catalog: catalog).isEmpty)
             XCTAssertEqual(opponent.typing(catalog: catalog), ThreatTarget.species(id).typing(catalog: catalog))
         }
