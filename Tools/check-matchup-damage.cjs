@@ -711,3 +711,43 @@ for (const ability of ['Unburden', 'Limber']) {
     });
 }
 console.log('Unburden changed Gyro Ball after item loss on either side');
+
+// Only the hit is assumed. Showdown still determines whether the secondary
+// happens, whether the target is immune and whether it consumes a cure.
+const statusFighter = {species: 'Conkeldurr', nature: 'Adamant', evs: {hp: 252, atk: 252},
+    ability: 'Guts', moves: ['Facade']};
+const statusDragon = {...statusFighter, species: 'Dragonite', ability: 'Multiscale', moves: ['Stone Edge']};
+const statusFire = {...reactionSet('Charizard', 'Blaze', 'Inferno'), nature: 'Bold', evs: {hp: 252, def: 252}};
+const statusMouse = reactionSet('Raichu', 'Static', 'Nuzzle');
+for (const [user, source, before, after, consumed = false, terrain = ''] of [
+    [statusDragon, statusFire, '', 'brn', false, 'Misty'],
+    [{...statusDragon, item: 'Rawst Berry'}, statusFire, '', '', true],
+    [{...statusDragon, item: 'Covert Cloak'}, statusFire, '', ''],
+    [statusFighter, statusMouse, '', 'par'],
+    [statusFighter, statusMouse, '', '', false, 'Misty'],
+    [{...statusFighter, item: 'Lum Berry'}, statusMouse, '', '', true],
+    [statusFighter, reactionSet('Magnezone', 'Sturdy', 'Zap Cannon'), '', 'par'],
+    [statusFighter, reactionSet('Glimmora', 'Toxic Debris', 'Mortal Spin'), '', 'psn'],
+    [statusFighter, reactionSet('Primarina', 'Torrent', 'Sparkling Aria'), 'brn', ''],
+    [statusFighter, reactionSet('Milotic', 'Marvel Scale', 'Scald'), 'frz', ''],
+    [statusFighter, {...statusFire, moves: ['Flamethrower']}, 'frz', ''],
+]) {
+    turn(user, source, (battle, a, d) => {
+        if (terrain) battle.field.setTerrain('mistyterrain', d);
+        if (before) a.setStatus(before);
+        const defender = combatant(a);
+        defender.side.status = before;
+        const move = battle.dex.getActiveMove(source.moves[0]);
+        move.accuracy = true;
+        move.willCrit = false;
+        const input = {attacker: combatant(d), defender, move: move.name, terrain, forReply: true};
+        battle.actions.runMove(move, d, 1);
+        assert.ok(a.hp > 0, move.name);
+        assert.equal(a.status, after, move.name);
+        assert.equal(!!a.lastItem, consumed, move.name);
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        assert.equal(hit.statusAfterHit ?? before, a.status, move.name);
+        assert.equal(!!hit.consumedItem, consumed, move.name);
+    });
+}
+console.log('11 guaranteed status changes, cures and prevention checks passed against Showdown');

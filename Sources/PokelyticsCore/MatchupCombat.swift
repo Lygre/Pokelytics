@@ -220,6 +220,12 @@ extension MatchupEvaluator {
                 if let type = hit.attackerType {
                     details.append("\(name(foe)) became \(type) before the reply.")
                 }
+                if let status = hit.statusAfterHit {
+                    conditions.own.paralyzed = status == "par"
+                    conditions.own.status = conditions.own.paralyzed ? "" : status
+                    let label = status.isEmpty ? "clear" : status.uppercased()
+                    details.append("\(name(set)) · status before the reply · \(label)")
+                }
                 if let change = hit.abilityBoost {
                     change.apply(to: &conditions.own.boosts)
                     details.append("\(request.defender.ability) · \(change.stat.rawValue.uppercased()) stage \(conditions.own.boosts[change.stat]) before the reply.")

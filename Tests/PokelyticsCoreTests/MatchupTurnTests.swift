@@ -943,6 +943,84 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(ball, bird, .fail, reply: true, conditions: c)
     }
 
+    func testInfernoBurnReducesThePhysicalReplyUnlessPreventedOrCured() throws {
+        var dragon = PokemonSet(species: "Dragonite", ability: "Multiscale", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Stone Edge"])
+        let fire = PokemonSet(species: "Charizard", ability: "Blaze", nature: "Bold",
+                              evs: Stats(hp: 252, def: 252), moves: ["Inferno"])
+        var c = MatchupConditions()
+        c.terrain = "Misty" // Dragonite is airborne.
+        let burnt = try verify(dragon, fire, .fail, reply: true, conditions: c)
+        XCTAssertTrue(burnt.details.joined().contains("206–244"))
+        for item in ["Covert Cloak", "Rawst Berry", "Lum Berry"] {
+            dragon.item = item
+            try verify(dragon, fire, .pass, reply: true, conditions: c)
+        }
+        dragon.item = nil
+        c.own.status = "psn"
+        try verify(dragon, fire, .pass, reply: true, conditions: c)
+    }
+
+    func testGuaranteedParalysisAndPoisonPowerUpFacadeAfterTheHit() throws {
+        var fighter = PokemonSet(species: "Conkeldurr", ability: "Guts", nature: "Adamant",
+                                 evs: Stats(hp: 252, atk: 252), moves: ["Facade"])
+        for (name, ability, move, hp) in [("Raichu", "Static", "Nuzzle", 260),
+                                          ("Magnezone", "Sturdy", "Zap Cannon", 110),
+                                          ("Glimmora", "Toxic Debris", "Mortal Spin", 140)] {
+            let foe = PokemonSet(species: name, ability: ability, nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252), moves: [move])
+            var c = MatchupConditions()
+            c.opponent.hp = hp
+            fighter.item = nil
+            try verify(fighter, foe, .pass, reply: true, conditions: c)
+            c.terrain = "Misty"
+            try verify(fighter, foe, .fail, reply: true, conditions: c)
+            c.terrain = ""
+            fighter.item = move == "Mortal Spin" ? "Pecha Berry" : "Cheri Berry"
+            try verify(fighter, foe, .fail, reply: true, conditions: c)
+        }
+    }
+
+    func testSparklingAriaCuresBurnBeforeGutsAndFacadeUnlessCloaked() throws {
+        var fighter = PokemonSet(species: "Conkeldurr", ability: "Guts", nature: "Adamant",
+                                 evs: Stats(hp: 252, atk: 252), moves: ["Facade"])
+        let singer = PokemonSet(species: "Primarina", ability: "Torrent", nature: "Timid",
+                                evs: Stats(spa: 252, spe: 252), moves: ["Sparkling Aria"])
+        var c = MatchupConditions()
+        c.own.status = "brn"
+        let cured = try verify(fighter, singer, .fail, reply: true, conditions: c)
+        XCTAssertTrue(cured.details.joined().contains("113–134"))
+        fighter.item = "Covert Cloak"
+        try verify(fighter, singer, .pass, reply: true, conditions: c)
+    }
+
+    func testCheriBerryIsOnlyConsumedWhenNuzzleCanParalyzeTheTarget() throws {
+        var bird = PokemonSet(species: "Hawlucha", item: "Cheri Berry", ability: "Unburden",
+                              nature: "Adamant", evs: physical, moves: ["Acrobatics"])
+        let mouse = PokemonSet(species: "Raichu", ability: "Static", nature: "Bold",
+                               evs: Stats(hp: 252, def: 252), moves: ["Nuzzle"])
+        var c = MatchupConditions()
+        c.opponent.hp = 75
+        let spent = try verify(bird, mouse, .pass, reply: true, conditions: c)
+        XCTAssertTrue(spent.details.joined().contains("Cheri Berry consumed"))
+        bird.ability = "Limber"
+        let kept = try verify(bird, mouse, .fail, reply: true, conditions: c)
+        XCTAssertFalse(kept.details.joined().contains("consumed"))
+    }
+
+    func testAThawingHitLetsTheFrozenResponderAct() throws {
+        let fighter = PokemonSet(species: "Conkeldurr", ability: "Guts", nature: "Adamant",
+                                 evs: Stats(hp: 252, atk: 252), moves: ["Stone Edge"])
+        var c = MatchupConditions()
+        c.own.status = "frz"
+        c.opponent.hp = 75
+        for (name, ability, move) in [("Charizard", "Blaze", "Flamethrower"), ("Milotic", "Marvel Scale", "Scald")] {
+            let foe = PokemonSet(species: name, ability: ability, nature: "Timid",
+                                 evs: Stats(spa: 252, spe: 252), moves: [move])
+            try verify(fighter, foe, .pass, reply: true, conditions: c)
+        }
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

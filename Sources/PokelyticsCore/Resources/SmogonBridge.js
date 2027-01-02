@@ -161,8 +161,9 @@ function matchupRange(json) {
     // The calculator applies the type reduction but retains the original
     // item. Only consume it when the calculation actually used the berry.
     const resisted = dItem?.endsWith(' Berry') && result.rawDesc.defenderItem === dItem;
-    const effect = resisted ? {amount: 0, threshold: d.maxHP()}
-        : hpBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
+    const status = input.forReply && hi > 0 ? replyStatus(result, d, aAbility, dAbility, dItem) : {};
+    const effect = status.cured || (resisted ? {amount: 0, threshold: d.maxHP()}
+        : hpBerry(dItem, dAbility, aAbility, data.name, d.maxHP()));
     const berry = effect && hi > 0 && d.curHP() - hi <= effect.threshold ? effect : undefined;
     if (berry?.boost && move.hits > 1 && ['def', 'spd'].includes(berry.boost.stat)) {
         throw Error('Check the defensive boost between hits.');
@@ -199,7 +200,38 @@ function matchupRange(json) {
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, berryBoost: berry?.boost, attackerBerryBoost: attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
-                           charged: reaction.charged, attackerHurt: !!(flatCost || fraction)});
+                           statusAfterHit: status.value, charged: reaction.charged, attackerHurt: !!(flatCost || fraction)});
+}
+
+// Only deterministic changes on a successful hit. An empty string means
+// the status was cured. An omitted value preserves the starting status.
+function replyStatus(result, defender, source, ability, item) {
+    const {name, type} = result.move;
+    let current = defender.status;
+    if (current === 'frz' && (type === 'Fire' ||
+        ['Hydro Steam', 'Matcha Gotcha', 'Scald', 'Scorching Sands', 'Steam Eruption'].includes(name))) {
+        current = '';
+    }
+    const unchanged = current === defender.status ? {} : {value: current};
+    if (source === 'Sheer Force' || ability === 'Shield Dust' || item === 'Covert Cloak') return unchanged;
+    if (current === 'brn' && name === 'Sparkling Aria') return {value: ''};
+    const value = ({Inferno: 'brn', 'Mortal Spin': 'psn', Nuzzle: 'par', 'Zap Cannon': 'par'})[name];
+    if (!value || current) return unchanged;
+    const has = type => defender.hasType(type);
+    const grounded = item === 'Iron Ball' || (!has('Flying') && ability !== 'Levitate' && item !== 'Air Balloon');
+    if ((result.field.terrain === 'Misty' && grounded) || ability === 'Purifying Salt' || ability === 'Comatose' ||
+        (ability === 'Leaf Guard' && result.field.weather === 'Sun' && item !== 'Utility Umbrella') ||
+        (ability === 'Flower Veil' && has('Grass'))) return unchanged;
+    if (value === 'brn' && (has('Fire') || ['Water Bubble', 'Water Veil', 'Thermal Exchange'].includes(ability))) return unchanged;
+    if (value === 'par' && (has('Electric') || ability === 'Limber')) return unchanged;
+    if (value === 'psn' && (ability === 'Immunity' || (source !== 'Corrosion' && (has('Poison') || has('Steel'))))) return unchanged;
+    if (ability === 'Synchronize') throw Error('Check the reflected status before the reply.');
+    const cure = {par: 'Cheri Berry', brn: 'Rawst Berry', psn: 'Pecha Berry'}[value];
+    if ((item === cure || item === 'Lum Berry') && !blocksBerries(source)) {
+        const amount = ability === 'Cheek Pouch' ? Math.floor(defender.maxHP() / 3) : 0;
+        return {value: '', cured: {amount, threshold: defender.maxHP()}};
+    }
+    return {value};
 }
 
 // Use the resolved move type and the ability still active after suppression
@@ -280,9 +312,13 @@ function additionalPowers(name, input) {
     }
 }
 
+function blocksBerries(source) {
+    return ['Unnerve', 'As One (Glastrier)', 'As One (Spectrier)'].includes(source);
+}
+
 function hpBerry(item, ability, source, move, maxHP) {
     if (!item?.endsWith(' Berry')) return;
-    if (['Unnerve', 'As One (Glastrier)', 'As One (Spectrier)'].includes(source)) return;
+    if (blocksBerries(source)) return;
     let amount, threshold = maxHP / 2, boost;
     const stat = {'Liechi Berry': 'atk', 'Ganlon Berry': 'def', 'Petaya Berry': 'spa',
         'Apicot Berry': 'spd', 'Salac Berry': 'spe'}[item];
