@@ -193,12 +193,17 @@ function matchupRange(json) {
     let outcomes, consumedItem, attackerBerry;
     const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && protectedHit;
     const balloon = dItem === 'Air Balloon' && hi > 0;
-    const threshold = input.forReply && hi > 0 && ['Anger Shell', 'Berserk'].includes(dAbility) &&
-        !(aAbility === 'Sheer Force' && data.secondaries) ? dAbility : undefined;
-    if (item || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply) {
+    const landed = input.forReply && hi > 0;
+    const secondary = landed && !(aAbility === 'Sheer Force' && data.secondaries);
+    const threshold = secondary && ['Anger Shell', 'Berserk'].includes(dAbility) ? dAbility : undefined;
+    const shellBell = secondary && aItem === 'Shell Bell';
+    const spray = secondary && aItem === 'Throat Spray' && result.move.flags.sound;
+    const spent = !!spray || (landed && aItem === 'Normal Gem' && result.move.type === 'Normal');
+    if (item || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply || spent || shellBell) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
         if (flatCost || fraction) attackerBerry = hpBerry(aItem, aAbility, dAbility, '', a.maxHP());
-        outcomes = resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold});
+        outcomes = resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction,
+            attackerBerry, threshold, spent, shellBell});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     if (reaction.heal) {
@@ -206,7 +211,8 @@ function matchupRange(json) {
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, limitedHits,
-                           outcomes, consumedItem, itemBoost: item?.boost, attackerBerryBoost: attackerBerry?.boost,
+                           outcomes, consumedItem, itemBoost: item?.boost,
+                           attackerItemBoost: spray ? itemBoost('spa', aAbility, false) : attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
                            statusAfterHit: status.value, charged: reaction.charged,
                            fieldChange: reaction.fieldChange, attackerHurt: !!(flatCost || fraction)});
@@ -397,7 +403,7 @@ function hpBerry(item, ability, source, move, maxHP) {
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining
 // only the extreme rolls misses berries that activate on part of the range.
-function resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold}) {
+function resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold, spent, shellBell}) {
     let states = [{hp: d.curHP(), consumed: false}];
     if (fraction && hits.length !== 1) throw Error('Check the recoil between hits.');
     for (const hit of hits) {
@@ -421,10 +427,15 @@ function resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fracti
                 const consumed = state.consumed || !!activate || (balloon && damage > 0) || (sash && roll > cap);
                 const recoil = fraction ? Math.max(1, Math.round(damage * fraction[0] / fraction[1])) : 0;
                 let left = Math.max(0, a.curHP() - flatCost - recoil);
-                const attackerConsumed = !!attackerBerry && left > 0 && left <= attackerBerry.threshold;
-                if (attackerConsumed) left = Math.min(a.maxHP(), left + attackerBerry.amount);
-                const key = [hp, consumed, left, attackerConsumed, halfHPAbility].join('/');
-                next.set(key, {hp, consumed, attackerHP: left, attackerConsumed, halfHPAbility});
+                const ate = !!attackerBerry && left > 0 && left <= attackerBerry.threshold;
+                if (ate) left = Math.min(a.maxHP(), left + attackerBerry.amount);
+                const attackerConsumed = spent || ate;
+                // Shell Bell uses the total damage dealt across all hits,
+                // including any HP subsequently restored by a berry.
+                const dealt = shellBell ? (state.dealt || 0) + damage : undefined;
+                if (dealt && left > 0) left = Math.min(a.maxHP(), left + Math.max(1, Math.floor(dealt / 8)));
+                const key = [hp, consumed, left, attackerConsumed, halfHPAbility, dealt].join('/');
+                next.set(key, {hp, consumed, attackerHP: left, attackerConsumed, halfHPAbility, dealt});
             }
         }
         states = [...next.values()];

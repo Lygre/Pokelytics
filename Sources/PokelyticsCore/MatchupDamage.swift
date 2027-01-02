@@ -132,7 +132,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let limitedHits: Int?
     let outcomes: [Outcome]?
     let consumedItem: String?
-    let itemBoost, attackerBerryBoost, abilityBoost: StageChange?
+    let itemBoost, attackerItemBoost, abilityBoost: StageChange?
     let charged: Bool?
     let statusAfterHit: String?
     let fieldChange: FieldChange?
@@ -151,7 +151,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         outcomes = nil
         consumedItem = nil
         itemBoost = nil
-        attackerBerryBoost = nil
+        attackerItemBoost = nil
         abilityBoost = nil
         charged = nil
         statusAfterHit = nil

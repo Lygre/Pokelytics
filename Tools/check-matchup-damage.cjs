@@ -566,7 +566,7 @@ for (const [item, remaining] of [['Apicot Berry', 11], ['Liechi Berry', 0]]) {
         battle.makeChoices('move 1', 'move 1');
         assert.equal(d.hp, remaining, item);
         assert.ok(range.outcomes.every(o => o.attackerHP === 37 && o.attackerConsumed));
-        assert.equal(range.attackerBerryBoost.stat, item === 'Apicot Berry' ? 'spd' : 'atk');
+        assert.equal(range.attackerItemBoost.stat, item === 'Apicot Berry' ? 'spd' : 'atk');
     });
 }
 console.log('Rocky Helmet triggered the attacker’s pinch berry before Pollen Puff');
@@ -875,3 +875,24 @@ for (const [item, source, stat] of [
     });
 }
 console.log('9 type- and damage-triggered items matched Showdown on both sides');
+
+for (const item of ['Throat Spray', 'Normal Gem', 'Shell Bell']) {
+    const sender = {...pulseDuck, species: 'Azelf', ability: 'Levitate', moves: ['Uproar'], item};
+    for (const roll of [0, 15]) {
+        turn(slowTarget, sender, (battle, a, d) => {
+            d.hp = 164;
+            const input = {attacker: combatant(d), defender: combatant(a), move: 'Uproar', forReply: true};
+            const attack = battle.dex.getActiveMove('Uproar');
+            attack.willCrit = false;
+            battle.randomizer = value => Math.floor(value * (100 - roll) / 100);
+            battle.actions.runMove(attack, d, 1);
+            const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+            const state = hit.outcomes?.find(o => o.hp === a.hp);
+            assert.ok(state, item);
+            assert.equal(state.attackerConsumed, !d.item, item);
+            assert.equal(state.attackerHP, d.hp, item);
+            if (item === 'Throat Spray') assert.deepEqual(hit.attackerItemBoost, {stat: 'spa', stages: d.boosts.spa});
+        });
+    }
+}
+console.log('Throat Spray, Normal Gem and Shell Bell matched both Showdown damage extremes');

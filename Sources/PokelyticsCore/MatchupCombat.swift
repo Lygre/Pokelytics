@@ -190,7 +190,7 @@ extension MatchupEvaluator {
                 hit.itemBoost?.apply(to: &position.conditions.own.boosts)
             }
             if position.foeConsumedItem {
-                hit.attackerBerryBoost?.apply(to: &position.conditions.opponent.boosts)
+                hit.attackerItemBoost?.apply(to: &position.conditions.opponent.boosts)
             }
             return position
         }

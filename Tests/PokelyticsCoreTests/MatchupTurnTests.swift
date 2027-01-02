@@ -1225,6 +1225,37 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(mouse, slow, .pass, conditions: c)
     }
 
+    func testNormalGemAndThroatSprayLeaveNothingForKnockOff() throws {
+        let hammer = PokemonSet(species: "Tinkaton", ability: "Mold Breaker", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Knock Off"])
+        var foe = PokemonSet(species: "Azelf", ability: "Levitate", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Uproar"])
+        var c = MatchupConditions()
+        c.opponent.hp = 180
+        for item in ["Normal Gem", "Throat Spray"] {
+            foe.item = item
+            let result = try verify(hammer, foe, .fail, reply: true, conditions: c)
+            XCTAssertTrue(result.details.joined().contains("146–172"))
+        }
+        foe.item = "Leftovers"
+        try verify(hammer, foe, .pass, reply: true, conditions: c)
+        foe.item = "Throat Spray"
+        foe.moves = ["Psychic"]
+        try verify(hammer, foe, .pass, reply: true, conditions: c)
+    }
+
+    func testShellBellHealsTheOpponentOnEachRollBeforeTheReply() throws {
+        let slow = PokemonSet(species: "Slowbro", ability: "Regenerator", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        let foe = PokemonSet(species: "Azelf", item: "Shell Bell", ability: "Levitate", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Uproar"])
+        var c = MatchupConditions()
+        c.opponent.hp = 164 // Only the larger rolls heal past the weakest Surf.
+        try verify(slow, foe, .fail, reply: true, conditions: c)
+        c.opponent.hp = 163
+        try verify(slow, foe, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
