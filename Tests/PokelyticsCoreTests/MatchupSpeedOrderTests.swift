@@ -58,6 +58,24 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         try verify(giant, rule, .pass)
     }
 
+    func testTraceCanCopySwiftSwimUnlessShieldedOrAbilitiesAreDisabled() throws {
+        var fairy = PokemonSet(species: "Gardevoir", ability: "Trace", nature: "Timid",
+                               evs: Stats(spa: 252, spe: 252), moves: ["Moonblast"])
+        let kingdra = PokemonSet(species: "Kingdra", ability: "Swift Swim", nature: "Modest",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Surf"])
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "gardevoir"
+        rule.target = .set(kingdra)
+        rule.conditions.weather = .rain
+        let race = try verify(fairy, rule, .pass)
+        XCTAssertTrue(race.details[0].contains("568 vs Kingdra 538"))
+        fairy.item = "Ability Shield"
+        try verify(fairy, rule, .fail)
+        rule.conditions.usesSpeedAbilities = false
+        let plain = try verify(fairy, rule, .pass)
+        XCTAssertTrue(plain.details[0].contains("284 vs Kingdra 269"))
+    }
+
     func testSurgeSurferUsesSharedTerrainOnEitherSide() throws {
         var rule = MatchupRule(kind: .speed)
         rule.subject = "dragapult"

@@ -56,11 +56,12 @@ public enum SpeedAnalyzer {
 
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
                      withAbilities: Bool, otherStages: Stats = .zero, hasOtherStatus: Bool = false,
-                     electricTerrain: Bool = false, activateBoosterEnergy: Bool = true, catalog: Catalog) -> SpeedLine {
+                     electricTerrain: Bool = false, activateBoosterEnergy: Bool = true,
+                     opponent: PokemonSet? = nil, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
         let transformed = tera != nil && form?.num == 1017
-        let ability = withAbilities && !transformed ? ThreatAnalyzer.knownAbility(set, catalog: catalog) : nil
+        let ability = withAbilities && !transformed ? matchupAbility(set, against: opponent, catalog: catalog) : nil
         let item = set.item.map(catalog.resolve)
         for raw in set.moves {
             let id = catalog.resolve(raw)

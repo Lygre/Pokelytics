@@ -5,12 +5,8 @@ private let drainingAttacks: Set<String> = [
     "hornleech", "leechlife", "matchagotcha", "megadrain", "oblivionwing", "paraboliccharge"
 ]
 
-func orderAbilityActive(_ user: PokemonSet, against target: PokemonSet?, catalog: Catalog) -> Bool {
-    target?.ability.map(catalog.resolve) != "neutralizinggas" || user.item.map(catalog.resolve) == "abilityshield"
-}
-
 func triageBonus(user: PokemonSet, target: PokemonSet, moveID: String, catalog: Catalog) -> Int {
-    guard user.ability.map(catalog.resolve) == "triage", drainingAttacks.contains(moveID),
+    guard drainingAttacks.contains(moveID), matchupAbility(user, against: target, catalog: catalog) == "triage",
           orderAbilityActive(user, against: target, catalog: catalog) else { return 0 }
     return 3
 }
@@ -110,9 +106,9 @@ extension MatchupEvaluator {
                               alliesFainted: Int) -> Interruption? {
         guard ["fakeout", "upperhand", "dragontail", "circlethrow"].contains(move) else { return nil }
         let attacker = orderAbilityActive(source, against: target, catalog: catalog)
-            ? source.ability.map(catalog.resolve) : nil
+            ? matchupAbility(source, against: target, catalog: catalog) : nil
         let defender = orderAbilityActive(target, against: source, catalog: catalog)
-            ? target.ability.map(catalog.resolve) : nil
+            ? matchupAbility(target, against: source, catalog: catalog) : nil
         let item = defender == "klutz" ? nil : target.item.map(catalog.resolve)
         let bypass = ["moldbreaker", "turboblaze", "teravolt"].contains(attacker ?? "") && item != "abilityshield"
         let ability = bypass ? nil : defender
@@ -220,7 +216,7 @@ extension MatchupEvaluator {
                                         "closecombat", "headlongrush", "superpower", "makeitrain",
                                         "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(move)
                     || ["weaknesspolicy", "ejectbutton", "redcard"].contains(set.item.map(catalog.resolve) ?? "")
-                    || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(set.ability.map(catalog.resolve) ?? "")) {
+                    || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(catalog.resolve(request.defender.ability))) {
                     return .review(prefix + "Check the change of state before the reply.")
                 }
                 positions = replies(set, after: hit, conditions: conditions)
@@ -331,7 +327,7 @@ extension MatchupEvaluator {
         case "bounce", "dig", "dive", "electroshot", "fly", "freezeshock", "iceburn", "meteorbeam",
              "phantomforce", "shadowforce", "skyattack", "solarbeam", "solarblade", "skullbash":
             let item = user.item.map(catalog.resolve)
-            let klutz = user.ability.map(catalog.resolve) == "klutz"
+            let klutz = matchupAbility(user, against: target, catalog: catalog) == "klutz"
                 && orderAbilityActive(user, against: target, catalog: catalog)
             if item == "powerherb" && !klutz { return false }
             if item == "utilityumbrella" && !klutz { return true }

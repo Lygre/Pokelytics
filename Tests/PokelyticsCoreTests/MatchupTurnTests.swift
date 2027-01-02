@@ -678,6 +678,32 @@ final class MatchupTurnTests: AnalysisTestCase {
         XCTAssertTrue(hit.details.joined().contains("25–30"))
     }
 
+    func testTraceCopiesImmunityAndOffensiveAbilityFromTheOpposingSet() throws {
+        var copy = try XCTUnwrap(catalog.sets.first { $0.id == "porygon2-room" }).set
+        copy.moves = ["Ice Beam"]
+        var heatran = try XCTUnwrap(catalog.sets.first { $0.id == "heatran-balloon" }).set
+        heatran.moves = ["Fire Blast"]
+        _ = try incoming(copy, heatran, hp: 100, expected: .pass)
+        let cat = try XCTUnwrap(catalog.sets.first { $0.id == "meowscarada-scarf" }).set
+        let ice = try incoming(cat, copy, expected: .fail)
+        XCTAssertTrue(ice.details.joined().contains("270–"))
+        copy.item = "Ability Shield"
+        _ = try incoming(copy, heatran, hp: 100, expected: .fail)
+        _ = try incoming(cat, copy, expected: .pass)
+    }
+
+    func testTraceCannotCopyParadoxAbilitiesOrNeutralizingGas() throws {
+        let copy = try XCTUnwrap(catalog.sets.first { $0.id == "porygon2-room" }).set
+        let gas = PokemonSet(species: "Weezing", ability: "Neutralizing Gas", nature: "Modest",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Flamethrower"])
+        for foe in [gas, try XCTUnwrap(catalog.sets.first { $0.id == "irontreads-lead" }).set,
+                    try XCTUnwrap(catalog.sets.first { $0.id == "greattusk-offensive" }).set] {
+            let request = try DamageRequest(attacker: copy, defender: foe, move: "Ice Beam",
+                                            conditions: .init(), incoming: false, catalog: catalog)
+            XCTAssertEqual(request.attacker.ability, "Trace")
+        }
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

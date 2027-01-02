@@ -11,9 +11,9 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
         public let evs, ivs: Stats
         public let side: MatchupSide
 
-        init(_ set: PokemonSet, side: MatchupSide, catalog: Catalog) throws {
+        init(_ set: PokemonSet, against opponent: PokemonSet, side: MatchupSide, catalog: Catalog) throws {
             guard let form = catalog.effectiveSpecies(for: set), form.eligible,
-                  let abilityID = ThreatAnalyzer.knownAbility(set, catalog: catalog),
+                  let abilityID = matchupAbility(set, against: opponent, catalog: catalog),
                   let ability = catalog.abilities[abilityID]?.name,
                   let nature = set.nature.flatMap({ catalog.natures[catalog.resolve($0)] }),
                   let stats = StatCalculator.calculate(set: set, species: form, nature: nature),
@@ -76,8 +76,8 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
             throw DamageIssue("\(record.name) requires additional battle state.")
         }
         let own = conditions.own, foe = conditions.opponent
-        self.attacker = try Combatant(attacker, side: incoming ? foe : own, catalog: catalog)
-        self.defender = try Combatant(defender, side: incoming ? own : foe, catalog: catalog)
+        self.attacker = try Combatant(attacker, against: defender, side: incoming ? foe : own, catalog: catalog)
+        self.defender = try Combatant(defender, against: attacker, side: incoming ? own : foe, catalog: catalog)
         self.move = record.name
         let bonus = triageBonus(user: attacker, target: defender, moveID: id, catalog: catalog)
         priority = record.priority.map { $0 + bonus }

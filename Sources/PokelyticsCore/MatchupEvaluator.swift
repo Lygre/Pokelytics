@@ -89,7 +89,7 @@ public struct MatchupEvaluator: Sendable {
     func fieldWeather(_ conditions: MatchupConditions, for set: PokemonSet, against opponent: PokemonSet?) -> SpeedWeather {
         guard conditions.weather != .clear else { return .clear }
         func suppresses(_ user: PokemonSet, _ target: PokemonSet?) -> Bool {
-            let ability = user.ability.map(catalog.resolve)
+            let ability = matchupAbility(user, against: target, catalog: catalog)
             return (ability == "cloudnine" || ability == "airlock")
                 && orderAbilityActive(user, against: target, catalog: catalog)
         }
@@ -108,12 +108,12 @@ public struct MatchupEvaluator: Sendable {
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera,
                                   withAbilities: withAbilities && orderAbilityActive(set, against: opponent, catalog: catalog),
                                   otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty,
-                                  electricTerrain: conditions.terrain == "Electric", catalog: catalog)
+                                  electricTerrain: conditions.terrain == "Electric", opponent: opponent, catalog: catalog)
     }
 
     func uncertainOrder(_ set: PokemonSet, against opponent: PokemonSet?, withAbilities: Bool = true) -> Bool {
         let active = withAbilities && orderAbilityActive(set, against: opponent, catalog: catalog)
-        let ability = active ? set.ability.map(catalog.resolve) : nil
+        let ability = active ? matchupAbility(set, against: opponent, catalog: catalog) : nil
         if ["stall", "quickdraw", "slowstart"].contains(ability ?? "") { return true }
         return ability != "klutz" && ["laggingtail", "fullincense", "quickclaw", "custapberry"]
             .contains(set.item.map(catalog.resolve) ?? "")

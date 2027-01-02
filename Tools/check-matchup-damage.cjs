@@ -519,3 +519,16 @@ for (const ability of ['Levitate', 'Neutralizing Gas']) {
     });
 }
 console.log('Neutralizing Gas restored Lagging Tail against Klutz');
+
+const tracingGardevoir = {species: 'Gardevoir', ability: 'Trace', nature: 'Timid',
+    evs: {spa: 252, spe: 252}, moves: ['Moonblast']};
+const swimKingdra = {species: 'Kingdra', ability: 'Swift Swim', nature: 'Modest',
+    evs: {spa: 252, spe: 252}, moves: ['Surf']};
+for (const item of ['', 'Ability Shield']) {
+    turn({...tracingGardevoir, item}, swimKingdra, (battle, a, d) => {
+        battle.field.setWeather('raindance', d);
+        assert.equal(a.ability, item ? 'trace' : 'swiftswim');
+        assert.deepEqual([a.getActionSpeed(), d.getActionSpeed()], [item ? 284 : 568, 538]);
+    });
+}
+console.log('Trace copied Swift Swim in rain unless blocked by Ability Shield');
