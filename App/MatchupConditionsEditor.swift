@@ -117,19 +117,18 @@ private struct MatchupSideEditor: View {
                     TextField("Full HP", text: positiveNumber($side.hp)).numberPadInput()
                         .multilineTextAlignment(.trailing)
                 }
-                stage(.atk, "Attack")
-                stage(.def, "Defense")
-                stage(.spa, "Sp. Attack")
-                stage(.spd, "Sp. Defense")
             }
+            // Protosynthesis and Quark Drive compare all five boosted stats.
+            stage(.atk, "Attack")
+            stage(.def, "Defense")
+            stage(.spa, "Sp. Attack")
+            stage(.spd, "Sp. Defense")
             stage(.spe, "Speed")
+            status
             if allowTera { Toggle("Use set’s Tera type", isOn: $side.tera) }
             Toggle("Tailwind", isOn: $side.tailwind)
             Toggle("Speed trigger active", isOn: $side.speedBoost)
-            if speedOnly {
-                Toggle("Paralysis", isOn: $side.paralyzed)
-            } else {
-                status
+            if !speedOnly {
                 Toggle("Reflect", isOn: $side.reflect)
                 Toggle("Light Screen", isOn: $side.lightScreen)
                 Stepper("Fainted allies · \(side.alliesFainted)", value: $side.alliesFainted, in: 0...5)
@@ -145,6 +144,7 @@ private struct MatchupSideEditor: View {
     private func stage(_ stat: Stat, _ label: String) -> some View {
         let stage = Binding(get: { side.boosts[stat] }, set: { side.boosts[stat] = $0 })
         return Stepper("\(label) stage · \(stage.wrappedValue)", value: stage, in: -6...6)
+            .accessibilityIdentifier("matchup-stage-" + stat.rawValue)
     }
 
     private var status: some View {
@@ -160,5 +160,6 @@ private struct MatchupSideEditor: View {
             Text("Sleep").tag("slp")
             Text("Freeze").tag("frz")
         }
+        .accessibilityIdentifier("matchup-status")
     }
 }
