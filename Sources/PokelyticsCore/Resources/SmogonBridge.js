@@ -12,10 +12,16 @@ function matchupRange(json) {
     }
     function build(set, currentType, abilityOn = false) {
         const side = set.side;
+        // The input describes the starting form. The calculator applies
+        // the one-stage boost itself when given the transformed ability.
+        const mask = set.tera && ({
+            ogerpon: 'Teal', ogerponwellspring: 'Wellspring',
+            ogerponcornerstone: 'Cornerstone', ogerponhearthflame: 'Hearthflame'
+        })[calc.toID(set.species)];
         const options = {
             level: set.level, nature: lookup(gen.natures, set.nature).name,
             item: set.item ? lookup(gen.items, set.item).name : undefined,
-            ability: lookup(gen.abilities, set.ability).name,
+            ability: lookup(gen.abilities, mask ? 'Embody Aspect (' + mask + ')' : set.ability).name,
             abilityOn,
             gender: set.gender, evs: set.evs, ivs: set.ivs, boosts: side.boosts,
             status: side.paralyzed ? 'par' : side.status, curHP: side.hp,

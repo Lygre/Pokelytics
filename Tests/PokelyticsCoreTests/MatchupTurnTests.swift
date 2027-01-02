@@ -131,7 +131,7 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(own, bird, .pass, reply: true, conditions: c)
     }
 
-    private func incoming(_ own: PokemonSet, _ foe: PokemonSet, hp: Int? = nil,
+    private func incoming(_ own: PokemonSet, _ foe: PokemonSet, hp: Int? = nil, tera: Bool = false,
                           expected: MatchupStatus, file: StaticString = #filePath,
                           line: UInt = #line) throws -> MatchupResult {
         var rule = MatchupRule(kind: .survival)
@@ -139,6 +139,7 @@ final class MatchupTurnTests: AnalysisTestCase {
         rule.subject = own.species
         rule.incomingMove = foe.moves[0]
         rule.conditions.own.hp = hp
+        rule.conditions.own.tera = tera
         let test = MatchupTest(name: "Incoming", rule: rule)
         let team = Team(members: [Member(set: own)], matchupTests: [test])
         let result = MatchupEvaluator(catalog: catalog).evaluate(test, in: team)
@@ -637,6 +638,44 @@ final class MatchupTurnTests: AnalysisTestCase {
                                evs: physical, moves: ["Psycho Cut"])
         try verify(dog, shark, .pass, reply: true, conditions: c)
         try verify(squid, shark, .pass, reply: true, conditions: c)
+    }
+
+    func testWellspringTeraLosesWaterAbsorbAndGainsOneSpecialDefenseStage() throws {
+        let mask = PokemonSet(species: "Ogerpon-Wellspring", item: "Wellspring Mask", ability: "Water Absorb",
+                              nature: "Jolly", evs: physical, teraType: .water, moves: ["Ivy Cudgel"])
+        let surf = PokemonSet(species: "Primarina", ability: "Torrent", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        _ = try incoming(mask, surf, hp: 54, expected: .pass)
+        let water = try incoming(mask, surf, hp: 54, tera: true, expected: .fail)
+        XCTAssertTrue(water.details.joined().contains("54–65"))
+        let ghost = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Timid",
+                               evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let hit = try incoming(mask, ghost, hp: 100, tera: true, expected: .pass)
+        XCTAssertTrue(hit.details.joined().contains("76–90"))
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        c.opponent.tera = true
+        try verify(ghost, mask, .fail, conditions: c)
+    }
+
+    func testCornerstoneTeraLosesSturdyAndGainsOneDefenseStage() throws {
+        let mask = PokemonSet(species: "Ogerpon-Cornerstone", item: "Cornerstone Mask", ability: "Sturdy",
+                              nature: "Jolly", evs: physical, teraType: .rock, moves: ["Ivy Cudgel"])
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Headlong Rush"])
+        _ = try incoming(mask, tusk, expected: .pass)
+        let hit = try incoming(mask, tusk, tera: true, expected: .fail)
+        XCTAssertTrue(hit.details.joined().contains("306–360"))
+    }
+
+    func testTealMaskTeraSpeedAffectsElectroBallDamage() throws {
+        let mask = PokemonSet(species: "Ogerpon", ability: "Defiant", nature: "Jolly",
+                              evs: physical, teraType: .grass, moves: ["Ivy Cudgel"])
+        let orb = PokemonSet(species: "Electrode", ability: "Static", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Electro Ball"])
+        _ = try incoming(mask, orb, hp: 35, expected: .fail)
+        let hit = try incoming(mask, orb, hp: 35, tera: true, expected: .pass)
+        XCTAssertTrue(hit.details.joined().contains("25–30"))
     }
 
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {

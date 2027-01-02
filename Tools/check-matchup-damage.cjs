@@ -33,7 +33,7 @@ function combatant(pokemon, boosts = {}) {
 
 let rangeCount = 0;
 let rollCount = 0;
-function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
+function check(source, target, move, expected, {chip = 0, boosts = {}, defenderTera = false} = {}) {
     assert.ok(source.moves.includes(move), source.species + ' must know ' + move);
     const attackers = [structuredClone(source)];
     if (move === 'Retaliate') attackers.push(member('Primarina'));
@@ -43,6 +43,12 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     const attacker = battle.p1.active[0], defender = battle.p2.active[0];
     Object.assign(attacker.boosts, boosts);
     defender.hp -= chip;
+    // Saved stages and abilities are supplied before Terastallization.
+    const defenderInput = combatant(defender);
+    if (defenderTera) {
+        battle.actions.terastallize(defender);
+        defenderInput.tera = defender.terastallized;
+    }
     const label = source.species + ' ' + move + ' vs ' + target.species + ' at ' + defender.hp + ' HP';
 
     // Keep Showdown's damage rounding and modifiers. Supply each possible
@@ -81,7 +87,7 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     }));
     const range = [Math.min(...rolls), Math.max(...rolls)];
     assert.deepEqual(range, expected, label + ' changed from the Swift fixture');
-    const input = {attacker: combatant(attacker, boosts), defender: combatant(defender), move};
+    const input = {attacker: combatant(attacker, boosts), defender: defenderInput, move};
     if (move === 'Retaliate') input.attacker.side.alliesFainted = 1;
     const actual = JSON.parse(context.matchupRange(JSON.stringify(input)));
     assert.deepEqual([actual.minimum, actual.maximum], range, label + ' disagrees with Showdown');
@@ -132,6 +138,16 @@ const giant = {...dragon, species: 'Regigigas', ability: 'Slow Start', moves: ['
 const weezing = {...reply, species: 'Weezing', ability: 'Levitate', moves: ['Flamethrower']};
 check(giant, weezing, 'Body Slam', [70, 165]);
 check({...fast, species: 'Electrode', ability: 'Static', moves: ['Electro Ball']}, giant, 'Electro Ball', [66, 103]);
+const mask = {...dragon, species: 'Ogerpon', ability: 'Defiant', teraType: 'Grass', moves: ['Ivy Cudgel']};
+const wellspring = {...mask, species: 'Ogerpon-Wellspring', ability: 'Water Absorb', teraType: 'Water', item: 'Wellspring Mask'};
+const cornerstone = {...mask, species: 'Ogerpon-Cornerstone', ability: 'Sturdy', teraType: 'Rock', item: 'Cornerstone Mask'};
+check(reply, wellspring, 'Surf', [54, 65], {defenderTera: true});
+check({...fast, species: 'Dragapult', ability: 'Infiltrator', moves: ['Shadow Ball']},
+    wellspring, 'Shadow Ball', [76, 90], {defenderTera: true});
+check({...dragon, species: 'Great Tusk', ability: 'Protosynthesis', moves: ['Headlong Rush']},
+    cornerstone, 'Headlong Rush', [306, 360], {defenderTera: true});
+check({...fast, species: 'Electrode', ability: 'Static', moves: ['Electro Ball']},
+    mask, 'Electro Ball', [25, 30], {defenderTera: true});
 console.log(rangeCount + ' matchup ranges passed against ' + rollCount + ' Showdown rolls at ' + revision);
 
 // Priority blockers run before the damage formula. Exercise a full turn.
