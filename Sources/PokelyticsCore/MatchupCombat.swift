@@ -5,6 +5,12 @@ private let drainingAttacks: Set<String> = [
     "hornleech", "leechlife", "matchagotcha", "megadrain", "oblivionwing", "paraboliccharge"
 ]
 
+// Damaging moves with the Gen 9 defrost flag thaw their user before damage.
+private let defrostingAttacks: Set<String> = [
+    "flamewheel", "flareblitz", "fusionflare", "hydrosteam", "matchagotcha", "pyroball",
+    "sacredfire", "scald", "scorchingsands", "steameruption"
+]
+
 func triageBonus(user: PokemonSet, target: PokemonSet, moveID: String, catalog: Catalog) -> Int {
     guard drainingAttacks.contains(moveID), matchupAbility(user, against: target, catalog: catalog) == "triage",
           orderAbilityActive(user, against: target, catalog: catalog) else { return 0 }
@@ -387,6 +393,10 @@ extension MatchupEvaluator {
                           conditions: MatchupConditions, after hit: DamageRange? = nil,
                           statLowered: Bool = false, lostItem: Bool = false, foeLostItem: Bool = false) -> CheckEvidence {
         let id = catalog.resolve(move)
+        var conditions = conditions
+        if conditions.own.status == "frz", defrostingAttacks.contains(id) {
+            conditions.own.status = ""
+        }
         guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
             return .review("\(name(set)) · \(catalog.moves[id]?.name ?? move) requires a turn condition.")

@@ -1021,6 +1021,23 @@ final class MatchupTurnTests: AnalysisTestCase {
         }
     }
 
+    func testAUserThawingAttackCanStillGuaranteeAKnockoutWhileFrozen() throws {
+        let knight = PokemonSet(species: "Corviknight", ability: "Pressure", nature: "Impish",
+                                evs: Stats(hp: 252, def: 252), moves: ["Brave Bird"])
+        var rabbit = PokemonSet(species: "Cinderace", ability: "Blaze", nature: "Jolly",
+                                evs: physical, moves: ["Pyro Ball"])
+        var c = MatchupConditions()
+        c.own.status = "frz"
+        c.opponent.hp = 228
+        try verify(rabbit, knight, .pass, conditions: c)
+        try verify(rabbit, knight, .pass, reply: true, conditions: c)
+        rabbit.moves = ["Fire Punch"]
+        try verify(rabbit, knight, .review, conditions: c)
+        rabbit.moves = ["Pyro Ball"]
+        c.own.status = "slp"
+        try verify(rabbit, knight, .review, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

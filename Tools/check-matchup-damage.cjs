@@ -751,3 +751,15 @@ for (const [user, source, before, after, consumed = false, terrain = ''] of [
     });
 }
 console.log('11 guaranteed status changes, cures and prevention checks passed against Showdown');
+
+turn({...physical, species: 'Cinderace', ability: 'Blaze', moves: ['Pyro Ball']},
+    {species: 'Corviknight', ability: 'Pressure', moves: ['Brave Bird'], nature: 'Impish', evs: {hp: 252, def: 252}},
+    (battle, a, d) => {
+        a.setStatus('frz');
+        d.hp = 228;
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(battle.log.some(line => line.includes('|frz|[from] move: Pyro Ball')));
+        assert.equal(a.status, '');
+        assert.equal(d.hp, 0);
+    });
+console.log('Pyro Ball thawed its user before damage');
