@@ -784,6 +784,41 @@ final class MatchupTurnTests: AnalysisTestCase {
         XCTAssertFalse(resisted.details.joined().contains("became Fighting"))
     }
 
+    func testTheOpponentsOwnSpeedChangesAffectGyroBallRepliesInBothDirections() throws {
+        var ball = PokemonSet(species: "Forretress", ability: "Sturdy", nature: "Brave",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Gyro Ball"])
+        ball.ivs.spe = 0
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Rapid Spin"])
+        var steel = PokemonSet(species: "Metagross", ability: "Clear Body",
+                               nature: "Jolly", evs: physical, moves: ["Hammer Arm"])
+        var c = MatchupConditions()
+        c.opponent.hp = 150
+        let faster = try verify(ball, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(faster.details.joined().contains("165–195"))
+        c.opponent.hp = 44
+        let slower = try verify(ball, steel, .fail, reply: true, conditions: c)
+        XCTAssertTrue(slower.details.joined().contains("33–39"))
+        steel.item = "White Herb"
+        try verify(ball, steel, .review, reply: true, conditions: c)
+        let axe = PokemonSet(species: "Kleavor", ability: "Sheer Force",
+                             nature: "Jolly", evs: physical, moves: ["Trailblaze"])
+        let suppressed = try verify(ball, axe, .pass, reply: true)
+        XCTAssertTrue(suppressed.details.joined().contains("288–338"))
+    }
+
+    func testMudSlapActivatesLashOutOnlyIfTheAccuracyDropGetsThrough() throws {
+        var croc = PokemonSet(species: "Krookodile", ability: "Moxie", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Lash Out"])
+        let fox = PokemonSet(species: "Jolteon", ability: "Volt Absorb", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Mud-Slap"])
+        try verify(croc, fox, .pass, reply: true)
+        for item in ["Covert Cloak", "Clear Amulet"] {
+            croc.item = item
+            try verify(croc, fox, .fail, reply: true)
+        }
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

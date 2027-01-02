@@ -596,3 +596,36 @@ for (const [tera, dragonHP, mouseHP] of [[null, 290, 99], ['Water', 386, 113], [
     });
 }
 console.log('Double Shock checked the user’s current type and only removed Electric after a successful non-Tera hit');
+
+const gyroBall = {species: 'Forretress', nature: 'Brave', ability: 'Sturdy', ivs: {spe: 0},
+    evs: {hp: 252, atk: 252}, moves: ['Gyro Ball']};
+for (const [attacker, hp, stage, remaining] of [
+    [{...tusk, moves: ['Rapid Spin']}, 150, 1, 0],
+    [{...physical, species: 'Metagross', ability: 'Clear Body', moves: ['Hammer Arm']}, 44, -1, 8],
+    [{...physical, species: 'Kleavor', ability: 'Sheer Force', moves: ['Trailblaze']}, 270, 0, 0],
+]) {
+    turn(gyroBall, attacker, (battle, a, d) => {
+        d.hp = hp;
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(battle.log.some(line => line.includes(': Forretress|Gyro Ball|')));
+        assert.equal(d.hp, remaining, attacker.species);
+        const changes = battle.log.filter(line => /^\|-(un)?boost\|p2a: .*\|spe\|1/.test(line));
+        assert.equal(changes.length, stage ? 1 : 0, attacker.species);
+        if (stage) assert.ok(changes[0].startsWith(stage < 0 ? '|-unboost|' : '|-boost|'));
+    });
+}
+console.log('Gyro Ball responded to Speed changes from Rapid Spin and Hammer Arm');
+
+for (const item of ['', 'Covert Cloak', 'Clear Amulet']) {
+    const croc = {species: 'Krookodile', nature: 'Adamant', ability: 'Moxie', item,
+        evs: {hp: 252, atk: 252}, moves: ['Lash Out']};
+    const fox = {species: 'Jolteon', nature: 'Timid', ability: 'Volt Absorb',
+        evs: {spa: 252, spe: 252}, moves: ['Mud-Slap']};
+    turn(croc, fox, (battle, a, d) => {
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(!battle.log.some(line => /^\|-(crit|miss)\|/.test(line)));
+        assert.equal(a.boosts.accuracy, item ? 0 : -1);
+        assert.equal(d.hp === 0, !item);
+    }, [1, 2, 3, 2]);
+}
+console.log('Mud-Slap activated Lash Out only with an actual drop');

@@ -65,7 +65,12 @@ extension MatchupEvaluator {
             details.append("Clear Smog reset stat stages before the reply.")
             return
         }
-        guard let (stat, amount) = replyDrop(move) else { return }
+        let drop = replyDrop(move)
+        // Accuracy is outside the five damage stats, but losing it still
+        // triggers Lash Out, Defiant and Competitive on a successful reply.
+        let accuracy = move == "mudslap"
+        guard drop != nil || accuracy else { return }
+        let stat = drop?.0
         let source = catalog.resolve(request.attacker.ability)
         let target = catalog.resolve(request.defender.ability)
         let item = target == "klutz" ? nil : request.defender.item.map(catalog.resolve)
@@ -77,6 +82,7 @@ extension MatchupEvaluator {
         let ability = bypass ? "" : target
         if target == "fullmetalbody" || ["clearbody", "whitesmoke", "shielddust"].contains(ability)
             || (stat == .atk && ability == "hypercutter") || (stat == .def && ability == "bigpecks")
+            || (accuracy && ["keeneye", "illuminate", "mindseye"].contains(ability))
             || (item == "clearamulet" && ability != "contrary") { return }
 
         // Reflection can change the opponent's stages. Consumed items and active
@@ -87,16 +93,50 @@ extension MatchupEvaluator {
         if ability == "mirrorarmor" || activeParadox || item == "whiteherb" || item == "ejectpack" {
             throw DamageIssue("Check the stat changes from \(request.move) before the reply.")
         }
-        let change = ability == "contrary" ? amount : ability == "simple" ? -2 * amount : -amount
         let before = boosts
-        boosts[stat] = min(6, max(-6, before[stat] + change))
-        if boosts[stat] < before[stat] {
+        if let (stat, amount) = drop {
+            let change = ability == "contrary" ? amount : ability == "simple" ? -2 * amount : -amount
+            boosts[stat] = min(6, max(-6, before[stat] + change))
+            lowered = boosts[stat] < before[stat]
+        } else if ability != "contrary" {
             lowered = true
+            details.append("\(request.move) lowered accuracy before the reply.")
+        }
+        if lowered {
             if target == "competitive" { boosts.spa = min(6, boosts.spa + 2) }
             if target == "defiant" { boosts.atk = min(6, boosts.atk + 2) }
         }
         for key in Stat.allCases where boosts[key] != before[key] {
             details.append("\(request.move) · \(key.rawValue.uppercased()) stage \(before[key]) → \(boosts[key]) before the reply.")
+        }
+    }
+
+    // The attacker's new Speed is part of a Gyro Ball or Electro Ball reply.
+    // Sheer Force suppresses secondary boosts but not a primary self change.
+    private func applyAttackerStages(after request: DamageRequest, boosts: inout Stats, details: inout [String]) throws {
+        let move = catalog.resolve(request.move)
+        let active = request.defender.ability != "Neutralizing Gas" || request.attacker.item == "Ability Shield"
+        let ability = active ? catalog.resolve(request.attacker.ability) : ""
+        let speed: Int
+        switch move {
+        case "aquastep", "aurawheel", "esperwing", "flamecharge", "rapidspin", "trailblaze":
+            if ability == "sheerforce" { return }
+            speed = 1
+        case "scaleshot": speed = 1
+        case "hammerarm", "icehammer": speed = -1
+        case "spinout": speed = -2
+        default: return
+        }
+        let factor = ability == "contrary" ? -1 : ability == "simple" ? 2 : 1
+        let before = boosts
+        if move == "scaleshot" { boosts.def = min(6, max(-6, boosts.def - factor)) }
+        boosts.spe = min(6, max(-6, boosts.spe + speed * factor))
+        if (boosts.def < before.def || boosts.spe < before.spe), ability != "klutz",
+           ["White Herb", "Eject Pack"].contains(request.attacker.item ?? "") {
+            throw DamageIssue("Check the opponent’s item after \(request.move).")
+        }
+        if boosts != before {
+            details.append("\(request.move) · opponent DEF \(boosts.def), SPE \(boosts.spe) before the reply.")
         }
     }
 
@@ -197,20 +237,7 @@ extension MatchupEvaluator {
                     }
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts,
                                          lowered: &statLowered, details: &details)
-                    if move == "scaleshot" {
-                        let item = request.attacker.item.map(catalog.resolve)
-                        if item == "whiteherb" || item == "ejectpack" {
-                            return .review(prefix + "Check the opponent’s item after Scale Shot.")
-                        }
-                        let active = orderAbilityActive(foe, against: set, catalog: catalog)
-                        let ability = active ? catalog.resolve(request.attacker.ability) : ""
-                        let step = ability == "contrary" ? -1 : ability == "simple" ? 2 : 1
-                        var boosts = conditions.opponent.boosts
-                        boosts.def = min(6, max(-6, boosts.def - step))
-                        boosts.spe = min(6, max(-6, boosts.spe + step))
-                        conditions.opponent.boosts = boosts
-                        details.append("Scale Shot · opponent DEF \(boosts.def), SPE \(boosts.spe) before the reply.")
-                    }
+                    try applyAttackerStages(after: request, boosts: &conditions.opponent.boosts, details: &details)
                     if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(move) {
                         details.append("\(request.move) removed \(conditions.terrain) Terrain before the reply.")
                         conditions.terrain = ""
