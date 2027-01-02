@@ -272,7 +272,9 @@ extension MatchupEvaluator {
                 var opponent = foe
                 if position.foeConsumedItem { opponent.item = nil }
                 let hit = knockout(position.set, opponent, move: move.id, conditions: position.conditions,
-                                   after: incoming, statLowered: statLowered)
+                                   after: incoming, statLowered: statLowered,
+                                   lostItem: set.item != nil && position.set.item == nil,
+                                   foeLostItem: position.foeConsumedItem)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }
@@ -377,7 +379,7 @@ extension MatchupEvaluator {
 
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
                           conditions: MatchupConditions, after hit: DamageRange? = nil,
-                          statLowered: Bool = false) -> CheckEvidence {
+                          statLowered: Bool = false, lostItem: Bool = false, foeLostItem: Bool = false) -> CheckEvidence {
         let id = catalog.resolve(move)
         guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
@@ -391,7 +393,11 @@ extension MatchupEvaluator {
             request.actedAfterOpponent = hit != nil
             request.statLoweredEarlier = statLowered
             request.opponentDamagedEarlier = hit?.attackerHurt == true
-            request.attackerAbilityOn = hit?.absorbedBy == "Flash Fire" && request.attacker.ability == "Flash Fire"
+            // Starting without an item does not activate Unburden. Either
+            // side can consume a berry on just some rolls of the first hit.
+            request.attackerAbilityOn = (hit?.absorbedBy == "Flash Fire" && request.attacker.ability == "Flash Fire")
+                || (lostItem && request.attacker.ability == "Unburden")
+            request.defenderAbilityOn = foeLostItem && request.defender.ability == "Unburden"
             request.attackerCharged = hit?.charged == true
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,

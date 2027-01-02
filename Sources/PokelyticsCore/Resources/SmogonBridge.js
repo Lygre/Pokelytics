@@ -39,7 +39,8 @@ function matchupRange(json) {
         }
         return pokemon;
     }
-    const a = build(input.attacker, undefined, input.attackerAbilityOn), d = build(input.defender, input.defenderType);
+    const a = build(input.attacker, undefined, input.attackerAbilityOn);
+    const d = build(input.defender, input.defenderType, input.defenderAbilityOn);
     const data = lookup(gen.moves, input.move);
     if (data.category === 'Status') throw Error("Choose a damaging move.");
     const shock = data.name === 'Double Shock';

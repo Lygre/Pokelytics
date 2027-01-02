@@ -912,6 +912,37 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(bird, cotton, .fail, reply: true, conditions: c)
     }
 
+    func testUnburdenWeakensGyroBallOnlyOnRollsThatConsumeAnItem() throws {
+        var balloon = PokemonSet(species: "Drifblim", item: "Sitrus Berry", ability: "Unburden",
+                                 nature: "Brave", evs: Stats(hp: 252, atk: 252), moves: ["Gyro Ball"])
+        balloon.ivs.spe = 0
+        let cat = PokemonSet(species: "Weavile", ability: "Pressure", nature: "Jolly",
+                             evs: physical, moves: ["Ice Shard"])
+        var c = MatchupConditions()
+        c.own.hp = 465
+        c.opponent.hp = 130
+        let hit = try verify(balloon, cat, .fail, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("82–98"))
+        c.own.hp = nil
+        let mixed = try verify(balloon, cat, .fail, reply: true, conditions: c)
+        XCTAssertTrue(mixed.details.joined().contains("consumed on some rolls"))
+        balloon.item = nil
+        try verify(balloon, cat, .pass, reply: true, conditions: c)
+    }
+
+    func testUnburdenAfterRockyHelmetCanStrengthenAnOpposingGyroBall() throws {
+        let ball = PokemonSet(species: "Forretress", item: "Rocky Helmet", ability: "Sturdy",
+                              nature: "Relaxed", evs: Stats(hp: 252, def: 252), moves: ["Gyro Ball"])
+        var bird = PokemonSet(species: "Hawlucha", item: "Sitrus Berry", ability: "Unburden",
+                              nature: "Jolly", evs: physical, moves: ["Flying Press"])
+        var c = MatchupConditions()
+        c.opponent.hp = 160
+        let hit = try verify(ball, bird, .pass, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("187–222"))
+        bird.ability = "Limber"
+        try verify(ball, bird, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

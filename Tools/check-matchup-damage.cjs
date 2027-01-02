@@ -678,3 +678,36 @@ for (const [user, foe, stat, stages] of [
     });
 }
 console.log('16 defensive abilities matched Showdown boosts, recovery and charge');
+
+const driftingBalloon = {species: 'Drifblim', ability: 'Unburden', item: 'Sitrus Berry',
+    nature: 'Brave', evs: {hp: 252, atk: 252}, ivs: {spe: 0}, moves: ['Gyro Ball']};
+const shard = {...physical, species: 'Weavile', ability: 'Pressure', moves: ['Ice Shard']};
+turn(driftingBalloon, shard, (battle, a, d) => {
+    a.hp = 465;
+    d.hp = 130;
+    battle.makeChoices('move 1', 'move 1');
+    assert.equal(a.getActionSpeed(), 296);
+    assert.equal(d.hp, 38);
+    const attacker = {...combatant(a), item: undefined};
+    const input = {attacker, defender: combatant(d), move: 'Gyro Ball', attackerAbilityOn: true};
+    const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.deepEqual([hit.minimum, hit.maximum], [82, 98]);
+});
+const spikedBall = {...gyroBall, ivs: {}, item: 'Rocky Helmet', nature: 'Relaxed', evs: {hp: 252, def: 252}};
+for (const ability of ['Unburden', 'Limber']) {
+    const bird = {...hawlucha, ability, item: 'Sitrus Berry', moves: ['Flying Press']};
+    turn(spikedBall, bird, (battle, a, d) => {
+        d.hp = 160;
+        battle.actions.runMove('Flying Press', d, 1);
+        const active = ability === 'Unburden';
+        assert.equal(d.hp, 185);
+        assert.equal(d.getActionSpeed(), active ? 736 : 368);
+        const defender = {...combatant(d), item: undefined};
+        const input = {attacker: combatant(a), defender, move: 'Gyro Ball', defenderAbilityOn: active};
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        assert.deepEqual([hit.minimum, hit.maximum], active ? [187, 222] : [111, 132]);
+        battle.actions.runMove('Gyro Ball', a, 1);
+        assert.equal(d.hp === 0, active);
+    });
+}
+console.log('Unburden changed Gyro Ball after item loss on either side');

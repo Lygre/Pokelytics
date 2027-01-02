@@ -60,6 +60,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     var statLoweredEarlier = false
     var opponentDamagedEarlier = false
     var attackerAbilityOn = false
+    var defenderAbilityOn = false
     var attackerCharged = false
     let priority: Int?
     public let hits: Int?
