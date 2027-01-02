@@ -619,6 +619,26 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(giant, foe, .pass, reply: true, conditions: c)
     }
 
+    func testForceOutOnlyNeedsReviewWhenItCanChangeTheAnswer() throws {
+        let shark = PokemonSet(species: "Garchomp", ability: "Rough Skin", nature: "Jolly",
+                               evs: physical, moves: ["Dragon Tail"])
+        let dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Tail"])
+        try verify(dragon, shark, .fail, reply: true) // Even without a switch, the reply falls short.
+        var c = MatchupConditions()
+        c.opponent.hp = 50
+        try verify(dragon, shark, .review, reply: true, conditions: c)
+        c.own.alliesFainted = 5
+        try verify(dragon, shark, .pass, reply: true, conditions: c)
+        c.own.alliesFainted = 0
+        let dog = PokemonSet(species: "Mabosstiff", ability: "Guard Dog", nature: "Jolly",
+                             evs: physical, moves: ["Crunch"])
+        let squid = PokemonSet(species: "Malamar", ability: "Suction Cups", nature: "Jolly",
+                               evs: physical, moves: ["Psycho Cut"])
+        try verify(dog, shark, .pass, reply: true, conditions: c)
+        try verify(squid, shark, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

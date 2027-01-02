@@ -104,17 +104,26 @@ extension MatchupEvaluator {
         }
     }
 
-    // Successful Fake Out and Upper Hand hits always flinch unless the
-    // attack loses its secondary effect or the target prevents it.
-    private func flinches(_ target: PokemonSet, from source: PokemonSet) -> Bool {
+    private enum Interruption { case flinch, possibleSwitch }
+
+    private func interruption(after move: String, from source: PokemonSet, against target: PokemonSet,
+                              alliesFainted: Int) -> Interruption? {
+        guard ["fakeout", "upperhand", "dragontail", "circlethrow"].contains(move) else { return nil }
         let attacker = orderAbilityActive(source, against: target, catalog: catalog)
             ? source.ability.map(catalog.resolve) : nil
         let defender = orderAbilityActive(target, against: source, catalog: catalog)
             ? target.ability.map(catalog.resolve) : nil
         let item = defender == "klutz" ? nil : target.item.map(catalog.resolve)
-        if attacker == "sheerforce" || item == "covertcloak" { return false }
         let bypass = ["moldbreaker", "turboblaze", "teravolt"].contains(attacker ?? "") && item != "abilityshield"
-        return bypass || (defender != "innerfocus" && defender != "shielddust")
+        let ability = bypass ? nil : defender
+        if move == "fakeout" || move == "upperhand" {
+            if attacker == "sheerforce" || item == "covertcloak" || ability == "innerfocus" || ability == "shielddust" {
+                return nil
+            }
+            return .flinch
+        }
+        if alliesFainted == 5 || ability == "guarddog" || ability == "suctioncups" { return nil }
+        return .possibleSwitch
     }
 
     private struct Reply {
@@ -146,6 +155,7 @@ extension MatchupEvaluator {
         var positions = [Reply(set: set, conditions: conditions)]
         var incoming: DamageRange?
         var statLowered = false
+        var possibleSwitch: String?
         if rule.standard == .surviveKO {
             do {
                 var request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
@@ -176,11 +186,12 @@ extension MatchupEvaluator {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
                 }
                 if hit.maximum > 0 {
-                    if ["fakeout", "upperhand"].contains(move), flinches(set, from: foe) {
+                    switch interruption(after: move, from: foe, against: set, alliesFainted: conditions.own.alliesFainted) {
+                    case .flinch:
                         return CheckEvidence(.fail, details + [request.move + " prevents the reply by flinching the target."])
-                    }
-                    if ["dragontail", "circlethrow"].contains(move) {
-                        return .review(prefix + "Check whether \(request.move) forces a switch before the reply.")
+                    case .possibleSwitch:
+                        possibleSwitch = request.move
+                    case nil: break
                     }
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts,
                                          lowered: &statLowered, details: &details)
@@ -234,7 +245,13 @@ extension MatchupEvaluator {
                 if hit.status == .fail { break }
             }
             let result = CheckEvidence.all(checks)
-            if result.status == .pass { return CheckEvidence(.pass, details + result.lines) }
+            // Being forced out cannot rescue a reply that already falls short.
+            if result.status == .pass {
+                if let move = possibleSwitch {
+                    return CheckEvidence(.review, details + ["Check whether \(move) forces a switch before the reply."])
+                }
+                return CheckEvidence(.pass, details + result.lines)
+            }
             possible.append(result)
         }
         if let uncertain = possible.first(where: { $0.status == .review }) {
