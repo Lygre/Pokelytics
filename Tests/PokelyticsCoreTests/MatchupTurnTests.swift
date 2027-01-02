@@ -417,6 +417,24 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(fire, foe, .pass, reply: true, conditions: c)
     }
 
+    func testFalseSwipeCannotRemoveTheLastHPOrConsumeFocusSash() throws {
+        let fighter = PokemonSet(species: "Breloom", ability: "Technician", nature: "Jolly",
+                                 evs: physical, moves: ["False Swipe"])
+        let rabbit = PokemonSet(species: "Azumarill", item: "Focus Sash", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252), moves: ["Play Rough"])
+        for hp in [10, 1] {
+            var c = MatchupConditions()
+            c.opponent.hp = hp
+            try verify(fighter, rabbit, .fail, conditions: c)
+            let result = try incoming(rabbit, fighter, hp: hp, expected: .pass)
+            XCTAssertTrue(result.details.joined().contains("1–1 HP"), "\(result.details)")
+            XCTAssertFalse(result.details.joined().contains("consumed"))
+        }
+        var lethal = fighter
+        lethal.moves = ["Mach Punch"]
+        _ = try incoming(rabbit, lethal, hp: 10, expected: .fail)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

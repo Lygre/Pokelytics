@@ -397,3 +397,17 @@ turn(specter, eruption, (battle, a, d) => {
     assert.deepEqual(new Set(result.outcomes.map(o => o.hp)), new Set(points.keys()));
 });
 console.log('All attainable HP totals matched around the Blaze threshold');
+
+for (const hp of [10, 1]) {
+    const breloom = {...physical, species: 'Breloom', ability: 'Technician', moves: ['False Swipe']};
+    turn(breloom, {...rabbit, item: 'Focus Sash'}, (battle, a, d) => {
+        d.hp = hp;
+        const input = {attacker: combatant(a), defender: combatant(d), move: 'False Swipe'};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove('False Swipe', a, 1);
+        assert.equal(d.hp, 1);
+        assert.equal(d.item, 'focussash');
+        assert.deepEqual([range.minimum, range.maximum], [hp - 1, hp - 1]);
+    });
+}
+console.log('False Swipe preserved the final HP at 10 and 1 HP');

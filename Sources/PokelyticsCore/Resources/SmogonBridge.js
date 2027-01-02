@@ -117,7 +117,11 @@ function matchupRange(json) {
     const survives = d.curHP() === d.maxHP() && (contactHits ?? move.hits) === 1 &&
         (dItem === 'Focus Sash' ||
          result.defender.ability === 'Sturdy');
-    const cap = survives ? d.curHP() - 1 : Infinity;
+    // False Swipe caps damage before Sturdy and Focus Sash and applies
+    // even to an already injured target.
+    const nonlethal = data.name === 'False Swipe';
+    const cap = survives || nonlethal ? d.curHP() - 1 : Infinity;
+    const protectedHit = hi > cap && !nonlethal;
     // Keep the actual single-hit rolls for HP-dependent replies. A held
     // berry can trigger on only part of the range. Never flatten hit arrays.
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
@@ -141,7 +145,7 @@ function matchupRange(json) {
         flatCost = Math.max(1, Math.floor(a.maxHP() / 2));
     }
     let outcomes, consumedItem;
-    const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && hi > cap;
+    const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && protectedHit;
     const balloon = dItem === 'Air Balloon' && hi > 0;
     if (berry || flatCost || fraction || sash || balloon || input.hpDependentReply) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
@@ -150,7 +154,7 @@ function matchupRange(json) {
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
-                           hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits,
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, attackerType, absorbedBy});
 }
 
