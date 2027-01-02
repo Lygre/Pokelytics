@@ -1256,6 +1256,37 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(slow, foe, .pass, reply: true, conditions: c)
     }
 
+    func testGooeyLowersTheAttackersSpeedBeforeGyroBallUnlessContactIsAvoided() throws {
+        let slug = PokemonSet(species: "Goodra-Hisui", ability: "Gooey", nature: "Brave",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Gyro Ball"])
+        var foe = PokemonSet(species: "Weavile", ability: "Pressure", nature: "Jolly",
+                             evs: physical, moves: ["Ice Spinner"])
+        let slowed = try verify(slug, foe, .fail, reply: true)
+        XCTAssertTrue(slowed.details.joined().contains("198–234"), "\(slowed.details)")
+        for item in ["Protective Pads", "Clear Amulet"] {
+            foe.item = item
+            let full = try verify(slug, foe, .pass, reply: true)
+            XCTAssertTrue(full.details.joined().contains("294–348"))
+        }
+    }
+
+    func testLingeringAromaReplacesMultiscaleOnlyAfterUnprotectedContact() throws {
+        let boar = PokemonSet(species: "Oinkologne", ability: "Lingering Aroma", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Body Slam"])
+        var dragon = PokemonSet(species: "Dragonite", ability: "Multiscale", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Claw"])
+        var c = MatchupConditions()
+        c.own.boosts.atk = 4
+        try verify(boar, dragon, .pass, reply: true, conditions: c)
+        for item in ["Protective Pads", "Ability Shield"] {
+            dragon.item = item
+            try verify(boar, dragon, .fail, reply: true, conditions: c)
+        }
+        dragon.item = nil
+        dragon.moves = ["Earthquake"]
+        try verify(boar, dragon, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

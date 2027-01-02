@@ -119,22 +119,31 @@ extension MatchupEvaluator {
 
     // The attacker's new Speed is part of a Gyro Ball or Electro Ball reply.
     // Sheer Force suppresses secondary boosts but not a primary self change.
-    private func applyAttackerStages(after request: DamageRequest, boosts: inout Stats, details: inout [String]) throws {
+    private func applyAttackerStages(after request: DamageRequest, hit: DamageRange, boosts: inout Stats,
+                                     details: inout [String]) throws {
         let move = catalog.resolve(request.move)
         let active = request.defender.ability != "Neutralizing Gas" || request.attacker.item == "Ability Shield"
-        let ability = active ? catalog.resolve(request.attacker.ability) : ""
+        let ability = active ? catalog.resolve(hit.attackerAbility ?? request.attacker.ability) : ""
+        let before = boosts
+        if let change = hit.attackerSpeedChange {
+            boosts.spe = min(6, max(-6, boosts.spe + change))
+            let lost = max(0, before.spe - boosts.spe)
+            if ability == "defiant" { boosts.atk = min(6, boosts.atk + 2 * lost) }
+            if ability == "competitive" { boosts.spa = min(6, boosts.spa + 2 * lost) }
+            if lost > 0 && ["White Herb", "Eject Pack"].contains(request.attacker.item ?? "") {
+                throw DamageIssue("Check the opponent’s item after contact.")
+            }
+        }
         let speed: Int
         switch move {
         case "aquastep", "aurawheel", "esperwing", "flamecharge", "rapidspin", "trailblaze":
-            if ability == "sheerforce" { return }
-            speed = 1
+            speed = ability == "sheerforce" ? 0 : 1
         case "scaleshot": speed = 1
         case "hammerarm", "icehammer": speed = -1
         case "spinout": speed = -2
-        default: return
+        default: speed = 0
         }
         let factor = ability == "contrary" ? -1 : ability == "simple" ? 2 : 1
-        let before = boosts
         if move == "scaleshot" { boosts.def = min(6, max(-6, boosts.def - factor)) }
         boosts.spe = min(6, max(-6, boosts.spe + speed * factor))
         if (boosts.def < before.def || boosts.spe < before.spe), ability != "klutz",
@@ -234,6 +243,9 @@ extension MatchupEvaluator {
                 if let type = hit.attackerType {
                     details.append("\(name(foe)) became \(type) before the reply.")
                 }
+                if let ability = hit.attackerAbility {
+                    details.append("\(name(foe)) gained \(ability) on contact.")
+                }
                 if let status = hit.statusAfterHit {
                     conditions.own.paralyzed = status == "par"
                     conditions.own.status = conditions.own.paralyzed ? "" : status
@@ -260,7 +272,7 @@ extension MatchupEvaluator {
                     }
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts,
                                          lowered: &statLowered, details: &details)
-                    try applyAttackerStages(after: request, boosts: &conditions.opponent.boosts, details: &details)
+                    try applyAttackerStages(after: request, hit: hit, boosts: &conditions.opponent.boosts, details: &details)
                     // Seed Sower triggers on the damaging hit, before Ice Spinner clears terrain.
                     switch hit.fieldChange {
                     case .grassyTerrain:
@@ -423,6 +435,7 @@ extension MatchupEvaluator {
             var request = try DamageRequest(attacker: set, defender: foe, move: move, conditions: conditions,
                                             incoming: false, catalog: catalog)
             request.defenderType = hit?.attackerType
+            request.defenderAbility = hit?.attackerAbility
             request.damagedEarlier = (hit?.minimum ?? 0) > 0
             request.actedAfterOpponent = hit != nil
             request.statLoweredEarlier = statLowered

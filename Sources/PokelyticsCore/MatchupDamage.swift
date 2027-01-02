@@ -53,6 +53,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     public let move, weather, terrain: String
     // Transient type for a return hit. The saved opponent stays unchanged.
     var defenderType: String?
+    var defenderAbility: String?
     var forReply = false
     var hpDependentReply = false
     var damagedEarlier = false
@@ -137,6 +138,8 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let statusAfterHit: String?
     let fieldChange: FieldChange?
     let attackerType: String?
+    let attackerAbility: String?
+    let attackerSpeedChange: Int?
     let absorbedBy: String?
     let attackerHurt: Bool?
 
@@ -157,6 +160,8 @@ public struct DamageRange: Codable, Equatable, Sendable {
         statusAfterHit = nil
         fieldChange = nil
         attackerType = nil
+        attackerAbility = nil
+        attackerSpeedChange = nil
         absorbedBy = nil
         attackerHurt = nil
     }

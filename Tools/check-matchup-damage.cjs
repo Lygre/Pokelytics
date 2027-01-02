@@ -896,3 +896,23 @@ for (const item of ['Throat Spray', 'Normal Gem', 'Shell Bell']) {
     }
 }
 console.log('Throat Spray, Normal Gem and Shell Bell matched both Showdown damage extremes');
+
+const stickySlug = {species: 'Goodra-Hisui', nature: 'Brave', ability: 'Gooey',
+    evs: {hp: 252, atk: 252}, moves: ['Gyro Ball']};
+const aromaBoar = {...statusFighter, species: 'Oinkologne', ability: 'Lingering Aroma', moves: ['Body Slam']};
+for (const [user, source, items] of [
+    [stickySlug, {...shard, moves: ['Ice Spinner']}, ['', 'Protective Pads', 'Clear Amulet']],
+    [aromaBoar, {...physical, species: 'Dragonite', ability: 'Multiscale', moves: ['Dragon Claw']},
+        ['', 'Protective Pads', 'Ability Shield']],
+]) {
+    for (const item of items) {
+        turn(user, {...source, item}, (battle, a, d) => {
+            const input = {attacker: combatant(d), defender: combatant(a), move: source.moves[0], forReply: true};
+            battle.actions.runMove(source.moves[0], d, 1);
+            const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+            assert.equal(hit.attackerSpeedChange ?? 0, d.boosts.spe, user.ability);
+            assert.equal(hit.attackerAbility ?? source.ability, d.getAbility().name, user.ability);
+        });
+    }
+}
+console.log('Gooey and Lingering Aroma matched Showdown with and without protective items');

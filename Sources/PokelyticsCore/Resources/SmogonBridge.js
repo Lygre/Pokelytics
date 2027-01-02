@@ -10,7 +10,7 @@ function matchupRange(json) {
         if (!value) throw Error("Unrecognized calculator input: " + name);
         return value;
     }
-    function build(set, currentType, abilityOn = false) {
+    function build(set, currentType, abilityOn = false, currentAbility) {
         const side = set.side;
         // The input describes the starting form. The calculator applies
         // the one-stage boost itself when given the transformed ability.
@@ -21,7 +21,7 @@ function matchupRange(json) {
         const options = {
             level: set.level, nature: lookup(gen.natures, set.nature).name,
             item: set.item ? lookup(gen.items, set.item).name : undefined,
-            ability: lookup(gen.abilities, mask ? 'Embody Aspect (' + mask + ')' : set.ability).name,
+            ability: lookup(gen.abilities, currentAbility || (mask ? 'Embody Aspect (' + mask + ')' : set.ability)).name,
             abilityOn,
             gender: set.gender, evs: set.evs, ivs: set.ivs, boosts: side.boosts,
             status: side.paralyzed ? 'par' : side.status, curHP: side.hp,
@@ -40,7 +40,7 @@ function matchupRange(json) {
         return pokemon;
     }
     const a = build(input.attacker, undefined, input.attackerAbilityOn);
-    const d = build(input.defender, input.defenderType, input.defenderAbilityOn);
+    const d = build(input.defender, input.defenderType, input.defenderAbilityOn, input.defenderAbility);
     const data = lookup(gen.moves, input.move);
     if (data.category === 'Status') throw Error("Choose a damaging move.");
     const shock = data.name === 'Double Shock';
@@ -101,9 +101,9 @@ function matchupRange(json) {
     // Iron Barbs stack with Rocky Helmet, rounding independently.
     let attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
         ? result.move.type : undefined;
-    const contact = move.flags.contact && !['Long Reach', 'Magic Guard'].includes(aAbility)
+    const contact = move.flags.contact && aAbility !== 'Long Reach'
         && aItem !== 'Protective Pads' && !(move.flags.punch && aItem === 'Punching Glove');
-    const recoil = contact ?
+    const recoil = contact && aAbility !== 'Magic Guard' ?
         (['Rough Skin', 'Iron Barbs'].includes(dAbility) ? Math.max(1, Math.floor(a.maxHP() / 8)) : 0)
         + (dItem === 'Rocky Helmet' ? Math.max(1, Math.floor(a.maxHP() / 6)) : 0) : 0;
     let limitedHits;
@@ -121,6 +121,8 @@ function matchupRange(json) {
         attackerType = a.types.find(type => type !== 'Electric');
     }
     const reaction = hitReaction(result, hi, limitedHits ?? move.hits, d.maxHP());
+    const touching = contact && hi > 0 && (input.forReply || move.hits > 1)
+        ? contactEffect(aAbility, dAbility, aItem, limitedHits ?? move.hits) : {};
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     if (halfHP && hi > 0) {
         lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
@@ -143,7 +145,7 @@ function matchupRange(json) {
     if (slowUser || slowTarget) {
         if (move.hits > 1) throw Error('Check the Slow Start timer before a multi-hit attack.');
         const users = slowUser ? [a, build(input.attacker, undefined, true)] : [a];
-        const targets = slowTarget ? [d, build(input.defender, input.defenderType, true)] : [d];
+        const targets = slowTarget ? [d, build(input.defender, input.defenderType, true, input.defenderAbility)] : [d];
         for (const user of users) for (const target of targets) {
             if (user === a && target === d) continue;
             for (const variant of [move, ...alternatives]) include(calc.calculate(gen, user, target, variant, field));
@@ -215,7 +217,23 @@ function matchupRange(json) {
                            attackerItemBoost: spray ? itemBoost('spa', aAbility, false) : attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
                            statusAfterHit: status.value, charged: reaction.charged,
-                           fieldChange: reaction.fieldChange, attackerHurt: !!(flatCost || fraction)});
+                           fieldChange: reaction.fieldChange, ...touching, attackerHurt: !!(flatCost || fraction)});
+}
+
+function contactEffect(source, ability, item, hits) {
+    if (ability === 'Gooey' || ability === 'Tangling Hair') {
+        if (item === 'Clear Amulet' || ['Clear Body', 'White Smoke', 'Full Metal Body'].includes(source)) return {};
+        if (source === 'Mirror Armor') throw Error('Check the reflected Speed change after contact.');
+        const change = source === 'Contrary' ? 1 : source === 'Simple' ? -2 : -1;
+        return {attackerSpeedChange: hits * change};
+    }
+    if (ability === 'Lingering Aroma' && item !== 'Ability Shield' &&
+        !['Lingering Aroma', 'Battle Bond', 'Comatose', 'Disguise', 'Gulp Missile',
+          'Ice Face', 'Shields Down', 'Zero to Hero'].includes(source)) {
+        if (hits > 1) throw Error('Check the change of ability between hits.');
+        return {attackerAbility: 'Lingering Aroma'};
+    }
+    return {};
 }
 
 // Only deterministic changes on a successful hit. An empty string means
