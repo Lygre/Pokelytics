@@ -19,6 +19,10 @@ func decision(_ id: String, _ x: Exact) -> JSON {
         x.loss(id) == 0 ? "optimumReachable" : "irreversibleLoss"]
 }
 
+func projectionSpeeds(_ team: Team, catalog: Catalog) -> [Int] {
+    team.members.compactMap { SpeedAnalyzer.defaultLine(set: $0.set, catalog: catalog).effective }.sorted(by: >)
+}
+
 /// An all-pairs test on small pools checks vector membership including ties.
 /// The four absolute axes are derived from expanded evidence again on diagnostic runs.
 func projection(_ pool: AdaptivePool, team: Team, catalog: Catalog, expand: Bool) throws -> JSON {
@@ -32,7 +36,7 @@ func projection(_ pool: AdaptivePool, team: Team, catalog: Catalog, expand: Bool
         if expand {
             let t = try pool.proposed(row, team: team, catalog: catalog)
             let snapshot = TeamAnalyzer.analyze(t, catalog: catalog)
-            let speeds = t.members.compactMap { SpeedAnalyzer.line(set: $0.set, catalog: catalog).effective }.sorted(by: >)
+            let speeds = projectionSpeeds(t, catalog: catalog)
             let expected = axes.compactMap { axis -> Int? in
                 switch axis {
                 case .defense: return -snapshot.defense.values.reduce(0) { $0 + $1.risk }

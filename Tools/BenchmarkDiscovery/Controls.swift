@@ -92,6 +92,11 @@ extension Lab {
     }
 
     func controls(_ ids: Set<String>) throws {
+        // Booster Energy can invert a pair's order in battle. The planner
+        // projects the second-fastest unactivated member of the roster.
+        let sample = appended(Team(), ["dragapult-specs", "irontreads-lead"])
+        try check(projectionSpeeds(sample, catalog: catalog) == [421, 342],
+                  "plan projection must rank Iron Treads without activating Booster Energy")
         let first = "core-core-utility-b"
         let rows = fixtures.filter { ids.isEmpty || ids.contains($0.id) }
         try check(!rows.isEmpty && (ids.isEmpty || rows.count == ids.count), "unknown control ID")
