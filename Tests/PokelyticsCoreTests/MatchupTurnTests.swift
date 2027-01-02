@@ -1113,6 +1113,47 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(bird, dragon, .fail, reply: true, conditions: c)
     }
 
+    func testSpitUpSurvivalIncludesOneToThreeStockpiles() throws {
+        let defender = PokemonSet(species: "Slowbro", ability: "Regenerator", nature: "Modest",
+                                  evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        let foe = PokemonSet(species: "Drifblim", ability: "Unburden", nature: "Modest",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Spit Up", "Stockpile"])
+        let hit = try incoming(defender, foe, expected: .fail)
+        XCTAssertTrue(hit.details.joined().contains("113–395"), "\(hit.details)")
+        var c = MatchupConditions()
+        c.own.boosts.spd = 1
+        // The number of defensive stages to remove after Spit Up is unknown.
+        try verify(defender, foe, .review, reply: true, conditions: c)
+    }
+
+    func testAuraWheelRequiresMorpekoEvenWhenSmeargleKnowsIt() throws {
+        let defender = PokemonSet(species: "Slowbro", ability: "Regenerator", nature: "Modest",
+                                  evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        var c = MatchupConditions()
+        c.opponent.hp = 40
+        let painter = PokemonSet(species: "Smeargle", ability: "Own Tempo", nature: "Jolly",
+                                 evs: physical, moves: ["Aura Wheel"])
+        try verify(painter, defender, .fail, conditions: c)
+        try incoming(defender, painter, hp: 40, expected: .pass)
+        let rodent = PokemonSet(species: "Morpeko", ability: "Hunger Switch", nature: "Jolly",
+                                evs: physical, moves: ["Aura Wheel"])
+        try verify(rodent, defender, .pass, conditions: c)
+    }
+
+    func testUproarWakesASleepingResponderOnlyWhenItConnects() throws {
+        let fighter = PokemonSet(species: "Conkeldurr", ability: "Guts", nature: "Adamant",
+                                 evs: Stats(hp: 252, atk: 252), moves: ["Stone Edge"])
+        let ghost = PokemonSet(species: "Gengar", ability: "Cursed Body", nature: "Timid",
+                               evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let foe = PokemonSet(species: "Azelf", ability: "Levitate", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Uproar"])
+        var c = MatchupConditions()
+        c.own.status = "slp"
+        c.opponent.hp = 75
+        try verify(fighter, foe, .pass, reply: true, conditions: c)
+        try verify(ghost, foe, .review, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

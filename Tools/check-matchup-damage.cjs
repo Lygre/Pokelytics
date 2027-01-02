@@ -808,3 +808,42 @@ for (const [user, move] of [[{...crab, item: 'Sitrus Berry'}, 'Outrage'], [crab,
     }
 }
 console.log('Anger Shell and Berserk activated on the same rolls as Showdown');
+
+const stockpiler = {species: 'Drifblim', ability: 'Unburden', nature: 'Modest',
+    evs: {spa: 252, spe: 252}, moves: ['Stockpile', 'Spit Up']};
+const slowTarget = reactionSet('Slowbro', 'Regenerator', 'Surf');
+turn(stockpiler, slowTarget, (battle, a, d) => {
+    const input = {attacker: combatant(a), defender: combatant(d), move: 'Spit Up'};
+    const rolls = new Set();
+    for (let layers = 1; layers <= 3; ++layers) {
+        battle.actions.runMove('Stockpile', a, 1);
+        assert.equal(a.volatiles.stockpile.layers, layers);
+        for (let roll = 0; roll < 16; ++roll) {
+            const move = battle.dex.getActiveMove('Spit Up');
+            move.willCrit = false;
+            battle.randomizer = value => Math.floor(value * (100 - roll) / 100);
+            rolls.add(battle.actions.getDamage(a, d, move, true));
+        }
+    }
+    const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.deepEqual(hit.rolls, [...rolls].sort((x, y) => x - y));
+});
+for (const [species, ability] of [['Smeargle', 'Own Tempo'], ['Morpeko', 'Hunger Switch']]) {
+    turn({...physical, species, ability, moves: ['Aura Wheel']}, slowTarget, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move: 'Aura Wheel'};
+        battle.actions.runMove('Aura Wheel', a, 1);
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        assert.equal(hit.minimum > 0, d.hp < d.maxhp);
+    });
+}
+turn(statusFighter, reactionSet('Azelf', 'Levitate', 'Uproar'), (battle, a, d) => {
+    a.setStatus('slp');
+    const defender = combatant(a);
+    defender.side.status = a.status;
+    const input = {attacker: combatant(d), defender, move: 'Uproar', forReply: true};
+    battle.actions.runMove('Uproar', d, 1);
+    const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.equal(a.status, '');
+    assert.equal(hit.statusAfterHit, a.status);
+});
+console.log('Spit Up layers, Aura Wheel users and Uproar matched Showdown');

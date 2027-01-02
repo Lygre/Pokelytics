@@ -280,7 +280,7 @@ extension MatchupEvaluator {
                 // the return hit. Do not invent a post-hit state in these cases.
                 if hit.maximum > 0 && (["knockoff", "trick", "switcheroo", "uturn", "voltswitch", "flipturn",
                                         "closecombat", "headlongrush", "superpower", "makeitrain",
-                                        "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(move)
+                                        "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash", "spitup"].contains(move)
                     || ["weaknesspolicy", "ejectbutton", "redcard"].contains(set.item.map(catalog.resolve) ?? "")
                     || ["stamina", "weakarmor", "angerpoint", "emergencyexit", "wimpout"].contains(catalog.resolve(request.defender.ability))) {
                     return .review(prefix + "Check the change of state before the reply.")

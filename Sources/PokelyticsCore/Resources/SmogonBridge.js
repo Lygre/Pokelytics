@@ -46,7 +46,10 @@ function matchupRange(json) {
     const shock = data.name === 'Double Shock';
     // This check uses current typing, even though a Tera user can still
     // receive the original type's STAB on ordinary attacks.
-    if (shock && !a.hasType('Electric')) {
+    const form = calc.toID(input.attacker.species);
+    if ((shock && !a.hasType('Electric')) ||
+        (data.name === 'Aura Wheel' && !['morpeko', 'morpekohangry'].includes(form)) ||
+        (data.name === 'Hyperspace Fury' && form !== 'hoopaunbound')) {
         return JSON.stringify({minimum: 0, maximum: 0, hp: d.curHP(), maxHP: d.maxHP(), protected: false});
     }
     if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
@@ -72,6 +75,7 @@ function matchupRange(json) {
     // calc from guessing Payback's order from Speed or reapplying a boost.
     const overrides = {};
     if (halfHP) overrides.basePower = 1;
+    if (data.name === 'Spit Up') overrides.basePower = 100;
     if (data.name === 'Avalanche' && input.damagedEarlier) overrides.basePower = 120;
     if (data.name === 'Payback') {
         overrides.name = 'Payback (resolved)';
@@ -211,6 +215,7 @@ function matchupRange(json) {
 function replyStatus(result, defender, source, ability, item) {
     const {name, type} = result.move;
     let current = defender.status;
+    if (current === 'slp' && name === 'Uproar') return {value: ''};
     if (current === 'frz' && (type === 'Fire' ||
         ['Hydro Steam', 'Matcha Gotcha', 'Scald', 'Scorching Sands', 'Steam Eruption'].includes(name))) {
         current = '';
@@ -309,6 +314,7 @@ function matchupHits(data, hint, ability, item) {
 function additionalPowers(name, input) {
     switch (name) {
     case 'Fickle Beam': return [160];
+    case 'Spit Up': return [200, 300];
     case 'Stomping Tantrum': case 'Temper Flare': return [150];
     case 'Fury Cutter': return [80, 160];
     case 'Echoed Voice': return [80, 120, 160, 200];
