@@ -127,21 +127,24 @@ extension MatchupEvaluator {
         let prefix = name(set) + " · "
         var details = [String]()
         var positions = [Reply(set: set, conditions: conditions)]
-        var foeType: String?
+        var incoming: DamageRange?
         if rule.standard == .surviveKO {
             do {
                 var request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
                                                 conditions: conditions, incoming: true, catalog: catalog)
                 request.forReply = true
                 let hit = try damage.range(request)
+                incoming = hit
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
                 if hit.outcomes?.contains(where: { $0.attackerHP == 0 }) == true {
                     return .review(prefix + "The opponent can faint before the reply.")
                 }
                 if let type = hit.attackerType {
-                    foeType = type
                     details.append("\(name(foe)) became \(type) before the reply.")
+                }
+                if let ability = hit.absorbedBy {
+                    details.append("\(ability) activated before the reply.")
                 }
                 if hit.maximum > 0, drainingAttacks.contains(catalog.resolve(rule.incomingMove)),
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
@@ -149,6 +152,20 @@ extension MatchupEvaluator {
                 }
                 if hit.maximum > 0 {
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts, details: &details)
+                    if catalog.resolve(request.move) == "scaleshot" {
+                        let item = request.attacker.item.map(catalog.resolve)
+                        if item == "whiteherb" || item == "ejectpack" {
+                            return .review(prefix + "Check the opponent’s item after Scale Shot.")
+                        }
+                        let active = orderAbilityActive(foe, against: set, catalog: catalog)
+                        let ability = active ? catalog.resolve(request.attacker.ability) : ""
+                        let step = ability == "contrary" ? -1 : ability == "simple" ? 2 : 1
+                        var boosts = conditions.opponent.boosts
+                        boosts.def = min(6, max(-6, boosts.def - step))
+                        boosts.spe = min(6, max(-6, boosts.spe + step))
+                        conditions.opponent.boosts = boosts
+                        details.append("Scale Shot · opponent DEF \(boosts.def), SPE \(boosts.spe) before the reply.")
+                    }
                     if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(catalog.resolve(request.move)) {
                         details.append("\(request.move) removed \(conditions.terrain) Terrain before the reply.")
                         conditions.terrain = ""
@@ -177,7 +194,7 @@ extension MatchupEvaluator {
             }
             var seen = Set<MatchupStatus>()
             for position in positions {
-                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions, foeType: foeType)
+                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions, after: incoming)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }
@@ -275,7 +292,7 @@ extension MatchupEvaluator {
     }
 
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
-                          conditions: MatchupConditions, foeType: String? = nil) -> CheckEvidence {
+                          conditions: MatchupConditions, after hit: DamageRange? = nil) -> CheckEvidence {
         let id = catalog.resolve(move)
         guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
@@ -284,7 +301,9 @@ extension MatchupEvaluator {
         do {
             var request = try DamageRequest(attacker: set, defender: foe, move: move, conditions: conditions,
                                             incoming: false, catalog: catalog)
-            request.defenderType = foeType
+            request.defenderType = hit?.attackerType
+            request.damagedEarlier = (hit?.minimum ?? 0) > 0
+            request.attackerAbilityOn = hit?.absorbedBy == request.attacker.ability
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,
                 ["\(name(set))’s \(request.move) → \(name(foe)) · " + hit.display])

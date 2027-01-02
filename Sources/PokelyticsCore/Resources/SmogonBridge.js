@@ -10,12 +10,13 @@ function matchupRange(json) {
         if (!value) throw Error("Unrecognized calculator input: " + name);
         return value;
     }
-    function build(set, currentType) {
+    function build(set, currentType, abilityOn = false) {
         const side = set.side;
         const options = {
             level: set.level, nature: lookup(gen.natures, set.nature).name,
             item: set.item ? lookup(gen.items, set.item).name : undefined,
             ability: lookup(gen.abilities, set.ability).name,
+            abilityOn,
             gender: set.gender, evs: set.evs, ivs: set.ivs, boosts: side.boosts,
             status: side.paralyzed ? 'par' : side.status, curHP: side.hp,
             teraType: set.tera, alliesFainted: side.alliesFainted,
@@ -32,7 +33,7 @@ function matchupRange(json) {
         }
         return pokemon;
     }
-    const a = build(input.attacker), d = build(input.defender, input.defenderType);
+    const a = build(input.attacker, undefined, input.attackerAbilityOn), d = build(input.defender, input.defenderType);
     const data = lookup(gen.moves, input.move);
     if (data.category === 'Status') throw Error("Choose a damaging move.");
     if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
@@ -63,7 +64,8 @@ function matchupRange(json) {
     }
     // These moves have no ordinary base power. Run the normal immunity
     // checks with positive power before substituting their fixed damage.
-    const move = attack(halfHP ? {basePower: 1} : {});
+    const avalanche = data.name === 'Avalanche' && input.damagedEarlier;
+    const move = attack(halfHP ? {basePower: 1} : avalanche ? {basePower: 120} : {});
     function side(s) {
         return {isTailwind: s.tailwind, isReflect: s.reflect, isLightScreen: s.lightScreen};
     }
@@ -95,6 +97,8 @@ function matchupRange(json) {
         }
     }
     let [lo, hi] = result.range();
+    const absorbedBy = hi === 0 && result.move.type === 'Fire' && result.defender.ability === 'Flash Fire'
+        ? 'Flash Fire' : undefined;
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     if (halfHP && hi > 0) {
         lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
@@ -144,7 +148,7 @@ function matchupRange(json) {
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: hi > cap, rolls, contactHits,
-                           outcomes, consumedItem, attackerType});
+                           outcomes, consumedItem, attackerType, absorbedBy});
 }
 
 function recoveryBerry(item, ability, source, move, maxHP) {

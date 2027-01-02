@@ -54,6 +54,8 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     // Transient type for a return hit. The saved opponent stays unchanged.
     var defenderType: String?
     var forReply = false
+    var damagedEarlier = false
+    var attackerAbilityOn = false
     let priority: Int?
     public let hits: Int?
 
@@ -98,6 +100,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let outcomes: [Outcome]?
     let consumedItem: String?
     let attackerType: String?
+    let absorbedBy: String?
 
     public init(minimum: Int, maximum: Int, hp: Int, maxHP: Int, protected: Bool = false) {
         self.minimum = minimum
@@ -110,6 +113,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         outcomes = nil
         consumedItem = nil
         attackerType = nil
+        absorbedBy = nil
     }
     public var survives: Bool { outcomes?.allSatisfy { $0.hp > 0 } ?? (maximum < hp) }
     public var guaranteesKO: Bool { outcomes?.allSatisfy { $0.hp == 0 } ?? (minimum >= hp) }

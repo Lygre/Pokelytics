@@ -321,3 +321,34 @@ for (const [user, target] of [[fish, mushroom], [bird, armor], [armor, {...rabbi
     });
 }
 console.log('Rocky Helmet, Brave Bird and Life Orb matched HP on both sides');
+
+const hat = {...bird, species: 'Hatterene', ability: 'Magic Bounce', nature: 'Bold', moves: ['Mystical Fire']};
+turn(hat, {...armor, moves: ['Armor Cannon']}, (battle, a, d) => {
+    const input = {attacker: combatant(a), defender: combatant(d), move: 'Mystical Fire'};
+    const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    battle.actions.runMove('Mystical Fire', a, 1);
+    assert.ok(d.volatiles.flashfire);
+    assert.equal(range.absorbedBy, 'Flash Fire');
+    battle.actions.runMove('Armor Cannon', d, 1);
+    assert.equal(a.hp, 0);
+});
+turn({...shark, item: 'Loaded Dice', moves: ['Scale Shot']},
+    {...tusk, item: 'Booster Energy', moves: ['Headlong Rush']}, (battle, a, d) => {
+        battle.actions.runMove('Scale Shot', a, 1);
+        assert.equal(a.boosts.def, -1);
+        assert.equal(a.boosts.spe, 1);
+        battle.actions.runMove('Headlong Rush', d, 1);
+        assert.equal(a.hp, 0);
+    });
+const dozo = {species: 'Dondozo', ability: 'Unaware', nature: 'Careful', evs: {hp: 252, def: 4, spd: 252},
+    moves: ['Avalanche']};
+turn(shark, dozo, (battle, a, d) => {
+    const input = {attacker: combatant(d), defender: combatant(a), move: 'Avalanche'};
+    assert.ok(JSON.parse(context.matchupRange(JSON.stringify(input))).maximum < a.hp);
+    battle.actions.runMove('Earthquake', a, 1);
+    assert.ok(d.hp < d.maxhp);
+    assert.ok(JSON.parse(context.matchupRange(JSON.stringify({...input, damagedEarlier: true}))).minimum >= a.hp);
+    battle.actions.runMove('Avalanche', d, 1);
+    assert.equal(a.hp, 0);
+});
+console.log('Flash Fire, Scale Shot and Avalanche changed the reply');

@@ -313,6 +313,42 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(rabbit, clef, .pass, reply: true, conditions: c)
     }
 
+    func testFlashFireActivatesWhenTheIncomingMoveIsAbsorbed() throws {
+        let armor = PokemonSet(species: "Armarouge", item: "Life Orb", ability: "Flash Fire",
+                               nature: "Quiet", evs: Stats(hp: 252, spa: 252), moves: ["Armor Cannon"])
+        var hat = PokemonSet(species: "Hatterene", ability: "Magic Bounce", nature: "Bold",
+                             evs: Stats(hp: 252, def: 252, spd: 4), moves: ["Mystical Fire"])
+        let response = try verify(armor, hat, .pass, reply: true)
+        XCTAssertTrue(response.details.joined().contains("Flash Fire"))
+        hat.moves = ["Psyshock"]
+        try verify(armor, hat, .fail, reply: true)
+    }
+
+    func testScaleShotChangesTheAttackersDefenseBeforeTheReply() throws {
+        let tusk = PokemonSet(species: "Great Tusk", item: "Booster Energy", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Headlong Rush"])
+        var shark = PokemonSet(species: "Garchomp", item: "Loaded Dice", ability: "Rough Skin",
+                               nature: "Jolly", evs: physical, moves: ["Scale Shot"])
+        var c = MatchupConditions()
+        c.hits = 4
+        let hit = try verify(tusk, shark, .pass, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("DEF"))
+        shark.moves = ["Earthquake"]
+        try verify(tusk, shark, .fail, reply: true, conditions: c)
+    }
+
+    func testAvalancheDoublesOnlyAfterTakingDamage() throws {
+        let fish = PokemonSet(species: "Dondozo", ability: "Unaware", nature: "Careful",
+                              evs: Stats(hp: 252, def: 4, spd: 252), moves: ["Avalanche"])
+        let shark = PokemonSet(species: "Garchomp", ability: "Rough Skin", nature: "Jolly",
+                               evs: physical, moves: ["Earthquake"])
+        try verify(fish, shark, .pass, reply: true)
+        _ = try incoming(shark, fish, expected: .pass)
+        let bird = PokemonSet(species: "Articuno", ability: "Pressure", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Avalanche"])
+        try verify(bird, shark, .fail, reply: true)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
