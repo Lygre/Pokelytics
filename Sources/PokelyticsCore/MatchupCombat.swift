@@ -179,27 +179,30 @@ extension MatchupEvaluator {
 
     private struct Reply {
         var set: PokemonSet
+        var foe: PokemonSet
         var conditions: MatchupConditions
-        var foeConsumedItem = false
     }
 
     // Pair HP with the held item on each possible roll. A berry can heal
     // between two hits, well before the user has an opportunity to reply.
-    private func replies(_ set: PokemonSet, after hit: DamageRange, conditions: MatchupConditions) -> [Reply] {
+    private func replies(_ set: PokemonSet, foe: PokemonSet, after hit: DamageRange, conditions: MatchupConditions) -> [Reply] {
         let endpoints = hit.minimum == hit.maximum ? [hit.maximum] : [hit.maximum, hit.minimum]
         let outcomes = hit.outcomes ?? endpoints.map { DamageRange.Outcome(hp: hit.hp - $0, consumed: false) }
         return outcomes.map { outcome in
-            var position = Reply(set: set, conditions: conditions)
+            var position = Reply(set: set, foe: foe, conditions: conditions)
             position.conditions.own.hp = outcome.hp
             outcome.halfHPAbility?.apply(to: &position.conditions.own.boosts)
             if let hp = outcome.attackerHP { position.conditions.opponent.hp = hp }
-            position.foeConsumedItem = outcome.attackerConsumed == true
             if outcome.consumed {
                 position.set.item = nil
                 hit.itemBoost?.apply(to: &position.conditions.own.boosts)
             }
-            if position.foeConsumedItem {
+            if outcome.attackerConsumed == true {
+                position.foe.item = nil
                 hit.attackerItemBoost?.apply(to: &position.conditions.opponent.boosts)
+            }
+            if outcome.transferred == true {
+                swap(&position.set.item, &position.foe.item)
             }
             return position
         }
@@ -210,7 +213,7 @@ extension MatchupEvaluator {
         conditions.own.tera = false
         let prefix = name(set) + " · "
         var details = [String]()
-        var positions = [Reply(set: set, conditions: conditions)]
+        var positions = [Reply(set: set, foe: foe, conditions: conditions)]
         var incoming: DamageRange?
         var statLowered = false
         var possibleSwitch: String?
@@ -297,7 +300,10 @@ extension MatchupEvaluator {
                     || ["stamina", "weakarmor", "angerpoint", "emergencyexit", "wimpout"].contains(catalog.resolve(request.defender.ability))) {
                     return .review(prefix + "Check the change of state before the reply.")
                 }
-                positions = replies(set, after: hit, conditions: conditions)
+                if hit.outcomes?.contains(where: { $0.transferred == true }) == true {
+                    details.append("A held item can change hands before the reply.")
+                }
+                positions = replies(set, foe: foe, after: hit, conditions: conditions)
             } catch { return .review(prefix + error.localizedDescription) }
         }
         var possible = [CheckEvidence]()
@@ -311,12 +317,10 @@ extension MatchupEvaluator {
             }
             var seen = Set<MatchupStatus>()
             for position in positions {
-                var opponent = foe
-                if position.foeConsumedItem { opponent.item = nil }
-                let hit = knockout(position.set, opponent, move: move.id, conditions: position.conditions,
+                let hit = knockout(position.set, position.foe, move: move.id, conditions: position.conditions,
                                    after: incoming, statLowered: statLowered,
                                    lostItem: set.item != nil && position.set.item == nil,
-                                   foeLostItem: position.foeConsumedItem)
+                                   foeLostItem: foe.item != nil && position.foe.item == nil)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }

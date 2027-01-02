@@ -124,6 +124,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         let consumed: Bool
         var attackerHP: Int?
         var attackerConsumed: Bool?
+        var transferred: Bool?
         var halfHPAbility: HalfHPAbility?
     }
 

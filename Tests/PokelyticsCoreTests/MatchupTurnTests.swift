@@ -1287,6 +1287,61 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(boar, dragon, .fail, reply: true, conditions: c)
     }
 
+    func testThiefCovetAndMagicianTransferAnItemBeforeAcrobatics() throws {
+        var bird = acrobaticsUser
+        bird.item = "Leftovers"
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        for move in ["Thief", "Covet", "Flamethrower"] {
+            let magic = move == "Flamethrower"
+            var thief = PokemonSet(species: magic ? "Delphox" : "Ambipom",
+                                   ability: magic ? "Magician" : "Technician", nature: magic ? "Timid" : "Jolly",
+                                   evs: magic ? Stats(spa: 252, spe: 252) : physical, moves: [move])
+            try verify(bird, thief, .pass, reply: true, conditions: c)
+            thief.item = "Choice Scarf"
+            try verify(bird, thief, .fail, reply: true, conditions: c)
+        }
+        XCTAssertEqual(bird.item, "Leftovers")
+    }
+
+    func testStickyBarbTransfersOnContactOnlyToAnEmptySlot() throws {
+        var bird = acrobaticsUser
+        bird.item = "Sticky Barb"
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        var monkey = PokemonSet(species: "Ambipom", ability: "Technician", nature: "Jolly",
+                                evs: physical, moves: ["Fire Punch"])
+        try verify(bird, monkey, .pass, reply: true, conditions: c)
+        monkey.item = "Leftovers"
+        try verify(bird, monkey, .fail, reply: true, conditions: c)
+        monkey.item = nil
+        monkey.moves = ["Swift"]
+        try verify(bird, monkey, .fail, reply: true, conditions: c)
+    }
+
+    func testPickpocketTakesTheItemKnockOffWouldOtherwiseHit() throws {
+        var thief = PokemonSet(species: "Weavile", ability: "Pickpocket", nature: "Jolly",
+                               evs: physical, moves: ["Knock Off"])
+        let dragon = PokemonSet(species: "Dragonite", item: "Leftovers", ability: "Inner Focus",
+                                nature: "Jolly", evs: physical, moves: ["Dragon Claw"])
+        var c = MatchupConditions()
+        c.opponent.hp = 150
+        let result = try verify(thief, dragon, .fail, reply: true, conditions: c)
+        XCTAssertTrue(result.details.joined().contains("105–124"))
+        thief.item = "Leftovers"
+        try verify(thief, dragon, .pass, reply: true, conditions: c)
+    }
+
+    func testCovetCannotStealOnTheTurnItUsesNormalGem() throws {
+        var bird = acrobaticsUser
+        bird.item = "Leftovers"
+        let thief = PokemonSet(species: "Ambipom", item: "Normal Gem", ability: "Technician", nature: "Jolly",
+                               evs: physical, moves: ["Covet"])
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        try verify(bird, thief, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -201,11 +201,26 @@ function matchupRange(json) {
     const shellBell = secondary && aItem === 'Shell Bell';
     const spray = secondary && aItem === 'Throat Spray' && result.move.flags.sound;
     const spent = !!spray || (landed && aItem === 'Normal Gem' && result.move.type === 'Normal');
-    if (item || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply || spent || shellBell) {
+    const transfer = landed && itemTransfer(a, d, touching.attackerAbility || aAbility, dAbility, result.move, contact, secondary);
+    if (item || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply || spent || shellBell || transfer) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
         if (flatCost || fraction) attackerBerry = hpBerry(aItem, aAbility, dAbility, '', a.maxHP());
         outcomes = resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction,
             attackerBerry, threshold, spent, shellBell});
+        if (transfer) {
+            for (const state of outcomes) {
+                const held = state.attackerConsumed ? undefined : a.item;
+                const defending = state.consumed ? undefined : d.item;
+                if (transfer === 'take' ? (!defending || held) : (!held || defending)) continue;
+                const received = held || defending;
+                const receiver = held ? dAbility : aAbility;
+                const hp = held ? state.hp : state.attackerHP;
+                const maxHP = held ? d.maxHP() : a.maxHP();
+                const immediate = hpBerry(received, receiver, held ? aAbility : dAbility, '', maxHP);
+                if (immediate && hp <= immediate.threshold) throw Error('Check immediate use of the transferred berry.');
+                state.transferred = true;
+            }
+        }
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     if (reaction.heal) {
@@ -218,6 +233,25 @@ function matchupRange(json) {
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
                            statusAfterHit: status.value, charged: reaction.charged,
                            fieldChange: reaction.fieldChange, ...touching, attackerHurt: !!(flatCost || fraction)});
+}
+
+// Pickpocket checks the move's contact flag, even when Protective Pads
+// shield the attacker from the usual on-contact effects.
+function itemTransfer(a, d, source, ability, move, contact, secondary) {
+    function removable(pokemon, active) {
+        if (!pokemon.item || active === 'Sticky Hold') return false;
+        return !(pokemon.name.startsWith('Ogerpon') && pokemon.item.endsWith(' Mask'));
+    }
+    const steal = move.name === 'Thief' || move.name === 'Covet';
+    if (secondary && ability === 'Pickpocket' && move.flags.contact) {
+        if (steal || source === 'Magician') throw Error('Check the order of the item transfers.');
+        if (removable(a, source)) return 'give';
+    }
+    // The user is itemless now, but a gem still blocks theft this turn.
+    const gem = a.item === 'Normal Gem' && move.type === 'Normal' && source !== 'Klutz';
+    if ((!gem && (steal || (secondary && source === 'Magician'))) || (contact && d.item === 'Sticky Barb')) {
+        if (removable(d, ability)) return 'take';
+    }
 }
 
 function contactEffect(source, ability, item, hits) {

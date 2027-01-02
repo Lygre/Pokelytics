@@ -916,3 +916,39 @@ for (const [user, source, items] of [
     }
 }
 console.log('Gooey and Lingering Aroma matched Showdown with and without protective items');
+
+const monkey = {...physical, species: 'Ambipom', ability: 'Technician', moves: ['Thief']};
+const heldBird = {...itemBird, item: 'Leftovers'};
+const pocket = {...physical, species: 'Weavile', ability: 'Pickpocket', moves: ['Knock Off']};
+const claw = {...physical, species: 'Dragonite', ability: 'Inner Focus', item: 'Leftovers', moves: ['Dragon Claw']};
+for (const [user, source, moved] of [
+    [heldBird, monkey, true],
+    [heldBird, {...monkey, moves: ['Covet']}, true],
+    [heldBird, {...monkey, item: 'Choice Scarf'}, false],
+    [heldBird, {...pulseDuck, species: 'Delphox', ability: 'Magician', moves: ['Flamethrower']}, true],
+    [{...itemBird, item: 'Sticky Barb'}, {...monkey, moves: ['Fire Punch']}, true],
+    [{...itemBird, item: 'Sticky Barb'}, {...monkey, moves: ['Swift']}, false],
+    [{...physical, species: 'Muk', ability: 'Sticky Hold', item: 'Leftovers', moves: ['Knock Off']}, monkey, false],
+    [pocket, claw, true],
+    [pocket, {...claw, item: 'Protective Pads'}, true],
+    [{...pocket, item: 'Leftovers'}, claw, false],
+]) {
+    turn(user, source, (battle, a, d) => {
+        const input = {attacker: combatant(d), defender: combatant(a), move: source.moves[0], forReply: true};
+        const before = [a.item, d.item];
+        battle.actions.runMove(source.moves[0], d, 1);
+        assert.deepEqual([a.item, d.item], moved ? before.reverse() : before, source.moves[0]);
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        assert.equal(!!hit.outcomes?.every(o => o.transferred), moved, source.moves[0]);
+    });
+}
+console.log('10 held-item transfer scenarios matched Showdown');
+turn(heldBird, {...monkey, item: 'Normal Gem', moves: ['Covet']}, (battle, a, d) => {
+    const input = {attacker: combatant(d), defender: combatant(a), move: 'Covet', forReply: true};
+    battle.actions.runMove('Covet', d, 1);
+    assert.equal(a.item, 'leftovers');
+    assert.equal(d.item, '');
+    const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    assert.ok(hit.outcomes.every(o => o.attackerConsumed && !o.transferred));
+});
+console.log('Normal Gem prevented Covet theft on its activation turn');
