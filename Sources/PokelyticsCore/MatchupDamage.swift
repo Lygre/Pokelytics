@@ -91,6 +91,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         let hp: Int
         let consumed: Bool
         var attackerHP: Int?
+        var attackerConsumed: Bool?
     }
 
     public let minimum, maximum, hp, maxHP: Int

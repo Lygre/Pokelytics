@@ -349,6 +349,49 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(bird, shark, .fail, reply: true)
     }
 
+    func testHighJumpKickCrashesAgainstGhostBeforeTheReply() throws {
+        let ghost = PokemonSet(species: "Gholdengo", item: "Air Balloon", ability: "Good as Gold",
+                               nature: "Timid", evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let ace = PokemonSet(species: "Cinderace", item: "Choice Band", ability: "Libero",
+                             nature: "Jolly", evs: physical, moves: ["High Jump Kick"])
+        let hit = try verify(ghost, ace, .pass, reply: true)
+        XCTAssertTrue(hit.details.joined().contains("151/301 HP"), "\(hit.details)")
+    }
+
+    func testContactCanTriggerTheOpponentsBerryBeforeTheReply() throws {
+        let mushroom = PokemonSet(species: "Amoonguss", item: "Rocky Helmet", ability: "Regenerator",
+                                  nature: "Bold", evs: Stats(hp: 252, def: 252, spd: 4), moves: ["Sludge Bomb"])
+        var rabbit = PokemonSet(species: "Azumarill", item: "Sitrus Berry", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252, def: 4), moves: ["Play Rough"])
+        let full = try verify(mushroom, rabbit, .fail, reply: true)
+        XCTAssertTrue(full.details.joined().contains("337/404 HP"), "\(full.details)")
+        var c = MatchupConditions()
+        c.opponent.hp = 268
+        let healed = try verify(mushroom, rabbit, .fail, reply: true, conditions: c)
+        XCTAssertTrue(healed.details.joined().contains("302/404 HP"), "\(healed.details)")
+        rabbit.item = nil
+        try verify(mushroom, rabbit, .pass, reply: true, conditions: c)
+    }
+
+    func testFocusSashOnlyLeavesTheHolderOnALethalRollAndAirBalloonOnlyOnAHit() throws {
+        var bird = PokemonSet(species: "Hawlucha", item: "Focus Sash", ability: "Limber",
+                              nature: "Jolly", evs: physical, moves: ["Acrobatics"])
+        let fairy = PokemonSet(species: "Iron Valiant", item: "Choice Scarf", ability: "Quark Drive",
+                               nature: "Timid", evs: Stats(spa: 252, spe: 252), moves: ["Moonblast"])
+        var tusk = PokemonSet(species: "Great Tusk", item: "Choice Scarf", ability: "Protosynthesis",
+                              nature: "Jolly", evs: physical, moves: ["Iron Head"])
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        let sash = try verify(bird, fairy, .pass, reply: true, conditions: c)
+        XCTAssertTrue(sash.details.joined().contains("Focus Sash"))
+        try verify(bird, tusk, .fail, reply: true, conditions: c)
+        bird.item = "Air Balloon"
+        let balloon = try verify(bird, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(balloon.details.joined().contains("Air Balloon"))
+        tusk.moves = ["Earthquake"]
+        try verify(bird, tusk, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

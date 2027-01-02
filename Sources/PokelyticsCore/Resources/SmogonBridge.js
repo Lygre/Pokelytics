@@ -137,13 +137,16 @@ function matchupRange(json) {
         }
         if (data.mindBlownRecoil) flatCost += Math.round(a.maxHP() / 2);
         if (aAbility !== 'Rock Head') fraction = data.recoil;
-        if ((flatCost || fraction) && aItem?.endsWith(' Berry')) {
-            throw Error('Check the opponent’s berry after recoil.');
-        }
+    } else if (input.forReply && hi === 0 && data.hasCrashDamage && aAbility !== 'Magic Guard') {
+        flatCost = Math.max(1, Math.floor(a.maxHP() / 2));
     }
     let outcomes, consumedItem;
-    if (berry || flatCost || fraction) {
-        outcomes = resolveOutcomes(rolls ? [rolls] : raw, d.curHP(), d.maxHP(), berry, a.curHP() - flatCost, fraction);
+    const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && hi > cap;
+    const balloon = dItem === 'Air Balloon' && hi > 0;
+    if (berry || flatCost || fraction || sash || balloon) {
+        const hits = Array.isArray(raw[0]) ? raw : [raw];
+        const attackerBerry = (flatCost || fraction) && recoveryBerry(aItem, aAbility, dAbility, '', a.maxHP());
+        outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
@@ -171,8 +174,8 @@ function recoveryBerry(item, ability, source, move, maxHP) {
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining
 // only the extreme rolls misses berries that activate on part of the range.
-function resolveOutcomes(hits, initialHP, maxHP, berry, attackerHP, fraction) {
-    let states = [{hp: initialHP, consumed: false, attackerHP: Math.max(0, attackerHP)}];
+function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry}) {
+    let states = [{hp: d.curHP(), consumed: false}];
     if (fraction && hits.length !== 1) throw Error('Check the recoil between hits.');
     for (const hit of hits) {
         if (!Array.isArray(hit) || !hit.length || !hit.every(Number.isInteger)) {
@@ -180,14 +183,18 @@ function resolveOutcomes(hits, initialHP, maxHP, berry, attackerHP, fraction) {
         }
         const next = new Map(), rolls = new Set(hit);
         for (const state of states) {
-            for (const damage of rolls) {
-                let hp = Math.max(0, state.hp - damage);
+            for (const roll of rolls) {
+                const damage = Math.min(roll, cap, state.hp);
+                let hp = state.hp - damage;
                 const eat = berry && !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
-                if (eat) hp = Math.min(maxHP, hp + berry.amount);
-                const consumed = state.consumed || !!eat;
-                const recoil = fraction ? Math.max(1, Math.round(Math.min(damage, state.hp) * fraction[0] / fraction[1])) : 0;
-                const left = Math.max(0, state.attackerHP - recoil);
-                next.set(hp + '/' + consumed + '/' + left, {hp, consumed, attackerHP: left});
+                if (eat) hp = Math.min(d.maxHP(), hp + berry.amount);
+                const consumed = state.consumed || !!eat || (balloon && damage > 0) || (sash && roll > cap);
+                const recoil = fraction ? Math.max(1, Math.round(damage * fraction[0] / fraction[1])) : 0;
+                let left = Math.max(0, a.curHP() - flatCost - recoil);
+                const attackerConsumed = !!attackerBerry && left > 0 && left <= attackerBerry.threshold;
+                if (attackerConsumed) left = Math.min(a.maxHP(), left + attackerBerry.amount);
+                const key = [hp, consumed, left, attackerConsumed].join('/');
+                next.set(key, {hp, consumed, attackerHP: left, attackerConsumed});
             }
         }
         states = [...next.values()];

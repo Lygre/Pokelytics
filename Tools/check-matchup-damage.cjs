@@ -352,3 +352,21 @@ turn(shark, dozo, (battle, a, d) => {
     assert.equal(a.hp, 0);
 });
 console.log('Flash Fire, Scale Shot and Avalanche changed the reply');
+
+const ghost = {...fast, species: 'Gholdengo', ability: 'Good as Gold', item: 'Air Balloon', moves: ['Shadow Ball']};
+const fairy = {...fast, species: 'Iron Valiant', ability: 'Quark Drive', item: 'Choice Scarf', moves: ['Moonblast']};
+const acrobat = {...hawlucha, moves: ['Acrobatics']};
+for (const [source, target, startHP] of [
+    [ace, ghost], [rabbit, mushroom, 268], [fairy, {...acrobat, item: 'Focus Sash'}],
+    [{...tusk, item: 'Choice Scarf', moves: ['Iron Head']}, {...acrobat, item: 'Air Balloon'}],
+]) {
+    turn(source, target, (battle, a, d) => {
+        if (startHP) a.hp = startHP;
+        const input = {attacker: combatant(a), defender: combatant(d), move: source.moves[0], forReply: true};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove(source.moves[0], a, 1);
+        assert.ok(range.outcomes.some(o => o.hp === d.hp && o.attackerHP === a.hp
+            && o.consumed === !d.item && !!o.attackerConsumed === !a.item), source.moves[0]);
+    });
+}
+console.log('Crash damage, contact healing, Focus Sash and Air Balloon matched Showdown');

@@ -105,6 +105,7 @@ extension MatchupEvaluator {
     private struct Reply {
         var set: PokemonSet
         var conditions: MatchupConditions
+        var foeConsumedItem = false
     }
 
     // Pair HP with the held item on each possible roll. A berry can heal
@@ -116,6 +117,7 @@ extension MatchupEvaluator {
             var position = Reply(set: set, conditions: conditions)
             position.conditions.own.hp = outcome.hp
             if let hp = outcome.attackerHP { position.conditions.opponent.hp = hp }
+            position.foeConsumedItem = outcome.attackerConsumed == true
             if outcome.consumed { position.set.item = nil }
             return position
         }
@@ -194,7 +196,9 @@ extension MatchupEvaluator {
             }
             var seen = Set<MatchupStatus>()
             for position in positions {
-                let hit = knockout(position.set, foe, move: move.id, conditions: position.conditions, after: incoming)
+                var opponent = foe
+                if position.foeConsumedItem { opponent.item = nil }
+                let hit = knockout(position.set, opponent, move: move.id, conditions: position.conditions, after: incoming)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }
