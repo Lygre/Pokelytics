@@ -35,8 +35,10 @@ let rangeCount = 0;
 let rollCount = 0;
 function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     assert.ok(source.moves.includes(move), source.species + ' must know ' + move);
+    const attackers = [structuredClone(source)];
+    if (move === 'Retaliate') attackers.push(member('Primarina'));
     const battle = new Battle({formatid: 'gen9ou', seed: [1, 2, 3, 4],
-        p1: {name: 'A', team: [structuredClone(source)]}, p2: {name: 'B', team: [structuredClone(target)]}});
+        p1: {name: 'A', team: attackers}, p2: {name: 'B', team: [structuredClone(target)]}});
     battle.makeChoices('team 1', 'team 1');
     const attacker = battle.p1.active[0], defender = battle.p2.active[0];
     Object.assign(attacker.boosts, boosts);
@@ -47,10 +49,22 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     // random draw only inside its randomizer, leaving all other events alone.
     const randomizer = battle.randomizer;
     const randomChance = battle.randomChance.bind(battle);
-    const powers = move === 'Fickle Beam' ? [false, true] : [false];
-    const rolls = powers.flatMap(strong => Array.from({length: 16}, (_, roll) => {
+    const powers = {
+        'Fickle Beam': [1, 2], 'Stomping Tantrum': [1, 2], 'Temper Flare': [1, 2],
+        'Fury Cutter': [1, 2, 4], 'Echoed Voice': [1, 2, 3, 4, 5], Retaliate: [1, 2],
+    };
+    const rolls = (powers[move] || [1]).flatMap(multiplier => Array.from({length: 16}, (_, roll) => {
         if (move === 'Fickle Beam') {
-            battle.randomChance = (n, d) => n === 3 && d === 10 ? strong : randomChance(n, d);
+            battle.randomChance = (n, d) => n === 3 && d === 10 ? multiplier === 2 : randomChance(n, d);
+        } else if (move === 'Stomping Tantrum' || move === 'Temper Flare') {
+            attacker.moveLastTurnResult = multiplier === 1;
+        } else if (move === 'Fury Cutter') {
+            if (!attacker.volatiles.furycutter) attacker.addVolatile('furycutter');
+            attacker.volatiles.furycutter.multiplier = multiplier;
+        } else if (move === 'Echoed Voice') {
+            battle.field.pseudoWeather.echoedvoice = {multiplier};
+        } else if (move === 'Retaliate') {
+            attacker.side.faintedLastTurn = multiplier === 2 ? attacker.side.pokemon[1] : null;
         }
         battle.randomizer = damage => randomizer.call({
             trunc: battle.trunc,
@@ -65,6 +79,7 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
     const range = [Math.min(...rolls), Math.max(...rolls)];
     assert.deepEqual(range, expected, label + ' changed from the Swift fixture');
     const input = {attacker: combatant(attacker, boosts), defender: combatant(defender), move};
+    if (move === 'Retaliate') input.attacker.side.alliesFainted = 1;
     const actual = JSON.parse(context.matchupRange(JSON.stringify(input)));
     assert.deepEqual([actual.minimum, actual.maximum], range, label + ' disagrees with Showdown');
     assert.deepEqual(actual.rolls, [...new Set(rolls)].sort((a, b) => a - b), label + ' distinct rolls');
@@ -103,6 +118,13 @@ for (const set of [lu, mice]) {
 }
 check({...reply, species: 'Hydrapple', ability: 'Regenerator', moves: ['Fickle Beam']},
     dragon, 'Fickle Beam', [270, 638]);
+const gold = {...fast, species: 'Gholdengo', ability: 'Good as Gold', moves: ['Make It Rain']};
+for (const [move, expected] of [['Stomping Tantrum', [258, 608]], ['Temper Flare', [172, 406]]]) {
+    check({...dragon, species: 'Great Tusk', ability: 'Protosynthesis', moves: [move]}, gold, move, expected);
+}
+check({...dragon, species: 'Scizor', ability: 'Technician', moves: ['Fury Cutter']}, lu, 'Fury Cutter', [164, 510]);
+check({...fast, species: 'Noctowl', ability: 'Tinted Lens', moves: ['Echoed Voice']}, dragon, 'Echoed Voice', [51, 291]);
+check({...dragon, species: 'Arcanine', ability: 'Flash Fire', moves: ['Retaliate']}, dragon, 'Retaliate', [71, 167]);
 console.log(rangeCount + ' matchup ranges passed against ' + rollCount + ' Showdown rolls at ' + revision);
 
 // Priority blockers run before the damage formula. Exercise a full turn.

@@ -513,6 +513,44 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(dragon, shark, .review, reply: true, conditions: c)
     }
 
+    func testPreviousMoveFailureCanTurnSurvivalIntoAKnockout() throws {
+        let gold = PokemonSet(species: "Gholdengo", ability: "Good as Gold", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Make It Rain"])
+        for (move, range) in [("Stomping Tantrum", "258–608"), ("Temper Flare", "172–406")] {
+            let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                                  evs: physical, moves: [move])
+            let result = try incoming(gold, tusk, expected: .fail)
+            XCTAssertTrue(result.details.joined().contains(range))
+            try verify(tusk, gold, .fail) // Never promise the double-power hit.
+        }
+    }
+
+    func testStreaksAndPreviousFaintsUseTheFullRange() throws {
+        let dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Claw"])
+        let owl = PokemonSet(species: "Noctowl", ability: "Tinted Lens", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Echoed Voice"])
+        let echo = try incoming(dragon, owl, hp: 250, expected: .fail)
+        XCTAssertTrue(echo.details.joined().contains("51–291"))
+        let lu = PokemonSet(species: "Ting-Lu", ability: "Vessel of Ruin", nature: "Careful",
+                            evs: Stats(hp: 252, spd: 252), moves: ["Ruination"])
+        let bug = PokemonSet(species: "Scizor", ability: "Technician", nature: "Jolly",
+                             evs: physical, moves: ["Fury Cutter"])
+        let fury = try incoming(lu, bug, hp: 500, expected: .fail)
+        XCTAssertTrue(fury.details.joined().contains("164–510"))
+        let elephant = PokemonSet(species: "Donphan", ability: "Sturdy", nature: "Jolly",
+                                  evs: physical, moves: ["Rollout"])
+        _ = try incoming(dragon, elephant, expected: .review)
+        let fire = PokemonSet(species: "Arcanine", ability: "Flash Fire", nature: "Jolly",
+                              evs: physical, moves: ["Retaliate"])
+        var c = MatchupConditions()
+        c.own.hp = 100
+        c.opponent.hp = 50
+        try verify(dragon, fire, .pass, reply: true, conditions: c)
+        c.opponent.alliesFainted = 1
+        try verify(dragon, fire, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

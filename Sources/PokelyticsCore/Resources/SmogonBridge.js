@@ -117,15 +117,14 @@ function matchupRange(json) {
         lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
         raw = [lo];
     }
-    // Fickle Beam can double its base power before the damage formula.
-    // Doubling the calculated damage would get Gen 9 rounding wrong.
-    // A standalone survival check does not specify a second move. Cover
-    // either order for Payback. The opening hit of a reply is always first.
-    const unknownOrder = data.name === 'Payback' && !input.forReply && input.actedAfterOpponent == null;
-    if (data.name === 'Fickle Beam' || unknownOrder) {
-        const strong = calc.calculate(gen, a, d, attack({...overrides, basePower: unknownOrder ? 100 : 160}), field);
-        hi = Math.max(hi, strong.range()[1]);
-        raw = raw.concat(strong.damage);
+    // Run the damage formula at each attainable power. Doubling the
+    // damage would get rounding and effects such as Technician wrong.
+    for (const basePower of additionalPowers(data.name, input)) {
+        const other = calc.calculate(gen, a, d, attack({...overrides, basePower}), field);
+        const range = other.range();
+        lo = Math.min(lo, range[0]);
+        hi = Math.max(hi, range[1]);
+        raw = raw.concat(other.damage);
     }
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
     // The calculator gives raw damage. Its cloned defender already accounts
@@ -172,6 +171,23 @@ function matchupRange(json) {
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
+}
+
+// The saved position has no history of misses, move streaks or which
+// turn an ally fainted. Survival must cover the strongest possible hit,
+// while an assured knockout still needs to work at the weakest power.
+function additionalPowers(name, input) {
+    switch (name) {
+    case 'Fickle Beam': return [160];
+    case 'Stomping Tantrum': case 'Temper Flare': return [150];
+    case 'Fury Cutter': return [80, 160];
+    case 'Echoed Voice': return [80, 120, 160, 200];
+    case 'Retaliate': return input.attacker.side.alliesFainted > 0 ? [140] : [];
+    case 'Payback':
+        // A standalone survival test allows either order.
+        return !input.forReply && input.actedAfterOpponent == null ? [100] : [];
+    default: return [];
+    }
 }
 
 function recoveryBerry(item, ability, source, move, maxHP) {

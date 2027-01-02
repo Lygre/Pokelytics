@@ -70,7 +70,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
               attacker.moves.contains(where: { catalog.resolve($0) == id }) else {
             throw DamageIssue("Choose an equipped damaging move.")
         }
-        guard !["ragefist", "lastrespects", "beatup", "fling", "bide", "present",
+        guard !["ragefist", "lastrespects", "beatup", "fling", "bide", "present", "rollout",
                 "counter", "mirrorcoat", "metalburst", "comeuppance", "endeavor", "finalgambit",
                 "fissure", "guillotine", "horndrill", "sheercold"].contains(id) else {
             throw DamageIssue("\(record.name) requires additional battle state.")
