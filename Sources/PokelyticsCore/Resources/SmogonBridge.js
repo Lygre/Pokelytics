@@ -28,7 +28,7 @@ function matchupRange(json) {
             teraType: set.tera, alliesFainted: side.alliesFainted,
             // 'auto' lets the calculator check the field or Booster Energy
             // and compare staged stats. An explicit trigger is already active.
-            boostedStat: side.speedBoost ? 'spe' : 'auto'
+            boostedStat: set.quarkStat || (side.speedBoost ? 'spe' : 'auto')
         };
         // calc merges type arrays by index. Explicitly clear the old
         // secondary type when Protean or Libero made the user monotype.

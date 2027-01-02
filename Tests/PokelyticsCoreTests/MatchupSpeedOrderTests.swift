@@ -22,6 +22,32 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         return result
     }
 
+    func testMatchingTerrainSeedsActivateUnburdenEvenForFlyingTypes() throws {
+        var hawlucha = PokemonSet(species: "Hawlucha", ability: "Unburden", nature: "Adamant",
+                                  evs: Stats(atk: 252, spe: 252), moves: ["Acrobatics"])
+        let pult = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Jolly",
+                              evs: Stats(atk: 252, spe: 252), moves: ["Dragon Darts"])
+        for terrain in ["Grassy", "Misty", "Electric", "Psychic"] {
+            hawlucha.item = terrain + " Seed"
+            var rule = MatchupRule(kind: .speed)
+            rule.subject = "hawlucha"
+            rule.target = .set(pult)
+            try verify(hawlucha, rule, .fail)
+            rule.conditions.terrain = terrain
+            let result = try verify(hawlucha, rule, .pass)
+            XCTAssertTrue(result.details.joined().contains("670"))
+            XCTAssertTrue(result.details.joined().contains("Unburden"))
+            rule.conditions.usesSpeedAbilities = false
+            try verify(hawlucha, rule, .fail)
+            rule.conditions.usesSpeedAbilities = true
+            rule.subject = "dragapult"
+            rule.target = .set(hawlucha)
+            try verify(pult, rule, .fail)
+            rule.conditions.trickRoom = true
+            try verify(pult, rule, .pass)
+        }
+    }
+
     func testNeutralizingGasCanRestoreAnOrderChangingItemOnEitherSide() throws {
         let golurk = PokemonSet(species: "Golurk", item: "Lagging Tail", ability: "Klutz",
                                 nature: "Jolly", evs: Stats(atk: 252, spe: 252), moves: ["High Horsepower"])

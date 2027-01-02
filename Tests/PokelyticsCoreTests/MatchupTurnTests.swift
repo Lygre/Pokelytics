@@ -1373,6 +1373,92 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(flygon, glimmora, .fail, reply: true, conditions: c)
     }
 
+    func testTerrainSeedChangesMoveOrderAndReleasesAcrobatics() throws {
+        let bird = PokemonSet(species: "Hawlucha", item: "Grassy Seed", ability: "Unburden",
+                              nature: "Adamant", evs: physical, moves: ["Acrobatics"])
+        let pult = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Jolly",
+                              evs: physical, moves: ["Dragon Darts"])
+        var c = MatchupConditions()
+        c.opponent.hp = 190
+        c.terrain = "Grassy"
+        let ko = try verify(bird, pult, .pass, conditions: c)
+        XCTAssertTrue(ko.details.joined().contains("198–234"), "\(ko.details)")
+        c.terrain = "Electric"
+        try verify(bird, pult, .fail, conditions: c)
+    }
+
+    func testTerrainSeedBoostAndItemLossSurviveTerrainRemoval() throws {
+        var blimp = PokemonSet(species: "Drifblim", item: "Grassy Seed", ability: "Unburden",
+                               nature: "Brave", evs: Stats(hp: 252, atk: 252), moves: ["Gyro Ball"])
+        blimp.ivs.spe = 0
+        var cat = PokemonSet(species: "Weavile", ability: "Pressure", nature: "Jolly",
+                             evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.terrain = "Grassy"
+        c.opponent.hp = 130
+        let hit = try verify(blimp, cat, .fail, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("314–372"), "\(hit.details)")
+        XCTAssertTrue(hit.details.joined().contains("82–98"), "\(hit.details)")
+        cat.moves = ["Ice Shard"]
+        try verify(blimp, cat, .fail, reply: true, conditions: c)
+        blimp.item = "Misty Seed"
+        try verify(blimp, cat, .pass, reply: true, conditions: c)
+    }
+
+    func testTerrainSeedStagesPersistAfterIceSpinnerButNotAfterClearSmog() throws {
+        let spread = Stats(hp: 252, def: 252)
+        let corv = PokemonSet(species: "Corviknight", item: "Grassy Seed", ability: "Pressure",
+                              nature: "Impish", evs: spread, moves: ["Body Press"])
+        let treads = PokemonSet(species: "Iron Treads", ability: "Quark Drive", nature: "Jolly",
+                                evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.terrain = "Grassy"
+        c.opponent.hp = 200
+        let boost = try verify(corv, treads, .pass, reply: true, conditions: c)
+        XCTAssertTrue(boost.details.joined().contains("212–250"), "\(boost.details)")
+
+        let fish = PokemonSet(species: "Dondozo", item: "Grassy Seed", ability: "Unaware",
+                              nature: "Impish", evs: spread, moves: ["Body Press"])
+        let turtle = PokemonSet(species: "Torkoal", ability: "White Smoke", nature: "Jolly",
+                                evs: physical, moves: ["Clear Smog"])
+        c.opponent.hp = 90
+        let reset = try verify(fish, turtle, .fail, reply: true, conditions: c)
+        XCTAssertTrue(reset.details.joined().contains("66–78"), "\(reset.details)")
+
+        // Even the brief terrain between Seed Sower and Ice Spinner
+        // activates the attacker's seed before the return hit.
+        let tree = PokemonSet(species: "Arboliva", ability: "Seed Sower", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Seed Bomb"])
+        var spinner = treads
+        spinner.item = "Grassy Seed"
+        c.terrain = ""
+        c.opponent.hp = 75
+        let brief = try verify(tree, spinner, .fail, reply: true, conditions: c)
+        XCTAssertTrue(brief.details.joined().contains("55–66"), "\(brief.details)")
+    }
+
+    func testQuarkDriveSelectsItsStatBeforeElectricSeedBoostsDefense() throws {
+        let treads = PokemonSet(species: "Iron Treads", item: "Electric Seed", ability: "Quark Drive",
+                                nature: "Jolly", evs: physical, moves: ["Earthquake"])
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Adamant",
+                              evs: physical, moves: ["Earthquake"])
+        var c = MatchupConditions()
+        c.terrain = "Electric"
+        c.own.hp = 210
+        c.opponent.hp = 100
+        for explicit in [false, true] {
+            c.own.speedBoost = explicit
+            let hit = try verify(treads, tusk, .fail, reply: true, conditions: c)
+            XCTAssertTrue(hit.details.joined().contains("206–246"), "\(hit.details)")
+            var reversed = MatchupConditions()
+            reversed.terrain = "Electric"
+            reversed.opponent.speedBoost = explicit
+            reversed.opponent.hp = 200
+            let reply = try verify(tusk, treads, .pass, reply: true, conditions: reversed)
+            XCTAssertTrue(reply.details.joined().contains("206–246"), "\(reply.details)")
+        }
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

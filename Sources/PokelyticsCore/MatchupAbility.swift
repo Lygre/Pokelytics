@@ -22,3 +22,12 @@ func matchupAbility(_ user: PokemonSet, against target: PokemonSet?, catalog: Ca
 func orderAbilityActive(_ user: PokemonSet, against target: PokemonSet?, catalog: Catalog) -> Bool {
     target?.ability.map(catalog.resolve) != "neutralizinggas" || user.item.map(catalog.resolve) == "abilityshield"
 }
+
+// Seeds check the field, including for Flying types and Levitate users.
+func terrainSeedStat(item: String?, terrain: String) -> Stat? {
+    switch (item, terrain) {
+    case ("electricseed", "Electric"), ("grassyseed", "Grassy"): .def
+    case ("mistyseed", "Misty"), ("psychicseed", "Psychic"): .spd
+    default: nil
+    }
+}

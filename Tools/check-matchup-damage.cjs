@@ -727,6 +727,69 @@ console.log('Seed Sower, Ice Spinner and Sand Spit matched Showdown field change
 const driftingBalloon = {species: 'Drifblim', ability: 'Unburden', item: 'Sitrus Berry',
     nature: 'Brave', evs: {hp: 252, atk: 252}, ivs: {spe: 0}, moves: ['Gyro Ball']};
 const shard = {...physical, species: 'Weavile', ability: 'Pressure', moves: ['Ice Shard']};
+for (const terrain of ['Electric', 'Grassy', 'Misty', 'Psychic']) {
+    const bird = {...physical, species: 'Hawlucha', nature: 'Adamant', item: terrain + ' Seed',
+        ability: 'Unburden', moves: ['Acrobatics']};
+    turn(bird, {...pult, ...physical, moves: ['Dragon Darts']}, (battle, a, d) => {
+        assert.equal(a.getActionSpeed(), 335);
+        battle.field.setTerrain(terrain.toLowerCase() + 'terrain', d);
+        assert.equal(a.item, '');
+        assert.equal(a.boosts[['Electric', 'Grassy'].includes(terrain) ? 'def' : 'spd'], 1);
+        assert.deepEqual([a.getActionSpeed(), d.getActionSpeed()], [670, 421]);
+        d.hp = 190;
+        battle.makeChoices('move 1', 'move 1');
+        assert.ok(d.fainted && a.hp === a.maxhp);
+    });
+}
+turn({...driftingBalloon, item: 'Grassy Seed'}, {...shard, moves: ['Ice Spinner']}, (battle, a, d) => {
+    battle.field.setTerrain('grassyterrain', d);
+    d.hp = 130;
+    battle.makeChoices('move 1', 'move 1');
+    assert.equal(battle.field.terrain, '');
+    assert.equal(a.item, '');
+    assert.equal(a.boosts.def, 1);
+    assert.equal(a.getActionSpeed(), 296);
+    assert.equal(d.hp, 38);
+});
+console.log('Four terrain seeds activated Unburden and clearing terrain preserved it');
+const pressSeed = {item: 'Grassy Seed', nature: 'Impish', evs: {hp: 252, def: 252}, moves: ['Body Press']};
+for (const [defender, attacker, stage] of [
+    [{...pressSeed, species: 'Corviknight', ability: 'Pressure'},
+     {...treads, item: '', moves: ['Ice Spinner']}, 1],
+    [{...pressSeed, species: 'Dondozo', ability: 'Unaware'},
+     {...physical, species: 'Torkoal', ability: 'White Smoke', moves: ['Clear Smog']}, 0],
+]) {
+    turn(defender, attacker, (battle, a, d) => {
+        battle.field.setTerrain('grassyterrain', d);
+        assert.equal(a.boosts.def, 1);
+        battle.actions.runMove(attacker.moves[0], d, 1);
+        assert.equal(a.item, '');
+        assert.equal(a.boosts.def, stage);
+    });
+}
+turn({...treads, item: 'Electric Seed'}, {...tusk, nature: 'Adamant', moves: ['Earthquake']}, (battle, a, d) => {
+    battle.field.setTerrain('electricterrain', a);
+    assert.equal(a.boosts.def, 1);
+    assert.equal(a.volatiles.quarkdrive.bestStat, 'spe');
+    assert.equal(a.getActionSpeed(), 513);
+    const randomizer = battle.randomizer;
+    for (const [roll, damage] of [[15, 206], [0, 246]]) {
+        battle.randomizer = value => randomizer.call({trunc: battle.trunc, random() { return roll; }}, value);
+        const move = battle.dex.getActiveMove('Earthquake');
+        move.willCrit = false;
+        assert.equal(battle.actions.getDamage(d, a, move, true), damage);
+    }
+});
+turn({species: 'Arboliva', ability: 'Seed Sower', moves: ['Seed Bomb'],
+    nature: 'Adamant', evs: {hp: 252, atk: 252}}, {...treads, item: 'Grassy Seed', moves: ['Ice Spinner']},
+    (battle, a, d) => {
+        assert.equal(battle.field.terrain, '');
+        battle.actions.runMove('Ice Spinner', d, 1);
+        assert.equal(battle.field.terrain, '');
+        assert.equal(d.item, '');
+        assert.equal(d.boosts.def, 1);
+    });
+console.log('Seed stages matched Ice Spinner, Clear Smog, Seed Sower and Quark Drive in Showdown');
 turn(driftingBalloon, shard, (battle, a, d) => {
     a.hp = 465;
     d.hp = 130;

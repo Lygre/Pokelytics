@@ -108,7 +108,7 @@ public struct MatchupEvaluator: Sendable {
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera,
                                   withAbilities: withAbilities && orderAbilityActive(set, against: opponent, catalog: catalog),
                                   otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty,
-                                  electricTerrain: conditions.terrain == "Electric", opponent: opponent, catalog: catalog)
+                                  terrain: conditions.terrain, opponent: opponent, catalog: catalog)
     }
 
     func uncertainOrder(_ set: PokemonSet, against opponent: PokemonSet?, withAbilities: Bool = true) -> Bool {

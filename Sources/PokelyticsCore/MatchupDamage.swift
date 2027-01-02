@@ -3,6 +3,21 @@ import Foundation
 import JavaScriptCore
 #endif
 
+extension MatchupSide {
+    // Resolve a matching seed once, before the move. Its stage survives
+    // terrain removal, but a later stat reset cannot consume it again.
+    @discardableResult
+    mutating func consumeSeed(item: inout String?, terrain: String, ability: String?, catalog: Catalog) -> String? {
+        guard !terrain.isEmpty, let id = item.map(catalog.resolve), ability != "klutz",
+              let stat = terrainSeedStat(item: id, terrain: terrain),
+              let seed = catalog.items[id]?.name else { return nil }
+        let amount = ability == "contrary" ? -1 : ability == "simple" ? 2 : 1
+        boosts[stat] = min(6, max(-6, boosts[stat] + amount))
+        item = nil
+        return seed
+    }
+}
+
 public struct DamageRequest: Encodable, Hashable, Sendable {
     public struct Combatant: Encodable, Hashable, Sendable {
         public let species, nature, ability: String
@@ -10,8 +25,11 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
         public let maxHP, level: Int
         public let evs, ivs: Stats
         public let side: MatchupSide
+        let consumedSeed: String?
+        let quarkStat: Stat?
 
-        init(_ set: PokemonSet, against opponent: PokemonSet, side: MatchupSide, catalog: Catalog) throws {
+        init(_ set: PokemonSet, against opponent: PokemonSet, side: MatchupSide, terrain: String,
+             prior: Combatant?, catalog: Catalog) throws {
             guard let form = catalog.effectiveSpecies(for: set), form.eligible,
                   let abilityID = matchupAbility(set, against: opponent, catalog: catalog),
                   let ability = catalog.abilities[abilityID]?.name,
@@ -25,8 +43,22 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
                   (0...5).contains(side.alliesFainted), side.hasValidStatus else {
                 throw DamageIssue("Check \(form.name)’s HP, stages and status.")
             }
-            item = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name }
-            if set.item != nil && item == nil { throw DamageIssue("Unknown held item.") }
+            var held = set.item.flatMap { catalog.items[catalog.resolve($0)]?.name }
+            if set.item != nil && held == nil { throw DamageIssue("Unknown held item.") }
+            let active = orderAbilityActive(set, against: opponent, catalog: catalog)
+            // Quark Drive selects its stat before Electric Seed raises Defense.
+            // Keep that selection while the same terrain is in effect.
+            if active, abilityID == "quarkdrive", terrain == "Electric" {
+                quarkStat = prior?.quarkStat ?? SpeedAnalyzer.paradoxStat(stats, boosts: side.boosts)
+            } else { quarkStat = nil }
+            if side.speedBoost && (!["quarkdrive", "protosynthesis"].contains(abilityID)
+                                   || (quarkStat ?? SpeedAnalyzer.paradoxStat(stats, boosts: side.boosts)) != .spe) {
+                throw DamageIssue("The selected Speed trigger no longer applies.")
+            }
+            var side = side
+            consumedSeed = side.consumeSeed(item: &held, terrain: terrain,
+                                            ability: active ? abilityID : nil, catalog: catalog)
+            item = held
             if side.tera {
                 guard case .ordinary(let type) = TeraPreview.configured(set: set, catalog: catalog),
                       form.requiredTeraType.map({ $0.lowercased() == type.rawValue }) ?? true else {
@@ -34,10 +66,6 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
                 }
                 tera = type.rawValue.capitalized
             } else { tera = nil }
-            if side.speedBoost && (!["quarkdrive", "protosynthesis"].contains(abilityID)
-                                   || !SpeedAnalyzer.speedIsHighest(stats, boosts: side.boosts)) {
-                throw DamageIssue("The selected Speed trigger no longer applies.")
-            }
             self.species = form.name
             self.nature = nature.name
             self.ability = ability
@@ -69,6 +97,12 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 
     public init(attacker: PokemonSet, defender: PokemonSet, move: String, conditions: MatchupConditions,
                 incoming: Bool, catalog: Catalog) throws {
+        try self.init(attacker: attacker, defender: defender, move: move, conditions: conditions,
+                      incoming: incoming, after: nil, catalog: catalog)
+    }
+
+    init(attacker: PokemonSet, defender: PokemonSet, move: String, conditions: MatchupConditions,
+         incoming: Bool, after prior: DamageRequest?, catalog: Catalog) throws {
         let id = catalog.resolve(move)
         guard let record = catalog.moves[id], record.eligible, record.category != .status,
               attacker.moves.contains(where: { catalog.resolve($0) == id }) else {
@@ -80,8 +114,12 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
             throw DamageIssue("\(record.name) requires additional battle state.")
         }
         let own = conditions.own, foe = conditions.opponent
-        self.attacker = try Combatant(attacker, against: defender, side: incoming ? foe : own, catalog: catalog)
-        self.defender = try Combatant(defender, against: attacker, side: incoming ? own : foe, catalog: catalog)
+        self.attacker = try Combatant(attacker, against: defender, side: incoming ? foe : own,
+                                      terrain: conditions.terrain, prior: prior?.defender, catalog: catalog)
+        self.defender = try Combatant(defender, against: attacker, side: incoming ? own : foe,
+                                      terrain: conditions.terrain, prior: prior?.attacker, catalog: catalog)
+        attackerAbilityOn = self.attacker.consumedSeed != nil && self.attacker.ability == "Unburden"
+        defenderAbilityOn = self.defender.consumedSeed != nil && self.defender.ability == "Unburden"
         self.move = record.name
         let bonus = triageBonus(user: attacker, target: defender, moveID: id, catalog: catalog)
         priority = record.priority.map { $0 + bonus }

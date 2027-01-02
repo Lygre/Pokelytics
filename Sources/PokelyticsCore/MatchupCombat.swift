@@ -214,7 +214,7 @@ extension MatchupEvaluator {
         let prefix = name(set) + " · "
         var details = [String]()
         var positions = [Reply(set: set, foe: foe, conditions: conditions)]
-        var incoming: DamageRange?
+        var incoming: (request: DamageRequest, hit: DamageRange)?
         var statLowered = false
         var possibleSwitch: String?
         if rule.standard == .surviveKO {
@@ -228,7 +228,18 @@ extension MatchupEvaluator {
                     ["eruption", "waterspout", "dragonenergy", "flail", "reversal"].contains(catalog.resolve($0))
                 }
                 let hit = try damage.range(request)
-                incoming = hit
+                incoming = (request, hit)
+                var responder = set, opponent = foe
+                if let seed = request.defender.consumedSeed {
+                    responder.item = nil
+                    conditions.own = request.defender.side
+                    details.append("\(name(set)) consumed \(seed) before \(request.move).")
+                }
+                if let seed = request.attacker.consumedSeed {
+                    opponent.item = nil
+                    conditions.opponent = request.attacker.side
+                    details.append("\(name(foe)) consumed \(seed) before \(request.move).")
+                }
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
                 if let trigger = hit.outcomes?.compactMap(\.halfHPAbility).first {
@@ -283,6 +294,10 @@ extension MatchupEvaluator {
                     switch hit.fieldChange {
                     case .grassyTerrain:
                         conditions.terrain = "Grassy"
+                        conditions.own.consumeSeed(item: &responder.item, terrain: conditions.terrain,
+                                                   ability: catalog.resolve(request.defender.ability), catalog: catalog)
+                        conditions.opponent.consumeSeed(item: &opponent.item, terrain: conditions.terrain,
+                                                        ability: catalog.resolve(request.attacker.ability), catalog: catalog)
                         details.append("Seed Sower started Grassy Terrain.")
                     case .sand:
                         conditions.weather = .sand
@@ -306,7 +321,7 @@ extension MatchupEvaluator {
                 if hit.outcomes?.contains(where: { $0.transferred == true }) == true {
                     details.append("A held item can change hands before the reply.")
                 }
-                positions = replies(set, foe: foe, after: hit, conditions: conditions)
+                positions = replies(responder, foe: opponent, after: hit, conditions: conditions)
             } catch { return .review(prefix + error.localizedDescription) }
         }
         var possible = [CheckEvidence]()
@@ -427,7 +442,7 @@ extension MatchupEvaluator {
     }
 
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
-                          conditions: MatchupConditions, after hit: DamageRange? = nil,
+                          conditions: MatchupConditions, after incoming: (request: DamageRequest, hit: DamageRange)? = nil,
                           statLowered: Bool = false, lostItem: Bool = false, foeLostItem: Bool = false) -> CheckEvidence {
         let id = catalog.resolve(move)
         var conditions = conditions
@@ -439,8 +454,9 @@ extension MatchupEvaluator {
             return .review("\(name(set)) · \(catalog.moves[id]?.name ?? move) requires a turn condition.")
         }
         do {
+            let hit = incoming?.hit
             var request = try DamageRequest(attacker: set, defender: foe, move: move, conditions: conditions,
-                                            incoming: false, catalog: catalog)
+                                            incoming: false, after: incoming?.request, catalog: catalog)
             request.defenderType = hit?.attackerType
             request.defenderAbility = hit?.attackerAbility
             request.damagedEarlier = (hit?.minimum ?? 0) > 0
@@ -449,14 +465,15 @@ extension MatchupEvaluator {
             request.opponentDamagedEarlier = hit?.attackerHurt == true
             // Starting without an item does not activate Unburden. Either
             // side can consume a berry on just some rolls of the first hit.
-            request.attackerAbilityOn = (hit?.absorbedBy == "Flash Fire" && request.attacker.ability == "Flash Fire")
+            request.attackerAbilityOn = request.attackerAbilityOn
+                || (hit?.absorbedBy == "Flash Fire" && request.attacker.ability == "Flash Fire")
                 || (lostItem && request.attacker.ability == "Unburden")
-            request.defenderAbilityOn = foeLostItem && request.defender.ability == "Unburden"
+            request.defenderAbilityOn = request.defenderAbilityOn || (foeLostItem && request.defender.ability == "Unburden")
             request.attackerCharged = hit?.charged == true
             request.attackerGrounded = hit?.grounded == true
-            let hit = try damage.range(request)
-            return CheckEvidence(hit.guaranteesKO ? .pass : .fail,
-                ["\(name(set))’s \(request.move) → \(name(foe)) · " + hit.display])
+            let result = try damage.range(request)
+            return CheckEvidence(result.guaranteesKO ? .pass : .fail,
+                ["\(name(set))’s \(request.move) → \(name(foe)) · " + result.display])
         } catch { return .review("\(name(set)) · \(error.localizedDescription)") }
     }
 }

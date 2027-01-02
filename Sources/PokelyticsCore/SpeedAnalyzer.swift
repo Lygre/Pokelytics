@@ -45,18 +45,20 @@ public enum SpeedAnalyzer {
         value * (2 + max(0, stage)) / (2 - min(0, stage))
     }
 
-    // The four other stats all win ties with Speed when a paradox ability activates.
-    static func speedIsHighest(_ stats: Stats, boosts: Stats) -> Bool {
-        guard (-6...6).contains(boosts.spe) else { return false }
-        let speed = stagedStat(stats.spe, stage: boosts.spe)
-        return [Stat.atk, .def, .spa, .spd].allSatisfy { stat in
-            (-6...6).contains(boosts[stat]) && speed > stagedStat(stats[stat], stage: boosts[stat])
+    // Ties go to the first stat in this order. In particular, Speed must win outright.
+    static func paradoxStat(_ stats: Stats, boosts: Stats) -> Stat? {
+        var highest = Stat.atk, best = -1
+        for stat in [Stat.atk, .def, .spa, .spd, .spe] {
+            guard (-6...6).contains(boosts[stat]) else { return nil }
+            let value = stagedStat(stats[stat], stage: boosts[stat])
+            if value > best { highest = stat; best = value }
         }
+        return highest
     }
 
     static func line(set: PokemonSet, modifiers: SpeedModifiers, tera: TeraKind?,
                      withAbilities: Bool, otherStages: Stats = .zero, hasOtherStatus: Bool = false,
-                     electricTerrain: Bool = false, activateBoosterEnergy: Bool = true,
+                     terrain: String = "", activateBoosterEnergy: Bool = true,
                      opponent: PokemonSet? = nil, catalog: Catalog) -> SpeedLine {
         var priority: [String: PriorityEvidence] = [:]
         let form = catalog.effectiveSpecies(for: set)
@@ -107,7 +109,12 @@ public enum SpeedAnalyzer {
         if let ability, weather[ability] == modifiers.weather, !umbrella {
             chain(8192, "\(catalog.abilities[ability]?.name ?? ability) in \(modifiers.weather.rawValue) ×2")
         }
+        let seed = terrainSeedStat(item: item, terrain: terrain)
+        if ability == "unburden", seed != nil {
+            chain(8192, "Unburden after \(terrain) Seed ×2")
+        }
         // Surge Surfer and Quark Drive check the field even if the user is airborne.
+        let electricTerrain = terrain == "Electric"
         if electricTerrain && ability == "surgesurfer" {
             chain(8192, "Surge Surfer in Electric Terrain ×2")
         }
@@ -121,7 +128,7 @@ public enum SpeedAnalyzer {
         if explicit || (paradox && (fromField || fromItem)) {
             var boosts = otherStages
             boosts.spe = stage
-            if paradox, speedIsHighest(stats, boosts: boosts) {
+            if paradox, paradoxStat(stats, boosts: boosts) == .spe {
                 let source = explicit ? "Speed trigger" : fromField
                     ? (ability == "quarkdrive" ? "in Electric Terrain" : "in sun") : "from Booster Energy"
                 chain(6144, "\(ability == "quarkdrive" ? "Quark Drive" : "Protosynthesis") \(source) ×1.5")
@@ -145,7 +152,7 @@ public enum SpeedAnalyzer {
             effective /= 2
             factors.append("Paralysis ×0.5")
         }
-        if ability == "unburden" || ability == "speedboost" || ability == "slowstart" {
+        if (ability == "unburden" && seed == nil) || ability == "speedboost" || ability == "slowstart" {
             limits.append("Turn and item-loss ability changes excluded.")
         }
         return SpeedLine(raw: stats.spe, effective: min(effective, 10000), factors: factors, limitations: limits, priority: priority)
