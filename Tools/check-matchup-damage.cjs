@@ -460,3 +460,28 @@ for (const item of ['', 'Life Orb']) {
     });
 }
 console.log('Payback, Lash Out and Assurance used events from the current turn');
+
+// Loaded Dice removes per-hit accuracy checks. Population Bomb still has
+// a variable count, while Triple Axel hits three times on a successful use.
+const dice = 'Loaded Dice';
+const chinchilla = {...physical, species: 'Cinccino', ability: 'Skill Link', moves: ['Triple Axel']};
+for (const [source, count, seed] of [
+    [{...shark, moves: ['Scale Shot'], item: dice}, 4, 1],
+    [{...mice, moves: ['Population Bomb'], item: dice}, 4, 36],
+    [{...physical, species: 'Weavile', ability: 'Pressure', moves: ['Triple Axel'], item: dice}, 3, 1],
+    [chinchilla, 3, 1],
+    [{...chinchilla, moves: ['Tail Slap']}, 5, 1],
+]) {
+    const move = source.moves[0];
+    turn(source, {...dozo, nature: 'Bold', evs: {hp: 252, def: 252}}, (battle, a, d) => {
+        const input = {attacker: combatant(a), defender: combatant(d), move};
+        if (count === 4) assert.throws(() => context.matchupRange(JSON.stringify({...input, hits: 3})), /hits/);
+        const range = JSON.parse(context.matchupRange(JSON.stringify({...input, hits: count === 4 ? 4 : 1})));
+        battle.actions.runMove(move, a, 1);
+        assert.ok(!battle.log.some(line => line.startsWith('|-crit|')), move + ' must use noncritical hits');
+        assert.ok(battle.log.some(line => line.startsWith('|-hitcount|') && line.endsWith('|' + count)), move);
+        const damage = input.defender.side.hp - d.hp;
+        assert.ok(damage >= range.minimum && damage <= range.maximum, move + ' ' + damage);
+    }, [1, 2, 3, seed]);
+}
+console.log('Loaded Dice and Skill Link matched attainable hit counts against Showdown');

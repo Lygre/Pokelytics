@@ -551,6 +551,50 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(dragon, fire, .fail, reply: true, conditions: c)
     }
 
+    func testLoadedDiceOnlyAllowsAttainableCountsAndForcesTripleAxel() throws {
+        let dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Claw"])
+        let shark = PokemonSet(species: "Garchomp", item: "Loaded Dice", ability: "Rough Skin",
+                               nature: "Jolly", evs: physical, moves: ["Scale Shot"])
+        let mice = PokemonSet(species: "Maushold", item: "Loaded Dice", ability: "Technician",
+                              nature: "Jolly", evs: physical, moves: ["Population Bomb"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        for attacker in [shark, mice] {
+            c.outgoingHits = nil
+            try verify(attacker, dragon, .review, conditions: c)
+            c.outgoingHits = 3
+            try verify(attacker, dragon, .review, conditions: c)
+            c.outgoingHits = 4
+            try verify(attacker, dragon, .pass, conditions: c)
+        }
+        c.opponent.hp = nil
+        c.outgoingHits = 1
+        var ice = PokemonSet(species: "Weavile", item: "Loaded Dice", ability: "Pressure",
+                             nature: "Jolly", evs: physical, moves: ["Triple Axel"])
+        try verify(ice, dragon, .pass, conditions: c)
+        ice.item = nil
+        try verify(ice, dragon, .fail, conditions: c)
+    }
+
+    func testSkillLinkForcesAllHitsOnlyWhileActive() throws {
+        let dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Claw"])
+        var chinchilla = PokemonSet(species: "Cinccino", ability: "Skill Link", nature: "Jolly",
+                                    evs: physical, moves: ["Triple Axel"])
+        var c = MatchupConditions()
+        c.outgoingHits = 1
+        try verify(chinchilla, dragon, .pass, conditions: c)
+        let gas = PokemonSet(species: "Weezing", ability: "Neutralizing Gas", nature: "Bold",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Sludge Bomb"])
+        chinchilla.moves = ["Tail Slap"]
+        c.outgoingHits = nil
+        c.opponent.hp = 50
+        try verify(chinchilla, gas, .review, conditions: c)
+        chinchilla.item = "Ability Shield"
+        try verify(chinchilla, gas, .pass, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

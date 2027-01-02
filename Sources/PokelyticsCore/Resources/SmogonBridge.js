@@ -39,24 +39,15 @@ function matchupRange(json) {
     if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
         throw Error('Check whether ' + d.ability + ' can absorb this hit.');
     }
-    const multi = data.multihit;
-    let hits = input.hits;
-    if (Array.isArray(multi)) {
-        if (a.ability === 'Skill Link') hits = multi[1];
-        if (!Number.isInteger(hits) || hits < multi[0] || hits > multi[1]) {
-            throw Error('Choose a valid number of hits for ' + data.name);
-        }
-    } else if (multi && data.multiaccuracy && hits != null) {
-        if (!Number.isInteger(hits) || hits < 1 || hits > multi) throw Error('Check the hit count for ' + data.name);
-    } else {
-        // The hint is shared by every potential reply in an answers test.
-        hits = multi || 1;
-    }
+    const aAbility = d.ability === 'Neutralizing Gas' && a.item !== 'Ability Shield' ? '' : a.ability;
+    const dAbility = a.ability === 'Neutralizing Gas' && d.item !== 'Ability Shield' ? '' : d.ability;
+    const aItem = aAbility === 'Klutz' ? '' : a.item;
+    const dItem = dAbility === 'Klutz' ? '' : d.item;
+    const hits = matchupHits(data, input.hits, aAbility, aItem);
     // The calculator checks priority immunities before it applies Triage.
     // Seed the cloned move with the same priority used for turn order.
     // Standalone Node fixtures omit Swift's priority field.
-    const triage = a.ability === 'Triage' && data.drain &&
-        (d.ability !== 'Neutralizing Gas' || a.item === 'Ability Shield');
+    const triage = aAbility === 'Triage' && data.drain;
     const priority = input.priority ?? ((data.priority || 0) + (triage ? 3 : 0));
     const halfHP = data.name === 'Super Fang' || data.name === 'Ruination';
     function attack(overrides) {
@@ -89,10 +80,6 @@ function matchupRange(json) {
     const result = calc.calculate(gen, a, d, move, field);
     // Contact damage happens after each successful hit. Rough Skin and
     // Iron Barbs stack with Rocky Helmet, rounding independently.
-    const aAbility = d.ability === 'Neutralizing Gas' && a.item !== 'Ability Shield' ? '' : a.ability;
-    const dAbility = a.ability === 'Neutralizing Gas' && d.item !== 'Ability Shield' ? '' : d.ability;
-    const aItem = aAbility === 'Klutz' ? '' : a.item;
-    const dItem = dAbility === 'Klutz' ? '' : d.item;
     const attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
         ? result.move.type : undefined;
     const contact = move.flags.contact && !['Long Reach', 'Magic Guard'].includes(aAbility)
@@ -171,6 +158,27 @@ function matchupRange(json) {
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
+}
+
+function matchupHits(data, hint, ability, item) {
+    const multi = data.multihit;
+    const dice = item === 'Loaded Dice';
+    // The hit hint is shared across candidate replies. Fixed counts,
+    // including those made fixed by Skill Link, take precedence.
+    if (!multi) return 1;
+    if (Array.isArray(multi)) {
+        if (ability === 'Skill Link') return multi[1];
+        const minimum = dice && multi[0] === 2 && multi[1] === 5 ? 4 : multi[0];
+        if (Number.isInteger(hint) && hint >= minimum && hint <= multi[1]) return hint;
+        throw Error('Choose ' + minimum + '–' + multi[1] + ' hits for ' + data.name);
+    }
+    if (dice && multi === 10) {
+        if (Number.isInteger(hint) && hint >= 4 && hint <= 10) return hint;
+        throw Error('Choose 4–10 hits for ' + data.name);
+    }
+    if (!data.multiaccuracy || dice || ability === 'Skill Link' || hint == null) return multi;
+    if (Number.isInteger(hint) && hint >= 1 && hint <= multi) return hint;
+    throw Error('Choose 1–' + multi + ' hits for ' + data.name);
 }
 
 // The saved position has no history of misses, move streaks or which
