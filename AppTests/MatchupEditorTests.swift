@@ -3,6 +3,15 @@ import XCTest
 @testable import Pokelytics
 
 final class MatchupEditorTests: XCTestCase {
+    func testSavingSpeedWithoutAbilitiesMakesTheOverrideVisibleAndReversible() throws {
+        var conditions = try XCTUnwrap(MatchupConditions.speedPreview(
+            own: SpeedModifiers(), opponent: nil, trickRoom: false, withAbilities: false))
+        XCTAssertTrue(conditions.summary.contains("Abilities off"))
+        conditions.usesSpeedAbilities = true
+        XCTAssertEqual(conditions, MatchupConditions())
+        XCTAssertTrue(conditions.summary.isEmpty)
+    }
+
     @MainActor
     func testSummaryPrioritizesNewFailuresAndClearsThemOnUndo() async throws {
         let catalog = try Catalog.bundled()

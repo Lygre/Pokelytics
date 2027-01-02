@@ -53,11 +53,18 @@ public struct MatchupConditions: Hashable, Codable, Sendable {
     public var trickRoom = false
     public var hits: Int?
     public var outgoingHits: Int?
+    // Old Speed tests always included abilities. Keep their encoded
+    // representation unchanged unless the preview explicitly disables them.
+    private var speedAbilities: Bool?
+    public var usesSpeedAbilities: Bool {
+        get { speedAbilities ?? true }
+        set { speedAbilities = newValue ? nil : false }
+    }
     public init() {}
 
     /// Speed previews use separate weather per row. A saved matchup has one field.
     public static func speedPreview(own: SpeedModifiers, opponent: SpeedModifiers?,
-                                    trickRoom: Bool) -> Self? {
+                                    trickRoom: Bool, withAbilities: Bool = true) -> Self? {
         if let opponent, own.weather != opponent.weather { return nil }
         func side(_ value: SpeedModifiers) -> MatchupSide {
             var result = MatchupSide()
@@ -72,6 +79,7 @@ public struct MatchupConditions: Hashable, Codable, Sendable {
         if let opponent { result.opponent = side(opponent) }
         result.weather = own.weather
         result.trickRoom = trickRoom
+        result.usesSpeedAbilities = withAbilities
         return result
     }
 }

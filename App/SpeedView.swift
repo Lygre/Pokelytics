@@ -112,7 +112,8 @@ struct SpeedView: View {
         let subject = modified.count == 1 ? modified.first : workspace.selectedMember ?? report.team.members.first
         let own = subject.flatMap { scenario.speed[$0.id] } ?? SpeedModifiers()
         guard let conditions = MatchupConditions.speedPreview(own: own, opponent: opponent == nil ? nil : scenario.opponentSpeed,
-                                                               trickRoom: scenario.trickRoom) else { return nil }
+                                                               trickRoom: scenario.trickRoom,
+                                                               withAbilities: scenario.withAbilities) else { return nil }
         var rule = MatchupRule(kind: .speed)
         rule.benchmark = benchmark
         rule.target = opponent?.frozen(in: workspace.catalog)

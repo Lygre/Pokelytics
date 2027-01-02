@@ -98,41 +98,45 @@ public struct MatchupEvaluator: Sendable {
     }
 
     func line(_ set: PokemonSet, _ side: MatchupSide, _ conditions: MatchupConditions,
-              against opponent: PokemonSet? = nil) -> SpeedLine? {
-        guard side.hasValidStatus, ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
+              against opponent: PokemonSet? = nil, withAbilities: Bool = true) -> SpeedLine? {
+        guard side.hasValidStatus, !withAbilities || ThreatAnalyzer.knownAbility(set, catalog: catalog) != nil else { return nil }
         let tera = side.tera ? TeraPreview.configured(set: set, catalog: catalog) : nil
         if side.tera && (tera == nil || tera == .stellar) { return nil }
         let modifiers = SpeedModifiers(stage: side.boosts.spe, paralyzed: side.paralyzed, tailwind: side.tailwind,
                                        weather: fieldWeather(conditions, for: set, against: opponent),
                                        speedBoost: side.speedBoost)
         return SpeedAnalyzer.line(set: set, modifiers: modifiers, tera: tera,
-                                  withAbilities: orderAbilityActive(set, against: opponent, catalog: catalog),
+                                  withAbilities: withAbilities && orderAbilityActive(set, against: opponent, catalog: catalog),
                                   otherStages: side.boosts, hasOtherStatus: !side.status.isEmpty,
                                   electricTerrain: conditions.terrain == "Electric", catalog: catalog)
     }
 
-    func uncertainOrder(_ set: PokemonSet) -> Bool {
-        let ability = set.ability.map(catalog.resolve)
+    func uncertainOrder(_ set: PokemonSet, withAbilities: Bool = true) -> Bool {
+        let ability = withAbilities ? set.ability.map(catalog.resolve) : nil
         if ["stall", "quickdraw"].contains(ability ?? "") { return true }
         return ability != "klutz" && ["laggingtail", "fullincense", "quickclaw", "custapberry"]
             .contains(set.item.map(catalog.resolve) ?? "")
     }
 
     func speed(_ rule: MatchupRule, _ set: PokemonSet) -> CheckEvidence {
-        if uncertainOrder(set) { return .review("Check action order for \(name(set)) at equal priority.") }
         let conditions = rule.conditions
+        let abilities = conditions.usesSpeedAbilities
+        if uncertainOrder(set, withAbilities: abilities) { return .review("Check action order for \(name(set)) at equal priority.") }
         let opponent = rule.benchmark == nil ? rule.target?.knownSet(catalog: catalog) : nil
-        guard let own = line(set, conditions.own, conditions, against: opponent), let value = own.effective else {
+        guard let own = line(set, conditions.own, conditions, against: opponent, withAbilities: abilities),
+              let value = own.effective else {
             return .review("Check \(name(set))’s training, ability and Speed conditions.")
         }
         let target: Int, label: String
         var details = own.factors + own.limitations
+        if !abilities { details.append("Abilities off for both sides.") }
         if let benchmark = rule.benchmark, (1...10000).contains(benchmark) {
             target = benchmark
             label = "benchmark"
         } else if let foe = opponent,
-                  let other = line(foe, conditions.opponent, conditions, against: set), let speed = other.effective {
-            if uncertainOrder(foe) { return .review("Check action order for \(name(foe)) at equal priority.") }
+                  let other = line(foe, conditions.opponent, conditions, against: set, withAbilities: abilities),
+                  let speed = other.effective {
+            if uncertainOrder(foe, withAbilities: abilities) { return .review("Check action order for \(name(foe)) at equal priority.") }
             target = speed
             label = name(foe)
             details += (other.factors + other.limitations).map { "\(label) · \($0)" }

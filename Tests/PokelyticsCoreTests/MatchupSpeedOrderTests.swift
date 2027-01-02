@@ -178,6 +178,38 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         try verify(kingdra, rule, .pass)
     }
 
+    func testSavingSpeedWithAbilitiesDisabledPreservesBothSidesAndOlderSaves() throws {
+        let kingdra = PokemonSet(species: "Kingdra", ability: "Swift Swim", nature: "Modest",
+                                 evs: Stats(spa: 252, spe: 252), moves: ["Dragon Pulse"])
+        let member = Member(set: kingdra)
+        let weather = SpeedModifiers(weather: .rain)
+        let scenario = AnalysisScenario(withAbilities: false, speed: [member.id: weather])
+        let preview = TeamReport.make(team: Team(members: [member]),
+                                      context: .init(scenario: scenario, benchmark: 300), catalog: catalog)
+        XCTAssertEqual(preview.speeds[member.id]?.effective, 269)
+        XCTAssertTrue(preview.earlier.isEmpty)
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "kingdra"
+        rule.benchmark = 300
+        let original = try XCTUnwrap(MatchupConditions.speedPreview(own: weather, opponent: nil, trickRoom: false))
+        let oldSave = try JSONEncoder().encode(original)
+        rule.conditions = try JSONDecoder().decode(MatchupConditions.self, from: oldSave)
+        try verify(kingdra, rule, .pass)
+        XCTAssertNil((try JSONSerialization.jsonObject(with: oldSave) as? [String: Any])?["speedAbilities"])
+        let saved = try XCTUnwrap(MatchupConditions.speedPreview(own: weather, opponent: nil, trickRoom: false,
+                                                               withAbilities: scenario.withAbilities))
+        let disabled = try JSONEncoder().encode(saved)
+        rule.conditions = try JSONDecoder().decode(MatchupConditions.self, from: disabled)
+        XCTAssertFalse(rule.conditions.usesSpeedAbilities)
+        try verify(kingdra, rule, .fail)
+        rule.benchmark = nil
+        rule.subject = "dragapult"
+        rule.target = .set(kingdra)
+        try verify(dragapult, rule, .pass)
+        rule.conditions = original
+        try verify(dragapult, rule, .fail)
+    }
+
     func testTrickRoomPreviewSavedTestAndEditGoalAgreeAcrossWraparound() throws {
         let member = Member(set: treads)
         let modifiers = SpeedModifiers(stage: 2, tailwind: true, speedBoost: true)

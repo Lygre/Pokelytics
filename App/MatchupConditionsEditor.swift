@@ -16,6 +16,7 @@ extension MatchupConditions {
 
     var summary: String {
         var parts: [String] = []
+        if !usesSpeedAbilities { parts.append("Abilities off") }
         if !own.effects.isEmpty { parts.append("Your side · " + own.effects) }
         if !opponent.effects.isEmpty { parts.append("Opponent · " + opponent.effects) }
         if weather != .clear { parts.append(weather.rawValue.capitalized) }
@@ -41,6 +42,7 @@ struct MatchupConditionsEditor: View {
                                   allowTera: true)
             }
             DisclosureGroup("Field") {
+                if mode == .speed { Toggle("With abilities", isOn: $conditions.usesSpeedAbilities) }
                 Picker("Weather", selection: $conditions.weather) {
                     ForEach(SpeedWeather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }
@@ -64,7 +66,11 @@ struct MatchupConditionsEditor: View {
             Text("Battle conditions")
         } footer: {
             if mode == .speed {
-                Text("Enter stages before Tera. Weather and terrain apply to both sides. Sun, Electric Terrain and Booster Energy activate matching abilities automatically. Use the Speed trigger for an already active boost.")
+                if conditions.usesSpeedAbilities {
+                    Text("Enter stages before Tera. Weather and terrain apply to both sides. Sun, Electric Terrain and Booster Energy activate matching abilities automatically. Use the Speed trigger for an already active boost.")
+                } else {
+                    Text("Abilities are off for both sides. Turn them on under Field to include their Speed effects.")
+                }
             } else {
                 Text("Each check assumes the attack hits without a critical hit. Use the highest roll for survival and the lowest for a knockout. Set boosts that have already happened.")
             }
