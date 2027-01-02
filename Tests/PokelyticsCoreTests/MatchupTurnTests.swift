@@ -435,6 +435,44 @@ final class MatchupTurnTests: AnalysisTestCase {
         _ = try incoming(rabbit, lethal, hp: 10, expected: .fail)
     }
 
+    func testPaybackUsesActualMoveOrderIncludingTrickRoomAndPriority() throws {
+        let dark = PokemonSet(species: "Tyranitar", ability: "Sand Stream", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Payback"])
+        let ghost = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Timid",
+                               evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        var c = MatchupConditions()
+        c.trickRoom = true
+        let first = try verify(dark, ghost, .fail, conditions: c)
+        XCTAssertTrue(first.details.joined().contains("236–278"), "\(first.details)")
+        c.trickRoom = false
+        try verify(dark, ghost, .pass, reply: true, conditions: c)
+        let priority = PokemonSet(species: "Azumarill", ability: "Huge Power", nature: "Adamant",
+                                  evs: Stats(hp: 252, atk: 252), moves: ["Aqua Jet"])
+        c.opponent.hp = 95
+        try verify(dark, priority, .pass, reply: true, conditions: c)
+    }
+
+    func testLashOutNeedsAnActualDropThisTurnAndAssuranceNeedsPriorDamage() throws {
+        var dark = PokemonSet(species: "Tyranitar", ability: "Sand Stream", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Lash Out"])
+        var dog = PokemonSet(species: "Arcanine", ability: "Flash Fire", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Snarl"])
+        try verify(dark, dog, .pass, reply: true)
+        dark.item = "Covert Cloak"
+        try verify(dark, dog, .fail, reply: true)
+        dark.item = nil
+        var c = MatchupConditions()
+        c.own.boosts.spa = -6
+        try verify(dark, dog, .fail, reply: true, conditions: c)
+        dark.moves = ["Assurance"]
+        dog.moves = ["Flamethrower"]
+        c = MatchupConditions()
+        c.opponent.hp = 265
+        try verify(dark, dog, .fail, reply: true, conditions: c)
+        dog.item = "Life Orb"
+        try verify(dark, dog, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

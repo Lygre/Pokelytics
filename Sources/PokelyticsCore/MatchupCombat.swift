@@ -61,7 +61,8 @@ extension MatchupEvaluator {
         }
     }
 
-    private func applyReplyStages(after request: DamageRequest, boosts: inout Stats, details: inout [String]) throws {
+    private func applyReplyStages(after request: DamageRequest, boosts: inout Stats, lowered: inout Bool,
+                                  details: inout [String]) throws {
         let move = catalog.resolve(request.move)
         if move == "clearsmog" {
             boosts = .zero
@@ -94,6 +95,7 @@ extension MatchupEvaluator {
         let before = boosts
         boosts[stat] = min(6, max(-6, before[stat] + change))
         if boosts[stat] < before[stat] {
+            lowered = true
             if target == "competitive" { boosts.spa = min(6, boosts.spa + 2) }
             if target == "defiant" { boosts.atk = min(6, boosts.atk + 2) }
         }
@@ -130,6 +132,7 @@ extension MatchupEvaluator {
         var details = [String]()
         var positions = [Reply(set: set, conditions: conditions)]
         var incoming: DamageRange?
+        var statLowered = false
         if rule.standard == .surviveKO {
             do {
                 var request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
@@ -158,7 +161,8 @@ extension MatchupEvaluator {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
                 }
                 if hit.maximum > 0 {
-                    try applyReplyStages(after: request, boosts: &conditions.own.boosts, details: &details)
+                    try applyReplyStages(after: request, boosts: &conditions.own.boosts,
+                                         lowered: &statLowered, details: &details)
                     if catalog.resolve(request.move) == "scaleshot" {
                         let item = request.attacker.item.map(catalog.resolve)
                         if item == "whiteherb" || item == "ejectpack" {
@@ -203,7 +207,8 @@ extension MatchupEvaluator {
             for position in positions {
                 var opponent = foe
                 if position.foeConsumedItem { opponent.item = nil }
-                let hit = knockout(position.set, opponent, move: move.id, conditions: position.conditions, after: incoming)
+                let hit = knockout(position.set, opponent, move: move.id, conditions: position.conditions,
+                                   after: incoming, statLowered: statLowered)
                 if seen.insert(hit.status).inserted { checks.append(hit) }
                 if hit.status == .fail { break }
             }
@@ -301,7 +306,8 @@ extension MatchupEvaluator {
     }
 
     private func knockout(_ set: PokemonSet, _ foe: PokemonSet, move: String,
-                          conditions: MatchupConditions, after hit: DamageRange? = nil) -> CheckEvidence {
+                          conditions: MatchupConditions, after hit: DamageRange? = nil,
+                          statLowered: Bool = false) -> CheckEvidence {
         let id = catalog.resolve(move)
         guard !requiresSetup(id, user: set, target: foe, conditions: conditions),
               !["slp", "frz"].contains(conditions.own.status) else {
@@ -312,6 +318,9 @@ extension MatchupEvaluator {
                                             incoming: false, catalog: catalog)
             request.defenderType = hit?.attackerType
             request.damagedEarlier = (hit?.minimum ?? 0) > 0
+            request.actedAfterOpponent = hit != nil
+            request.statLoweredEarlier = statLowered
+            request.opponentDamagedEarlier = hit?.attackerHurt == true
             request.attackerAbilityOn = hit?.absorbedBy == request.attacker.ability
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,

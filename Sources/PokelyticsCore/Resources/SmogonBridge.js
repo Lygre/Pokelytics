@@ -64,8 +64,21 @@ function matchupRange(json) {
     }
     // These moves have no ordinary base power. Run the normal immunity
     // checks with positive power before substituting their fixed damage.
-    const avalanche = data.name === 'Avalanche' && input.damagedEarlier;
-    const move = attack(halfHP ? {basePower: 1} : avalanche ? {basePower: 120} : {});
+    // Resolve these conditions from this turn. A local name override keeps
+    // calc from guessing Payback's order from Speed or reapplying a boost.
+    const overrides = {};
+    if (halfHP) overrides.basePower = 1;
+    if (data.name === 'Avalanche' && input.damagedEarlier) overrides.basePower = 120;
+    if (data.name === 'Payback') {
+        overrides.name = 'Payback (resolved)';
+        overrides.basePower = input.actedAfterOpponent ? 100 : 50;
+    }
+    if (data.name === 'Lash Out') {
+        overrides.name = 'Lash Out (resolved)';
+        overrides.basePower = input.statLoweredEarlier ? 150 : 75;
+    }
+    if (data.name === 'Assurance' && input.opponentDamagedEarlier) overrides.basePower = 120;
+    const move = attack(overrides);
     function side(s) {
         return {isTailwind: s.tailwind, isReflect: s.reflect, isLightScreen: s.lightScreen};
     }
@@ -106,8 +119,11 @@ function matchupRange(json) {
     }
     // Fickle Beam can double its base power before the damage formula.
     // Doubling the calculated damage would get Gen 9 rounding wrong.
-    if (data.name === 'Fickle Beam') {
-        const strong = calc.calculate(gen, a, d, attack({basePower: 160}), field);
+    // A standalone survival check does not specify a second move. Cover
+    // either order for Payback. The opening hit of a reply is always first.
+    const unknownOrder = data.name === 'Payback' && !input.forReply && input.actedAfterOpponent == null;
+    if (data.name === 'Fickle Beam' || unknownOrder) {
+        const strong = calc.calculate(gen, a, d, attack({...overrides, basePower: unknownOrder ? 100 : 160}), field);
         hi = Math.max(hi, strong.range()[1]);
         raw = raw.concat(strong.damage);
     }
@@ -155,7 +171,7 @@ function matchupRange(json) {
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
-                           outcomes, consumedItem, attackerType, absorbedBy});
+                           outcomes, consumedItem, attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
 }
 
 function recoveryBerry(item, ability, source, move, maxHP) {

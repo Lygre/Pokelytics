@@ -56,6 +56,9 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     var forReply = false
     var hpDependentReply = false
     var damagedEarlier = false
+    var actedAfterOpponent: Bool?
+    var statLoweredEarlier = false
+    var opponentDamagedEarlier = false
     var attackerAbilityOn = false
     let priority: Int?
     public let hits: Int?
@@ -103,6 +106,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let consumedItem: String?
     let attackerType: String?
     let absorbedBy: String?
+    let attackerHurt: Bool?
 
     public init(minimum: Int, maximum: Int, hp: Int, maxHP: Int, protected: Bool = false) {
         self.minimum = minimum
@@ -116,6 +120,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         consumedItem = nil
         attackerType = nil
         absorbedBy = nil
+        attackerHurt = nil
     }
     public var survives: Bool { outcomes?.allSatisfy { $0.hp > 0 } ?? (maximum < hp) }
     public var guaranteesKO: Bool { outcomes?.allSatisfy { $0.hp == 0 } ?? (minimum >= hp) }

@@ -411,3 +411,30 @@ for (const hp of [10, 1]) {
     });
 }
 console.log('False Swipe preserved the final HP at 10 and 1 HP');
+
+const tyrant = {species: 'Tyranitar', nature: 'Adamant', evs: {hp: 252, atk: 252}, ability: 'Sand Stream'};
+const arcanine = {...fast, species: 'Arcanine', ability: 'Flash Fire', moves: ['Snarl']};
+turn({...tyrant, moves: ['Payback']}, specter, (battle, a, d) => {
+    battle.field.addPseudoWeather('trickroom', a);
+    const input = {attacker: combatant(a), defender: combatant(d), move: 'Payback', actedAfterOpponent: false};
+    const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    battle.makeChoices('move 1', 'move 1');
+    assert.ok(battle.log.find(line => line.startsWith('|move|')).includes('|Payback|'));
+    assert.ok(d.hp > 0);
+    assert.deepEqual([range.minimum, range.maximum], [236, 278]);
+});
+for (const item of ['', 'Covert Cloak']) {
+    turn({...tyrant, item, moves: ['Lash Out']}, arcanine, (battle, a, d) => {
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(a.boosts.spa, item ? 0 : -1);
+        assert.equal(d.hp === 0, !item);
+    });
+}
+for (const item of ['', 'Life Orb']) {
+    turn({...tyrant, moves: ['Assurance']}, {...arcanine, item, moves: ['Flamethrower']}, (battle, a, d) => {
+        d.hp = 265;
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(d.hp === 0, !!item);
+    });
+}
+console.log('Payback, Lash Out and Assurance used events from the current turn');
