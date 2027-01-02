@@ -629,3 +629,52 @@ for (const item of ['', 'Covert Cloak', 'Clear Amulet']) {
     }, [1, 2, 3, 2]);
 }
 console.log('Mud-Slap activated Lash Out only with an actual drop');
+
+// Inspect the state immediately after the hit. A KO alone can mask a missed
+// ability when both versions of a reply already do enough damage.
+function reactionSet(species, ability, move, item = '') {
+    return {species, ability, moves: [move], item, nature: 'Modest', evs: {hp: 252, spa: 252}};
+}
+const surfFrog = reactionSet('Greninja', 'Torrent', 'Surf');
+const darkFrog = reactionSet('Greninja', 'Torrent', 'Dark Pulse');
+const boltMouse = reactionSet('Raichu', 'Static', 'Thunderbolt');
+const fireDog = reactionSet('Arcanine', 'Flash Fire', 'Flamethrower');
+const windCotton = reactionSet('Whimsicott', 'Prankster', 'Hurricane');
+const leafSnake = reactionSet('Serperior', 'Contrary', 'Leaf Storm');
+for (const [user, foe, stat, stages] of [
+    [reactionSet('Gastrodon', 'Storm Drain', 'Earth Power'), surfFrog, 'spa', 1],
+    [reactionSet('Rhydon', 'Lightning Rod', 'Earth Power'), boltMouse, 'spa', 1],
+    [reactionSet('Azumarill', 'Sap Sipper', 'Play Rough'), leafSnake, 'atk', 1],
+    [reactionSet('Electivire', 'Motor Drive', 'Electro Ball'), boltMouse, 'spe', 1],
+    [reactionSet('Dachsbun', 'Well-Baked Body', 'Body Press'), fireDog, 'def', 2],
+    [reactionSet('Brambleghast', 'Wind Rider', 'Power Whip'), windCotton, 'atk', 1],
+    [reactionSet('Lucario', 'Justified', 'Earthquake'), darkFrog, 'atk', 1],
+    [reactionSet('Dudunsparce', 'Rattled', 'Gyro Ball'), darkFrog, 'spe', 1],
+    [reactionSet('Coalossal', 'Steam Engine', 'Gyro Ball'), fireDog, 'spe', 6],
+    [reactionSet('Arctibax', 'Thermal Exchange', 'Dragon Claw'), fireDog, 'atk', 1],
+    [reactionSet('Palossand', 'Water Compaction', 'Earth Power'),
+        reactionSet('Squirtle', 'Torrent', 'Water Gun'), 'def', 2],
+    [reactionSet('Jolteon', 'Volt Absorb', 'Thunderbolt'), boltMouse, 'heal'],
+    [reactionSet('Vaporeon', 'Water Absorb', 'Flail'), surfFrog, 'heal'],
+    [reactionSet('Toxicroak', 'Dry Skin', 'Drain Punch'), surfFrog, 'heal'],
+    [reactionSet('Bellibolt', 'Electromorphosis', 'Thunderbolt'), fireDog, 'charge'],
+    [reactionSet('Kilowattrel', 'Wind Power', 'Thunderbolt'), windCotton, 'charge'],
+]) {
+    turn(user, foe, (battle, a, d) => {
+        if (stat === 'heal') a.hp = 15;
+        const input = {attacker: combatant(d), defender: combatant(a), move: foe.moves[0], forReply: true};
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove(foe.moves[0], d, 1);
+        if (stat === 'heal') {
+            assert.equal(a.hp, 15 + Math.floor(a.maxhp / 4), user.ability);
+            assert.deepEqual(hit.outcomes.map(o => o.hp), [a.hp]);
+        } else if (stat === 'charge') {
+            assert.ok(a.volatiles.charge, user.ability);
+            assert.equal(hit.charged, true, user.ability);
+        } else {
+            assert.equal(a.boosts[stat], stages, user.ability);
+            assert.deepEqual(hit.abilityBoost, {stat, stages}, user.ability);
+        }
+    });
+}
+console.log('16 defensive abilities matched Showdown boosts, recovery and charge');

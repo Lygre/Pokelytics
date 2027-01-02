@@ -87,7 +87,8 @@ function matchupRange(json) {
     }
     const field = new calc.Field({
         gameType: 'Singles', weather: input.weather || undefined, terrain: input.terrain || undefined,
-        attackerSide: side(input.attacker.side), defenderSide: side(input.defender.side)
+        attackerSide: {...side(input.attacker.side), isCharge: input.attackerCharged},
+        defenderSide: side(input.defender.side)
     });
     const result = calc.calculate(gen, a, d, move, field);
     // Contact damage happens after each successful hit. Rough Skin and
@@ -112,8 +113,7 @@ function matchupRange(json) {
     if (shock && !a.teraType && hi > 0) {
         attackerType = a.types.find(type => type !== 'Electric');
     }
-    const absorbedBy = hi === 0 && result.move.type === 'Fire' && result.defender.ability === 'Flash Fire'
-        ? 'Flash Fire' : undefined;
+    const reaction = hitReaction(result, hi, contactHits ?? move.hits, d.maxHP());
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     if (halfHP && hi > 0) {
         lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
@@ -191,10 +191,54 @@ function matchupRange(json) {
         outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
+    if (reaction.heal) {
+        outcomes = [{hp: Math.min(d.maxHP(), d.curHP() + reaction.heal), consumed: false}];
+    }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, berryBoost: berry?.boost, attackerBerryBoost: attackerBerry?.boost,
-                           attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
+                           attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
+                           charged: reaction.charged, attackerHurt: !!(flatCost || fraction)});
+}
+
+// Use the resolved move type and the ability still active after suppression
+// and Mold Breaker. Immunities activate once, even on a multi-hit move.
+function hitReaction(result, damage, hits, maxHP) {
+    const {type, flags} = result.move;
+    const ability = result.defender.ability;
+    function boost(stat, stages) { return {stat, stages}; }
+    if (!damage) {
+        // Lightning Rod can trigger on a Ground type before its natural
+        // immunity. The calculator's description omits the ability then.
+        const absorbedBy = ability;
+        switch (type) {
+        case 'Fire':
+            if (ability === 'Flash Fire') return {absorbedBy};
+            if (ability === 'Well-Baked Body') return {absorbedBy, boost: boost('def', 2)};
+            break;
+        case 'Water':
+            if (ability === 'Storm Drain') return {absorbedBy, boost: boost('spa', 1)};
+            if (ability === 'Water Absorb' || ability === 'Dry Skin') return {absorbedBy, heal: Math.floor(maxHP / 4)};
+            break;
+        case 'Electric':
+            if (ability === 'Lightning Rod') return {absorbedBy, boost: boost('spa', 1)};
+            if (ability === 'Motor Drive') return {absorbedBy, boost: boost('spe', 1)};
+            if (ability === 'Volt Absorb') return {absorbedBy, heal: Math.floor(maxHP / 4)};
+            break;
+        case 'Grass':
+            if (ability === 'Sap Sipper') return {absorbedBy, boost: boost('atk', 1)};
+            break;
+        }
+        if (ability === 'Wind Rider' && flags.wind) return {absorbedBy, boost: boost('atk', 1)};
+    } else {
+        if (ability === 'Electromorphosis' || (ability === 'Wind Power' && flags.wind)) return {charged: true};
+        if (ability === 'Steam Engine' && ['Water', 'Fire'].includes(type)) return {boost: boost('spe', 6 * hits)};
+        if (ability === 'Rattled' && ['Bug', 'Dark', 'Ghost'].includes(type)) return {boost: boost('spe', hits)};
+        if (ability === 'Justified' && type === 'Dark') return {boost: boost('atk', hits)};
+        if (ability === 'Thermal Exchange' && type === 'Fire') return {boost: boost('atk', hits)};
+        if (ability === 'Water Compaction' && type === 'Water') return {boost: boost('def', 2 * hits)};
+    }
+    return {};
 }
 
 function matchupHits(data, hint, ability, item) {

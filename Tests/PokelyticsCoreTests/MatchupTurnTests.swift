@@ -819,6 +819,99 @@ final class MatchupTurnTests: AnalysisTestCase {
         }
     }
 
+    func testAbsorbingAnAttackRaisesTheRelevantStatEvenWithAnExistingTypeImmunity() throws {
+        let bulky = Stats(hp: 252, spa: 252)
+        let fast = Stats(spa: 252, spe: 252)
+        let slug = PokemonSet(species: "Gastrodon", ability: "Storm Drain", nature: "Modest",
+                              evs: bulky, moves: ["Earth Power"])
+        let frog = PokemonSet(species: "Greninja", ability: "Torrent", nature: "Timid",
+                              evs: fast, moves: ["Surf"])
+        var c = MatchupConditions()
+        c.opponent.hp = 230
+        try verify(slug, frog, .pass, reply: true, conditions: c)
+        let rhino = PokemonSet(species: "Rhydon", ability: "Lightning Rod", nature: "Modest",
+                               evs: bulky, moves: ["Earth Power"])
+        let fox = PokemonSet(species: "Jolteon", ability: "Volt Absorb", nature: "Timid",
+                             evs: fast, moves: ["Thunderbolt"])
+        try verify(rhino, fox, .pass, reply: true, conditions: c)
+        let rabbit = PokemonSet(species: "Azumarill", ability: "Sap Sipper", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Play Rough"])
+        let snake = PokemonSet(species: "Serperior", ability: "Contrary", nature: "Timid",
+                               evs: fast, moves: ["Leaf Storm"])
+        c.opponent.hp = 130
+        try verify(rabbit, snake, .pass, reply: true, conditions: c)
+        let motor = PokemonSet(species: "Electivire", ability: "Motor Drive", nature: "Modest",
+                               evs: bulky, moves: ["Electro Ball"])
+        let mouse = PokemonSet(species: "Raichu", ability: "Static", nature: "Modest",
+                               evs: fast, moves: ["Thunderbolt"])
+        c.opponent.hp = 50
+        try verify(motor, mouse, .pass, reply: true, conditions: c)
+    }
+
+    func testWellBakedBodyBoostsBodyPressUnlessMoldBreakerBypassesIt() throws {
+        var dog = PokemonSet(species: "Dachsbun", ability: "Well-Baked Body", nature: "Impish",
+                             evs: Stats(hp: 252, def: 252), moves: ["Body Press"])
+        let steel = PokemonSet(species: "Heatran", ability: "Flash Fire", nature: "Timid",
+                               evs: Stats(spa: 252, spe: 252), moves: ["Flamethrower"])
+        try verify(dog, steel, .pass, reply: true)
+        let bird = PokemonSet(species: "Hawlucha", ability: "Mold Breaker", nature: "Jolly",
+                              evs: physical, moves: ["Fire Punch"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        try verify(dog, bird, .fail, reply: true, conditions: c)
+        dog.item = "Ability Shield"
+        try verify(dog, bird, .pass, reply: true, conditions: c)
+    }
+
+    func testAbsorptionRecoveryCanWeakenFlailBeforeItHits() throws {
+        let fish = PokemonSet(species: "Vaporeon", ability: "Water Absorb", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Flail"])
+        let frog = PokemonSet(species: "Greninja", ability: "Torrent", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Surf"])
+        var c = MatchupConditions()
+        c.own.hp = 15
+        c.opponent.hp = 200
+        let healed = try verify(fish, frog, .fail, reply: true, conditions: c)
+        XCTAssertTrue(healed.details.joined().contains("131–131 HP"))
+        XCTAssertTrue(healed.details.joined().contains("85–101"))
+    }
+
+    func testDamagingHitsCanRaiseAttackAndSpeedBeforeTheReply() throws {
+        let dog = PokemonSet(species: "Lucario", ability: "Justified", nature: "Adamant",
+                             evs: Stats(hp: 252, atk: 252), moves: ["Earthquake"])
+        let frog = PokemonSet(species: "Greninja", ability: "Torrent", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Dark Pulse"])
+        var c = MatchupConditions()
+        c.opponent.hp = 200
+        try verify(dog, frog, .pass, reply: true, conditions: c)
+        let coal = PokemonSet(species: "Coalossal", ability: "Steam Engine", nature: "Adamant",
+                              evs: Stats(hp: 252, atk: 252), moves: ["Gyro Ball"])
+        let fire = PokemonSet(species: "Arcanine", ability: "Flash Fire", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Flamethrower"])
+        c.opponent.hp = 32
+        try verify(coal, fire, .fail, reply: true, conditions: c)
+    }
+
+    func testElectromorphosisAndWindPowerChargeOnlyAnElectricReply() throws {
+        let bulb = PokemonSet(species: "Bellibolt", ability: "Electromorphosis", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Thunderbolt"])
+        let fire = PokemonSet(species: "Arcanine", ability: "Intimidate", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Flamethrower"])
+        try verify(bulb, fire, .pass, reply: true)
+        var bird = PokemonSet(species: "Kilowattrel", ability: "Wind Power", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Thunderbolt"])
+        var cotton = PokemonSet(species: "Whimsicott", ability: "Prankster", nature: "Timid",
+                                evs: Stats(spa: 252, spe: 252), moves: ["Hurricane"])
+        var c = MatchupConditions()
+        c.opponent.hp = 160
+        try verify(bird, cotton, .pass, reply: true, conditions: c)
+        cotton.moves = ["Moonblast"]
+        try verify(bird, cotton, .fail, reply: true, conditions: c)
+        cotton.moves = ["Hurricane"]
+        bird.moves = ["Quick Attack"]
+        try verify(bird, cotton, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -220,8 +220,11 @@ extension MatchupEvaluator {
                 if let type = hit.attackerType {
                     details.append("\(name(foe)) became \(type) before the reply.")
                 }
-                if let ability = hit.absorbedBy {
-                    details.append("\(ability) activated before the reply.")
+                if let change = hit.abilityBoost {
+                    change.apply(to: &conditions.own.boosts)
+                    details.append("\(request.defender.ability) · \(change.stat.rawValue.uppercased()) stage \(conditions.own.boosts[change.stat]) before the reply.")
+                } else if hit.absorbedBy != nil || hit.charged == true {
+                    details.append("\(request.defender.ability) activated before the reply.")
                 }
                 if hit.maximum > 0, drainingAttacks.contains(move),
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
@@ -388,7 +391,8 @@ extension MatchupEvaluator {
             request.actedAfterOpponent = hit != nil
             request.statLoweredEarlier = statLowered
             request.opponentDamagedEarlier = hit?.attackerHurt == true
-            request.attackerAbilityOn = hit?.absorbedBy == request.attacker.ability
+            request.attackerAbilityOn = hit?.absorbedBy == "Flash Fire" && request.attacker.ability == "Flash Fire"
+            request.attackerCharged = hit?.charged == true
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,
                 ["\(name(set))’s \(request.move) → \(name(foe)) · " + hit.display])

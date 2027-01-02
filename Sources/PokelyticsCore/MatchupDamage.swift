@@ -60,6 +60,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     var statLoweredEarlier = false
     var opponentDamagedEarlier = false
     var attackerAbilityOn = false
+    var attackerCharged = false
     let priority: Int?
     public let hits: Int?
 
@@ -91,7 +92,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 }
 
 public struct DamageRange: Codable, Equatable, Sendable {
-    struct BerryBoost: Codable, Equatable, Sendable {
+    struct StageChange: Codable, Equatable, Sendable {
         let stat: Stat
         let stages: Int
 
@@ -113,7 +114,8 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let contactHits: Int?
     let outcomes: [Outcome]?
     let consumedItem: String?
-    let berryBoost, attackerBerryBoost: BerryBoost?
+    let berryBoost, attackerBerryBoost, abilityBoost: StageChange?
+    let charged: Bool?
     let attackerType: String?
     let absorbedBy: String?
     let attackerHurt: Bool?
@@ -130,6 +132,8 @@ public struct DamageRange: Codable, Equatable, Sendable {
         consumedItem = nil
         berryBoost = nil
         attackerBerryBoost = nil
+        abilityBoost = nil
+        charged = nil
         attackerType = nil
         absorbedBy = nil
         attackerHurt = nil
