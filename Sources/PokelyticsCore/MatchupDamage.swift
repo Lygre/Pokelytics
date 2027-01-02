@@ -93,6 +93,8 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 }
 
 public struct DamageRange: Codable, Equatable, Sendable {
+    enum FieldChange: String, Codable, Sendable { case grassyTerrain, sand }
+
     struct StageChange: Codable, Equatable, Sendable {
         let stat: Stat
         let stages: Int
@@ -118,6 +120,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let berryBoost, attackerBerryBoost, abilityBoost: StageChange?
     let charged: Bool?
     let statusAfterHit: String?
+    let fieldChange: FieldChange?
     let attackerType: String?
     let absorbedBy: String?
     let attackerHurt: Bool?
@@ -137,6 +140,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         abilityBoost = nil
         charged = nil
         statusAfterHit = nil
+        fieldChange = nil
         attackerType = nil
         absorbedBy = nil
         attackerHurt = nil

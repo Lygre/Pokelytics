@@ -200,7 +200,8 @@ function matchupRange(json) {
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
                            outcomes, consumedItem, berryBoost: berry?.boost, attackerBerryBoost: attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
-                           statusAfterHit: status.value, charged: reaction.charged, attackerHurt: !!(flatCost || fraction)});
+                           statusAfterHit: status.value, charged: reaction.charged,
+                           fieldChange: reaction.fieldChange, attackerHurt: !!(flatCost || fraction)});
 }
 
 // Only deterministic changes on a successful hit. An empty string means
@@ -261,9 +262,14 @@ function hitReaction(result, damage, hits, maxHP) {
         case 'Grass':
             if (ability === 'Sap Sipper') return {absorbedBy, boost: boost('atk', 1)};
             break;
+        case 'Ground':
+            if (ability === 'Earth Eater') return {absorbedBy, heal: Math.floor(maxHP / 4)};
+            break;
         }
         if (ability === 'Wind Rider' && flags.wind) return {absorbedBy, boost: boost('atk', 1)};
     } else {
+        if (ability === 'Seed Sower') return {fieldChange: 'grassyTerrain'};
+        if (ability === 'Sand Spit') return {fieldChange: 'sand'};
         if (ability === 'Electromorphosis' || (ability === 'Wind Power' && flags.wind)) return {charged: true};
         if (ability === 'Steam Engine' && ['Water', 'Fire'].includes(type)) return {boost: boost('spe', 6 * hits)};
         if (ability === 'Rattled' && ['Bug', 'Dark', 'Ghost'].includes(type)) return {boost: boost('spe', hits)};

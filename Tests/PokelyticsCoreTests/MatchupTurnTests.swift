@@ -1038,6 +1038,51 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(rabbit, knight, .review, conditions: c)
     }
 
+    func testEarthEaterRestoresHPBeforeTheReply() throws {
+        let worm = PokemonSet(species: "Orthworm", ability: "Earth Eater", nature: "Impish",
+                              evs: Stats(hp: 252, def: 252), moves: ["Body Press"])
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Earthquake"])
+        var c = MatchupConditions()
+        c.own.hp = 80
+        c.opponent.hp = 25
+        let response = try verify(worm, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(response.details.joined().contains("166–166 HP"), "\(response.details)")
+        XCTAssertTrue(response.details.joined().contains("Earth Eater"))
+    }
+
+    func testSeedSowerStartsGrassyTerrainBeforeTheReplyAndBeforeIceSpinnerClearsIt() throws {
+        let tree = PokemonSet(species: "Arboliva", ability: "Seed Sower", nature: "Modest",
+                              evs: Stats(hp: 252, spa: 252), moves: ["Energy Ball"])
+        let fish = PokemonSet(species: "Dondozo", ability: "Unaware", nature: "Careful",
+                              evs: Stats(hp: 252, spd: 252), moves: ["Body Press"])
+        var c = MatchupConditions()
+        c.opponent.hp = 375
+        c.terrain = "Psychic"
+        let hit = try verify(tree, fish, .pass, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("384–452"))
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Ice Spinner"])
+        c.opponent.hp = nil
+        let cleared = try verify(tree, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(cleared.details.joined().contains("removed Grassy Terrain"))
+        XCTAssertTrue(cleared.details.joined().contains("522–614"))
+    }
+
+    func testSandSpitRaisesTheRockOpponentsSpecialDefenseBeforeTheReply() throws {
+        var snake = PokemonSet(species: "Sandaconda", ability: "Sand Spit", nature: "Modest",
+                               evs: Stats(hp: 252, spa: 252), moves: ["Mud Shot"])
+        let rock = PokemonSet(species: "Glimmora", ability: "Toxic Debris", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Power Gem"])
+        var c = MatchupConditions()
+        c.weather = .rain
+        c.opponent.hp = 290
+        let hit = try verify(snake, rock, .fail, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("204–244"))
+        snake.ability = "Shed Skin"
+        try verify(snake, rock, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

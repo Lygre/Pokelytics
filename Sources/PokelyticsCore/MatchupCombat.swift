@@ -253,6 +253,16 @@ extension MatchupEvaluator {
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts,
                                          lowered: &statLowered, details: &details)
                     try applyAttackerStages(after: request, boosts: &conditions.opponent.boosts, details: &details)
+                    // Seed Sower triggers on the damaging hit, before Ice Spinner clears terrain.
+                    switch hit.fieldChange {
+                    case .grassyTerrain:
+                        conditions.terrain = "Grassy"
+                        details.append("Seed Sower started Grassy Terrain.")
+                    case .sand:
+                        conditions.weather = .sand
+                        details.append("Sand Spit started a sandstorm.")
+                    case nil: break
+                    }
                     if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(move) {
                         details.append("\(request.move) removed \(conditions.terrain) Terrain before the reply.")
                         conditions.terrain = ""

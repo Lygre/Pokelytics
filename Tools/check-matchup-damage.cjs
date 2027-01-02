@@ -657,6 +657,8 @@ for (const [user, foe, stat, stages] of [
     [reactionSet('Jolteon', 'Volt Absorb', 'Thunderbolt'), boltMouse, 'heal'],
     [reactionSet('Vaporeon', 'Water Absorb', 'Flail'), surfFrog, 'heal'],
     [reactionSet('Toxicroak', 'Dry Skin', 'Drain Punch'), surfFrog, 'heal'],
+    [reactionSet('Orthworm', 'Earth Eater', 'Body Press'),
+        reactionSet('Great Tusk', 'Protosynthesis', 'Earthquake'), 'heal'],
     [reactionSet('Bellibolt', 'Electromorphosis', 'Thunderbolt'), fireDog, 'charge'],
     [reactionSet('Kilowattrel', 'Wind Power', 'Thunderbolt'), windCotton, 'charge'],
 ]) {
@@ -677,7 +679,25 @@ for (const [user, foe, stat, stages] of [
         }
     });
 }
-console.log('16 defensive abilities matched Showdown boosts, recovery and charge');
+console.log('17 defensive abilities matched Showdown boosts, recovery and charge');
+
+const seedTree = reactionSet('Arboliva', 'Seed Sower', 'Energy Ball');
+for (const [user, source, field, outcome] of [
+    [seedTree, reactionSet('Dondozo', 'Unaware', 'Body Press'), 'terrain', 'grassyterrain'],
+    [seedTree, reactionSet('Great Tusk', 'Protosynthesis', 'Ice Spinner'), 'terrain', ''],
+    [reactionSet('Sandaconda', 'Sand Spit', 'Mud Shot'),
+        reactionSet('Glimmora', 'Toxic Debris', 'Power Gem'), 'weather', 'sandstorm'],
+]) {
+    turn(user, source, (battle, a, d) => {
+        const input = {attacker: combatant(d), defender: combatant(a), move: source.moves[0], forReply: true};
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove(source.moves[0], d, 1);
+        assert.equal(battle.field[field], outcome);
+        assert.equal(hit.fieldChange, field === 'terrain' ? 'grassyTerrain' : 'sand');
+        if (!outcome) assert.ok(battle.log.some(line => line.includes('|-fieldend|move: Grassy Terrain')));
+    });
+}
+console.log('Seed Sower, Ice Spinner and Sand Spit matched Showdown field changes');
 
 const driftingBalloon = {species: 'Drifblim', ability: 'Unburden', item: 'Sitrus Berry',
     nature: 'Brave', evs: {hp: 252, atk: 252}, ivs: {spe: 0}, moves: ['Gyro Ball']};
