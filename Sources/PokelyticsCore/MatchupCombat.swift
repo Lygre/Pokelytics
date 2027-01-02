@@ -249,6 +249,9 @@ extension MatchupEvaluator {
                 if let ability = hit.attackerAbility {
                     details.append("\(name(foe)) gained \(ability) on contact.")
                 }
+                if hit.grounded == true {
+                    details.append("\(request.move) grounded \(name(set)) before the reply.")
+                }
                 if let status = hit.statusAfterHit {
                     conditions.own.paralyzed = status == "par"
                     conditions.own.status = conditions.own.paralyzed ? "" : status
@@ -450,6 +453,7 @@ extension MatchupEvaluator {
                 || (lostItem && request.attacker.ability == "Unburden")
             request.defenderAbilityOn = foeLostItem && request.defender.ability == "Unburden"
             request.attackerCharged = hit?.charged == true
+            request.attackerGrounded = hit?.grounded == true
             let hit = try damage.range(request)
             return CheckEvidence(hit.guaranteesKO ? .pass : .fail,
                 ["\(name(set))’s \(request.move) → \(name(foe)) · " + hit.display])

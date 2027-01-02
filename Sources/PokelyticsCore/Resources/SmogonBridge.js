@@ -95,7 +95,21 @@ function matchupRange(json) {
         attackerSide: {...side(input.attacker.side), isCharge: input.attackerCharged},
         defenderSide: side(input.defender.side)
     });
-    const result = calc.calculate(gen, a, d, move, field);
+    let result = calc.calculate(gen, a, d, move, field);
+    if (input.attackerGrounded && field.terrain) {
+        // The calculator only exposes grounding through Gravity. Use it
+        // for the user's terrain bonus alone, never to bypass an opposing
+        // Ground immunity or to boost a move that checks Gravity itself.
+        const terrainType = {Electric: 'Electric', Grassy: 'Grass', Psychic: 'Psychic'}[field.terrain];
+        if (result.move.type === terrainType || data.name === 'Terrain Pulse' ||
+            (data.name === 'Misty Explosion' && field.terrain === 'Misty')) {
+            if (move.named('Rising Voltage', 'Grav Apple') || (field.terrain === 'Psychic' && priority > 0)) {
+                throw Error('Check the separate grounding conditions for ' + data.name + '.');
+            }
+            field.isGravity = true;
+            result = calc.calculate(gen, a, d, move, field);
+        }
+    }
     const triggered = hitItem(gen, result, a, d, aAbility, dAbility, dItem);
     // Contact damage happens after each successful hit. Rough Skin and
     // Iron Barbs stack with Rocky Helmet, rounding independently.
@@ -226,12 +240,14 @@ function matchupRange(json) {
     if (reaction.heal) {
         outcomes = [{hp: Math.min(d.maxHP(), d.curHP() + reaction.heal), consumed: false}];
     }
+    const grounded = input.forReply && hi > 0 && data.name === 'Smack Down' && dItem !== 'Iron Ball'
+        && (d.hasType('Flying') || dAbility === 'Levitate');
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, limitedHits,
                            outcomes, consumedItem, itemBoost: item?.boost,
                            attackerItemBoost: spray ? itemBoost('spa', aAbility, false) : attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
-                           statusAfterHit: status.value, charged: reaction.charged,
+                           statusAfterHit: status.value, charged: reaction.charged, grounded,
                            fieldChange: reaction.fieldChange, ...touching, attackerHurt: !!(flatCost || fraction)});
 }
 

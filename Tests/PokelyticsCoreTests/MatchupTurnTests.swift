@@ -1134,7 +1134,7 @@ final class MatchupTurnTests: AnalysisTestCase {
         let painter = PokemonSet(species: "Smeargle", ability: "Own Tempo", nature: "Jolly",
                                  evs: physical, moves: ["Aura Wheel"])
         try verify(painter, defender, .fail, conditions: c)
-        try incoming(defender, painter, hp: 40, expected: .pass)
+        _ = try incoming(defender, painter, hp: 40, expected: .pass)
         let rodent = PokemonSet(species: "Morpeko", ability: "Hunger Switch", nature: "Jolly",
                                 evs: physical, moves: ["Aura Wheel"])
         try verify(rodent, defender, .pass, conditions: c)
@@ -1340,6 +1340,37 @@ final class MatchupTurnTests: AnalysisTestCase {
         var c = MatchupConditions()
         c.opponent.hp = 200
         try verify(bird, thief, .fail, reply: true, conditions: c)
+    }
+
+    func testSmackDownGroundsOnlyTheResponderForTerrainBonuses() throws {
+        let rotom = PokemonSet(species: "Rotom-Wash", ability: "Levitate", nature: "Modest",
+                               evs: Stats(hp: 252, spa: 252), moves: ["Thunderbolt"])
+        var glimmora = PokemonSet(species: "Glimmora", ability: "Toxic Debris", nature: "Jolly",
+                                  evs: physical, moves: ["Smack Down"])
+        var c = MatchupConditions()
+        c.terrain = "Electric"
+        c.opponent.hp = 210
+        let grounded = try verify(rotom, glimmora, .pass, reply: true, conditions: c)
+        XCTAssertTrue(grounded.details.joined().contains("216–255"), "\(grounded.details)")
+        glimmora.moves = ["Rock Tomb"]
+        try verify(rotom, glimmora, .fail, reply: true, conditions: c)
+        glimmora.moves = ["Smack Down"]
+        c.terrain = ""
+        try verify(rotom, glimmora, .fail, reply: true, conditions: c)
+
+        let tropius = PokemonSet(species: "Tropius", ability: "Chlorophyll", nature: "Modest",
+                                evs: Stats(hp: 252, spa: 252), moves: ["Energy Ball"])
+        c.terrain = "Grassy"
+        c.opponent.hp = 165
+        let grass = try verify(tropius, glimmora, .pass, reply: true, conditions: c)
+        XCTAssertTrue(grass.details.joined().contains("169–201"), "\(grass.details)")
+
+        // Smack Down does not remove another Pokémon's Ground immunity.
+        let flygon = PokemonSet(species: "Flygon", ability: "Levitate", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Earthquake"])
+        glimmora.item = "Air Balloon"
+        c.opponent.hp = 1
+        try verify(flygon, glimmora, .fail, reply: true, conditions: c)
     }
 
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {

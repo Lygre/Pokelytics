@@ -63,6 +63,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     var attackerAbilityOn = false
     var defenderAbilityOn = false
     var attackerCharged = false
+    var attackerGrounded = false
     let priority: Int?
     public let hits: Int?
 
@@ -136,6 +137,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let consumedItem: String?
     let itemBoost, attackerItemBoost, abilityBoost: StageChange?
     let charged: Bool?
+    let grounded: Bool?
     let statusAfterHit: String?
     let fieldChange: FieldChange?
     let attackerType: String?
@@ -158,6 +160,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         attackerItemBoost = nil
         abilityBoost = nil
         charged = nil
+        grounded = nil
         statusAfterHit = nil
         fieldChange = nil
         attackerType = nil

@@ -269,6 +269,31 @@ for (const [foe, hp] of [[{...tusk, ...spinner}, 424], [{...treads, ...spinner, 
 }
 console.log('Ice Spinner and Steel Roller removed terrain before Wood Hammer');
 
+const washer = {species: 'Rotom-Wash', ability: 'Levitate', nature: 'Modest', evs: {hp: 252, spa: 252},
+    moves: ['Thunderbolt']};
+for (const incoming of ['Smack Down', 'Rock Tomb']) {
+    turn(washer, {...physical, species: 'Glimmora', ability: 'Toxic Debris', moves: [incoming]}, (battle, a, d) => {
+        battle.field.setTerrain('electricterrain', d);
+        const input = {attacker: combatant(d), defender: combatant(a), terrain: 'Electric', move: incoming, forReply: true};
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove(incoming, d, 1);
+        assert.ok(a.hp < a.maxhp);
+        assert.equal(!!hit.grounded, !!a.isGrounded(), incoming);
+        const reply = {attacker: combatant(a), defender: combatant(d), move: 'Thunderbolt', terrain: 'Electric',
+            attackerGrounded: hit.grounded};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(reply)));
+        const randomizer = battle.randomizer;
+        const limits = [15, 0].map(roll => {
+            battle.randomizer = damage => randomizer.call({trunc: battle.trunc, random() { return roll; }}, damage);
+            const move = battle.dex.getActiveMove('Thunderbolt');
+            move.willCrit = false;
+            return battle.actions.getDamage(a, d, move, true);
+        });
+        assert.deepEqual([range.minimum, range.maximum], limits, incoming);
+    });
+}
+console.log('Smack Down and Rock Tomb matched Showdown grounding and Electric Terrain damage');
+
 const fox = {species: 'Delphox', nature: 'Timid', evs: reply.evs, ability: 'Blaze', moves: ['Psychic']};
 turn({...reply, item: 'Sitrus Berry'}, fox, (battle, a, d) => {
     a.hp = 222;
