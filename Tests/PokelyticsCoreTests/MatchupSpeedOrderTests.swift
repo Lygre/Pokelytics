@@ -22,6 +22,42 @@ final class MatchupSpeedOrderTests: AnalysisTestCase {
         return result
     }
 
+    func testNeutralizingGasCanRestoreAnOrderChangingItemOnEitherSide() throws {
+        let golurk = PokemonSet(species: "Golurk", item: "Lagging Tail", ability: "Klutz",
+                                nature: "Jolly", evs: Stats(atk: 252, spe: 252), moves: ["High Horsepower"])
+        var gas = PokemonSet(species: "Weezing", ability: "Neutralizing Gas", nature: "Modest",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Flamethrower"])
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "golurk"
+        rule.target = .set(gas)
+        try verify(golurk, rule, .review)
+        rule.subject = "weezing"
+        rule.target = .set(golurk)
+        try verify(gas, rule, .review)
+        gas.ability = "Levitate"
+        rule.subject = "golurk"
+        rule.target = .set(gas)
+        try verify(golurk, rule, .pass)
+        rule.conditions.usesSpeedAbilities = false
+        try verify(golurk, rule, .review)
+    }
+
+    func testSlowStartTimerIsUnknownUnlessTheAbilityIsSuppressed() throws {
+        let giant = PokemonSet(species: "Regigigas", ability: "Slow Start", nature: "Jolly",
+                               evs: Stats(atk: 252, spe: 252), moves: ["Body Slam"])
+        var rule = MatchupRule(kind: .speed)
+        rule.subject = "regigigas"
+        rule.benchmark = 200
+        try verify(giant, rule, .review)
+        rule.conditions.usesSpeedAbilities = false
+        try verify(giant, rule, .pass)
+        rule.conditions.usesSpeedAbilities = true
+        rule.benchmark = nil
+        rule.target = .set(PokemonSet(species: "Weezing", ability: "Neutralizing Gas", nature: "Timid",
+                                      evs: Stats(spa: 252, spe: 252), moves: ["Flamethrower"]))
+        try verify(giant, rule, .pass)
+    }
+
     func testSurgeSurferUsesSharedTerrainOnEitherSide() throws {
         var rule = MatchupRule(kind: .speed)
         rule.subject = "dragapult"

@@ -106,12 +106,26 @@ function matchupRange(json) {
     }
     // Run the damage formula at each attainable power. Doubling the
     // damage would get rounding and effects such as Technician wrong.
-    for (const basePower of additionalPowers(data.name, input)) {
-        const other = calc.calculate(gen, a, d, attack({...overrides, basePower}), field);
+    function include(other) {
         const range = other.range();
         lo = Math.min(lo, range[0]);
         hi = Math.max(hi, range[1]);
         raw = raw.concat(other.damage);
+    }
+    const alternatives = additionalPowers(data.name, input).map(basePower => attack({...overrides, basePower}));
+    for (const variant of alternatives) include(calc.calculate(gen, a, d, variant, field));
+    // The saved position omits the Slow Start turn counter. The standard
+    // calculation is at full strength. Also cover the first five turns.
+    const slowUser = aAbility === 'Slow Start';
+    const slowTarget = dAbility === 'Slow Start' && ['Gyro Ball', 'Electro Ball'].includes(data.name);
+    if (slowUser || slowTarget) {
+        if (move.hits > 1) throw Error('Check the Slow Start timer before a multi-hit attack.');
+        const users = slowUser ? [a, build(input.attacker, undefined, true)] : [a];
+        const targets = slowTarget ? [d, build(input.defender, input.defenderType, true)] : [d];
+        for (const user of users) for (const target of targets) {
+            if (user === a && target === d) continue;
+            for (const variant of [move, ...alternatives]) include(calc.calculate(gen, user, target, variant, field));
+        }
     }
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
     // The calculator gives raw damage. Its cloned defender already accounts
@@ -127,7 +141,7 @@ function matchupRange(json) {
     // Keep the actual single-hit rolls for HP-dependent replies. A held
     // berry can trigger on only part of the range. Never flatten hit arrays.
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
-        ? [...new Set(raw.map(value => Math.min(cap, value)))] : undefined;
+        ? [...new Set(raw.map(value => Math.min(cap, value)))].sort((x, y) => x - y) : undefined;
     const recovery = recoveryBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
     const berry = recovery && hi > 0 && d.curHP() - hi <= recovery.threshold ? recovery : undefined;
     if (berry && ['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {

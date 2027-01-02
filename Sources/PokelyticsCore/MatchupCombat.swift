@@ -291,7 +291,7 @@ extension MatchupEvaluator {
         }
         let a = ownPriority + triageBonus(user: set, target: foe, moveID: catalog.resolve(move), catalog: catalog)
         let b = opposingPriority + triageBonus(user: foe, target: set, moveID: catalog.resolve(incoming), catalog: catalog)
-        if a == b && (uncertainOrder(set) || uncertainOrder(foe)) {
+        if a == b && (uncertainOrder(set, against: foe) || uncertainOrder(foe, against: set)) {
             return .review("Items or abilities may change the order at equal priority.")
         }
         guard mine.condition == nil, theirs.condition == nil else {

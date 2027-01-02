@@ -111,9 +111,10 @@ public struct MatchupEvaluator: Sendable {
                                   electricTerrain: conditions.terrain == "Electric", catalog: catalog)
     }
 
-    func uncertainOrder(_ set: PokemonSet, withAbilities: Bool = true) -> Bool {
-        let ability = withAbilities ? set.ability.map(catalog.resolve) : nil
-        if ["stall", "quickdraw"].contains(ability ?? "") { return true }
+    func uncertainOrder(_ set: PokemonSet, against opponent: PokemonSet?, withAbilities: Bool = true) -> Bool {
+        let active = withAbilities && orderAbilityActive(set, against: opponent, catalog: catalog)
+        let ability = active ? set.ability.map(catalog.resolve) : nil
+        if ["stall", "quickdraw", "slowstart"].contains(ability ?? "") { return true }
         return ability != "klutz" && ["laggingtail", "fullincense", "quickclaw", "custapberry"]
             .contains(set.item.map(catalog.resolve) ?? "")
     }
@@ -121,8 +122,10 @@ public struct MatchupEvaluator: Sendable {
     func speed(_ rule: MatchupRule, _ set: PokemonSet) -> CheckEvidence {
         let conditions = rule.conditions
         let abilities = conditions.usesSpeedAbilities
-        if uncertainOrder(set, withAbilities: abilities) { return .review("Check action order for \(name(set)) at equal priority.") }
         let opponent = rule.benchmark == nil ? rule.target?.knownSet(catalog: catalog) : nil
+        if uncertainOrder(set, against: opponent, withAbilities: abilities) {
+            return .review("Check action order for \(name(set)) at equal priority.")
+        }
         guard let own = line(set, conditions.own, conditions, against: opponent, withAbilities: abilities),
               let value = own.effective else {
             return .review("Check \(name(set))’s training, ability and Speed conditions.")
@@ -136,7 +139,9 @@ public struct MatchupEvaluator: Sendable {
         } else if let foe = opponent,
                   let other = line(foe, conditions.opponent, conditions, against: set, withAbilities: abilities),
                   let speed = other.effective {
-            if uncertainOrder(foe, withAbilities: abilities) { return .review("Check action order for \(name(foe)) at equal priority.") }
+            if uncertainOrder(foe, against: set, withAbilities: abilities) {
+                return .review("Check action order for \(name(foe)) at equal priority.")
+            }
             target = speed
             label = name(foe)
             details += (other.factors + other.limitations).map { "\(label) · \($0)" }

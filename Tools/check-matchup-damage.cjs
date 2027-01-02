@@ -53,7 +53,10 @@ function check(source, target, move, expected, {chip = 0, boosts = {}} = {}) {
         'Fickle Beam': [1, 2], 'Stomping Tantrum': [1, 2], 'Temper Flare': [1, 2],
         'Fury Cutter': [1, 2, 4], 'Echoed Voice': [1, 2, 3, 4, 5], Retaliate: [1, 2],
     };
-    const rolls = (powers[move] || [1]).flatMap(multiplier => Array.from({length: 16}, (_, roll) => {
+    const timer = [attacker, defender].find(pokemon => pokemon.ability === 'slowstart');
+    const states = timer ? [0, 5] : powers[move] || [1];
+    const rolls = states.flatMap(multiplier => Array.from({length: 16}, (_, roll) => {
+        if (timer) timer.abilityState.counter = multiplier;
         if (move === 'Fickle Beam') {
             battle.randomChance = (n, d) => n === 3 && d === 10 ? multiplier === 2 : randomChance(n, d);
         } else if (move === 'Stomping Tantrum' || move === 'Temper Flare') {
@@ -125,6 +128,10 @@ for (const [move, expected] of [['Stomping Tantrum', [258, 608]], ['Temper Flare
 check({...dragon, species: 'Scizor', ability: 'Technician', moves: ['Fury Cutter']}, lu, 'Fury Cutter', [164, 510]);
 check({...fast, species: 'Noctowl', ability: 'Tinted Lens', moves: ['Echoed Voice']}, dragon, 'Echoed Voice', [51, 291]);
 check({...dragon, species: 'Arcanine', ability: 'Flash Fire', moves: ['Retaliate']}, dragon, 'Retaliate', [71, 167]);
+const giant = {...dragon, species: 'Regigigas', ability: 'Slow Start', moves: ['Body Slam']};
+const weezing = {...reply, species: 'Weezing', ability: 'Levitate', moves: ['Flamethrower']};
+check(giant, weezing, 'Body Slam', [70, 165]);
+check({...fast, species: 'Electrode', ability: 'Static', moves: ['Electro Ball']}, giant, 'Electro Ball', [66, 103]);
 console.log(rangeCount + ' matchup ranges passed against ' + rollCount + ' Showdown rolls at ' + revision);
 
 // Priority blockers run before the damage formula. Exercise a full turn.
@@ -485,3 +492,14 @@ for (const [source, count, seed] of [
     }, [1, 2, 3, seed]);
 }
 console.log('Loaded Dice and Skill Link matched attainable hit counts against Showdown');
+
+const golurk = {...physical, species: 'Golurk', ability: 'Klutz', item: 'Lagging Tail', moves: ['High Horsepower']};
+for (const ability of ['Levitate', 'Neutralizing Gas']) {
+    turn(golurk, {...weezing, ability}, (battle, a, d) => {
+        assert.ok(a.getActionSpeed() > d.getActionSpeed());
+        battle.makeChoices('move 1', 'move 1');
+        const first = battle.log.find(line => line.startsWith('|move|'));
+        assert.ok(first.includes(ability === 'Levitate' ? 'Golurk|High Horsepower' : 'Weezing|Flamethrower'));
+    });
+}
+console.log('Neutralizing Gas restored Lagging Tail against Klutz');

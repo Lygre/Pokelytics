@@ -595,6 +595,30 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(chinchilla, gas, .pass, conditions: c)
     }
 
+    func testNeutralizingGasRestoresLaggingTailBeforeAKnockout() throws {
+        let golurk = PokemonSet(species: "Golurk", item: "Lagging Tail", ability: "Klutz", nature: "Jolly",
+                                evs: physical, moves: ["High Horsepower"])
+        let gas = PokemonSet(species: "Weezing", ability: "Neutralizing Gas", nature: "Modest",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Flamethrower"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        try verify(golurk, gas, .review, conditions: c)
+    }
+
+    func testSlowStartCannotGuaranteeFullStrengthBeforeTheTimerExpires() throws {
+        let giant = PokemonSet(species: "Regigigas", ability: "Slow Start", nature: "Jolly",
+                               evs: physical, moves: ["Body Slam"])
+        var foe = PokemonSet(species: "Weezing", ability: "Levitate", nature: "Modest",
+                             evs: Stats(hp: 252, spa: 252), moves: ["Flamethrower"])
+        var c = MatchupConditions()
+        c.opponent.hp = 100
+        let range = try incoming(foe, giant, hp: 100, expected: .fail)
+        XCTAssertTrue(range.details.joined().contains("70–165"))
+        try verify(giant, foe, .fail, reply: true, conditions: c)
+        foe.ability = "Neutralizing Gas"
+        try verify(giant, foe, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
