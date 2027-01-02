@@ -91,6 +91,15 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
 }
 
 public struct DamageRange: Codable, Equatable, Sendable {
+    struct BerryBoost: Codable, Equatable, Sendable {
+        let stat: Stat
+        let stages: Int
+
+        func apply(to boosts: inout Stats) {
+            boosts[stat] = max(-6, min(6, boosts[stat] + stages))
+        }
+    }
+
     struct Outcome: Codable, Equatable, Sendable {
         let hp: Int
         let consumed: Bool
@@ -104,6 +113,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
     let contactHits: Int?
     let outcomes: [Outcome]?
     let consumedItem: String?
+    let berryBoost, attackerBerryBoost: BerryBoost?
     let attackerType: String?
     let absorbedBy: String?
     let attackerHurt: Bool?
@@ -118,6 +128,8 @@ public struct DamageRange: Codable, Equatable, Sendable {
         contactHits = nil
         outcomes = nil
         consumedItem = nil
+        berryBoost = nil
+        attackerBerryBoost = nil
         attackerType = nil
         absorbedBy = nil
         attackerHurt = nil

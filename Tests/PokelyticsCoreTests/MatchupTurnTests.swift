@@ -704,6 +704,53 @@ final class MatchupTurnTests: AnalysisTestCase {
         }
     }
 
+    func testResistanceBerryIsConsumedOnlyWhenItActuallyWeakensTheHit() throws {
+        var bird = PokemonSet(species: "Hawlucha", item: "Yache Berry", ability: "Limber",
+                              nature: "Adamant", evs: Stats(atk: 252), moves: ["Acrobatics"])
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.opponent.hp = 240
+        let hit = try verify(bird, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("Yache Berry consumed"))
+        XCTAssertTrue(hit.details.joined().contains("248–294"))
+        bird.item = "Wacan Berry"
+        try verify(bird, tusk, .fail, reply: true, conditions: c)
+    }
+
+    func testPinchStatBerryBoostAndItemLossArePairedWithTheActivatingRoll() throws {
+        var bird = PokemonSet(species: "Hawlucha", item: "Liechi Berry", ability: "Limber",
+                              nature: "Adamant", evs: Stats(hp: 64, atk: 252), moves: ["Acrobatics"])
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.own.hp = 284
+        c.opponent.hp = 340
+        let boosted = try verify(bird, tusk, .pass, reply: true, conditions: c)
+        XCTAssertTrue(boosted.details.joined().contains("372–438"))
+        c.own.hp = 309
+        let partial = try verify(bird, tusk, .fail, reply: true, conditions: c)
+        XCTAssertTrue(partial.details.joined().contains("consumed on some rolls"))
+        c.own.hp = 284
+        bird.item = "Ganlon Berry"
+        try verify(bird, tusk, .fail, reply: true, conditions: c)
+        c.opponent.hp = 240
+        try verify(bird, tusk, .pass, reply: true, conditions: c)
+    }
+
+    func testRecoilBerryCanRaiseTheOpponentsSpecialDefenseBeforeTheReply() throws {
+        let mushroom = PokemonSet(species: "Amoonguss", item: "Rocky Helmet", ability: "Regenerator",
+                                  nature: "Bold", evs: Stats(hp: 252, def: 152, spa: 104), moves: ["Pollen Puff"])
+        var rabbit = PokemonSet(species: "Azumarill", item: "Apicot Berry", ability: "Huge Power",
+                                nature: "Adamant", evs: Stats(hp: 252, atk: 252, def: 4), moves: ["Play Rough"])
+        var c = MatchupConditions()
+        c.opponent.hp = 104
+        let defended = try verify(mushroom, rabbit, .fail, reply: true, conditions: c)
+        XCTAssertTrue(defended.details.joined().contains("25–30"))
+        rabbit.item = "Liechi Berry"
+        try verify(mushroom, rabbit, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

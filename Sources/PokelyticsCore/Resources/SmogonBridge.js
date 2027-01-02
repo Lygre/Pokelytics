@@ -148,8 +148,15 @@ function matchupRange(json) {
     // berry can trigger on only part of the range. Never flatten hit arrays.
     const rolls = move.hits === 1 && raw.every(Number.isInteger)
         ? [...new Set(raw.map(value => Math.min(cap, value)))].sort((x, y) => x - y) : undefined;
-    const recovery = recoveryBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
-    const berry = recovery && hi > 0 && d.curHP() - hi <= recovery.threshold ? recovery : undefined;
+    // The calculator applies the type reduction but retains the original
+    // item. Only consume it when the calculation actually used the berry.
+    const resisted = dItem?.endsWith(' Berry') && result.rawDesc.defenderItem === dItem;
+    const effect = resisted ? {amount: 0, threshold: d.maxHP()}
+        : hpBerry(dItem, dAbility, aAbility, data.name, d.maxHP());
+    const berry = effect && hi > 0 && d.curHP() - hi <= effect.threshold ? effect : undefined;
+    if (berry?.boost && move.hits > 1 && ['def', 'spd'].includes(berry.boost.stat)) {
+        throw Error('Check the defensive boost between hits.');
+    }
     if (berry && ['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
         throw Error('Check berry removal during ' + data.name + '.');
     }
@@ -166,18 +173,19 @@ function matchupRange(json) {
     } else if (input.forReply && hi === 0 && data.hasCrashDamage && aAbility !== 'Magic Guard') {
         flatCost = Math.max(1, Math.floor(a.maxHP() / 2));
     }
-    let outcomes, consumedItem;
+    let outcomes, consumedItem, attackerBerry;
     const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && protectedHit;
     const balloon = dItem === 'Air Balloon' && hi > 0;
     if (berry || flatCost || fraction || sash || balloon || input.hpDependentReply) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
-        const attackerBerry = (flatCost || fraction) && recoveryBerry(aItem, aAbility, dAbility, '', a.maxHP());
+        if (flatCost || fraction) attackerBerry = hpBerry(aItem, aAbility, dAbility, '', a.maxHP());
         outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
                            hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
-                           outcomes, consumedItem, attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
+                           outcomes, consumedItem, berryBoost: berry?.boost, attackerBerryBoost: attackerBerry?.boost,
+                           attackerType, absorbedBy, attackerHurt: !!(flatCost || fraction)});
 }
 
 function matchupHits(data, hint, ability, item) {
@@ -218,10 +226,12 @@ function additionalPowers(name, input) {
     }
 }
 
-function recoveryBerry(item, ability, source, move, maxHP) {
+function hpBerry(item, ability, source, move, maxHP) {
+    if (!item?.endsWith(' Berry')) return;
     if (['Unnerve', 'As One (Glastrier)', 'As One (Spectrier)'].includes(source)) return;
-    if (move === 'Psychic Noise' && ability !== 'Shield Dust' && source !== 'Sheer Force') return;
-    let amount, threshold = maxHP / 2;
+    let amount, threshold = maxHP / 2, boost;
+    const stat = {'Liechi Berry': 'atk', 'Ganlon Berry': 'def', 'Petaya Berry': 'spa',
+        'Apicot Berry': 'spd', 'Salac Berry': 'spe'}[item];
     switch (item) {
     case 'Sitrus Berry': amount = Math.floor(maxHP / 4); break;
     case 'Oran Berry': amount = 10; break;
@@ -229,11 +239,16 @@ function recoveryBerry(item, ability, source, move, maxHP) {
         amount = Math.floor(maxHP / 3);
         if (ability !== 'Gluttony') threshold = maxHP / 4;
         break;
-    default: return;
+    default:
+        if (!stat) return;
+        amount = 0;
+        if (ability !== 'Gluttony') threshold = maxHP / 4;
+        boost = {stat, stages: ability === 'Contrary' ? -1 : ['Simple', 'Ripen'].includes(ability) ? 2 : 1};
     }
+    if (amount && move === 'Psychic Noise' && ability !== 'Shield Dust' && source !== 'Sheer Force') return;
     if (ability === 'Ripen') amount *= 2;
     if (ability === 'Cheek Pouch') amount += Math.floor(maxHP / 3);
-    return {amount, threshold};
+    return {amount, threshold, boost};
 }
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining

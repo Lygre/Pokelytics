@@ -138,7 +138,13 @@ extension MatchupEvaluator {
             position.conditions.own.hp = outcome.hp
             if let hp = outcome.attackerHP { position.conditions.opponent.hp = hp }
             position.foeConsumedItem = outcome.attackerConsumed == true
-            if outcome.consumed { position.set.item = nil }
+            if outcome.consumed {
+                position.set.item = nil
+                hit.berryBoost?.apply(to: &position.conditions.own.boosts)
+            }
+            if position.foeConsumedItem {
+                hit.attackerBerryBoost?.apply(to: &position.conditions.opponent.boosts)
+            }
             return position
         }
     }

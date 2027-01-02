@@ -532,3 +532,41 @@ for (const item of ['', 'Ability Shield']) {
     });
 }
 console.log('Trace copied Swift Swim in rain unless blocked by Ability Shield');
+
+for (const [item, hp, target, remaining, stat] of [
+    ['Yache Berry', 155, 240, 0], ['Wacan Berry', 26, 240, 114],
+    ['Liechi Berry', 26, 340, 0, 'atk'], ['Ganlon Berry', 26, 240, 0, 'def']
+]) {
+    const bird = {...hawlucha, item, nature: 'Adamant', evs: {hp: 64, atk: 252}, moves: ['Acrobatics']};
+    turn(bird, tusk, (battle, a, d) => {
+        a.hp = 284;
+        d.hp = target;
+        const input = {attacker: combatant(d), defender: combatant(a), move: 'Ice Spinner', forReply: true};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        assert.deepEqual([a.hp, d.hp], [hp, remaining], item);
+        assert.equal(range.consumedItem, a.item ? undefined : item, item);
+        if (stat) {
+            assert.equal(a.boosts[stat], 1);
+            assert.deepEqual(range.berryBoost, {stat, stages: 1});
+        }
+    });
+}
+console.log('Resistance and pinch berries changed Acrobatics on the activating hit');
+
+const helmetMushroom = {species: 'Amoonguss', ability: 'Regenerator', item: 'Rocky Helmet',
+    nature: 'Bold', evs: {hp: 252, def: 152, spa: 104}, moves: ['Pollen Puff']};
+for (const [item, remaining] of [['Apicot Berry', 11], ['Liechi Berry', 0]]) {
+    const rabbit = {species: 'Azumarill', ability: 'Huge Power', item, nature: 'Adamant',
+        evs: {hp: 252, atk: 252, def: 4}, moves: ['Play Rough']};
+    turn(helmetMushroom, rabbit, (battle, a, d) => {
+        d.hp = 104;
+        const input = {attacker: combatant(d), defender: combatant(a), move: 'Play Rough', forReply: true};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.makeChoices('move 1', 'move 1');
+        assert.equal(d.hp, remaining, item);
+        assert.ok(range.outcomes.every(o => o.attackerHP === 37 && o.attackerConsumed));
+        assert.equal(range.attackerBerryBoost.stat, item === 'Apicot Berry' ? 'spd' : 'atk');
+    });
+}
+console.log('Rocky Helmet triggered the attacker’s pinch berry before Pollen Puff');
