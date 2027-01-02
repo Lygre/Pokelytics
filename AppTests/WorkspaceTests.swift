@@ -39,9 +39,10 @@ final class WorkspaceTests: XCTestCase {
         let store = try container()
         let catalog = try Catalog.bundled()
         let workspace = try Workspace(catalog: catalog, context: ModelContext(store))
-        let seeds = Array(catalog.sets.prefix(6))
-        XCTAssertEqual(seeds.count, 6)
-        for seed in seeds { workspace.add(seed.set) }
+        let builds = ["dragonite-dance", "primarina-pivot", "kingambit-endgame",
+                      "dragapult-specs", "greattusk-offensive", "clefable-rocks"]
+        for id in builds { workspace.add(try XCTUnwrap(catalog.sets.first { $0.id == id }).set) }
+        XCTAssertEqual(workspace.team.members.count, 6)
         let last = try XCTUnwrap(workspace.team.members.last)
         let learned = try XCTUnwrap(catalog.learnsets[last.set.species])
         let move = try XCTUnwrap(learned.sorted().first { !last.set.moves.contains($0) })
@@ -74,12 +75,16 @@ final class WorkspaceTests: XCTestCase {
         let store = try container()
         let catalog = try Catalog.bundled()
         let workspace = try Workspace(catalog: catalog, context: ModelContext(store))
-        let set = try XCTUnwrap(catalog.sets.first?.set)
-        workspace.add(set)
-        workspace.add(set)
+        // Older drafts can still contain two members of the same species.
+        let set = PokemonSet(species: "rotomwash")
+        let legacy = Team(catalogRevision: catalog.revision, members: [Member(set: set), Member(set: set)])
+        XCTAssertTrue(workspace.open(legacy))
+        workspace.select(legacy.members[1].id)
+        workspace.update(legacy.members[0].id) { $0.locked = true }
+        XCTAssertTrue(workspace.team.members[0].locked)
         let before = workspace.team
         var proposed = before
-        let incoming = Member(set: set)
+        let incoming = Member(set: .init(species: "kingambit"))
         proposed.members[1] = incoming
         workspace.commit(proposed, selecting: incoming.id)
         XCTAssertEqual(workspace.selection, incoming.id)

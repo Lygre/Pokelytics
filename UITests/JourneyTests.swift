@@ -87,8 +87,11 @@ final class JourneyTests: XCTestCase {
                 // Builder's recommendation and planner controls can leave the
                 // first roster cell underneath the tab bar, even at the top.
                 // Follow the cell once it is laid out instead of overscrolling.
-                if pane == .roster, !element.frame.isEmpty {
-                    swipeUp = element.frame.midY > app.frame.midY
+                // Opening a saved six can move a previously loaded row offscreen
+                // between the hit test and the frame query. If it was recycled,
+                // keep searching in the requested direction.
+                if pane == .roster, let frame = try? element.snapshot().frame, !frame.isEmpty {
+                    swipeUp = frame.midY > app.frame.midY
                 }
             }
             if swipeUp { low.press(forDuration: 0.03, thenDragTo: high) }
@@ -107,7 +110,7 @@ final class JourneyTests: XCTestCase {
         element.tap()
     }
 
-    private func paste(_ expected: String) {
+    func paste(_ expected: String) {
         tap("import-paste")
         let editor = app.textViews["exchange-text"].firstMatch
         let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: editor)
@@ -115,9 +118,27 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, expected)
     }
 
-    func importFixture(_ resource: String, bulkyDragonite: Bool = false, firstMembers: Int? = nil) throws {
+    /// Plan titles include the incoming pair. Ordinary saves use exact names, including the copy suffix.
+    func selectSavedRow(_ title: String, prefix: Bool = false) {
+        let id = "saved-team-" + title
+        let row = prefix ? app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", id)).firstMatch
+                         : app.buttons[id].firstMatch
+        scroll(until: row, pane: .centered)
+        row.tap()
+    }
+
+    func waitForLibraryClose() {
+        XCTAssertTrue(app.navigationBars["Saved teams"].firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func fixtureText(_ resource: String) throws -> String {
         let url = try XCTUnwrap(Bundle(for: JourneyTests.self).url(forResource: resource, withExtension: "txt"))
-        var text = try String(contentsOf: url, encoding: .utf8)
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func importFixture(_ resource: String, bulkyDragonite: Bool = false, firstMembers: Int? = nil) throws {
+        var text = try fixtureText(resource)
         if let firstMembers {
             // The fixture has one Showdown header, then one paragraph per set.
             text = text.components(separatedBy: "\n\n").prefix(firstMembers + 1).joined(separator: "\n\n") + "\n"
@@ -126,11 +147,8 @@ final class JourneyTests: XCTestCase {
             text = text.replacingOccurrences(of: "252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Earthquake",
                                              with: "252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Earthquake")
         }
-        UIPasteboard.general.string = text
-        tap("exchange", pane: .roster)
-        paste(text)
-        tap("import-preview", pane: .exchange)
-        tap("confirm-import", pane: .exchange)
+        openImport(text)
+        confirmImport()
         XCTAssertTrue(app.buttons["Builder"].firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -151,14 +169,6 @@ final class JourneyTests: XCTestCase {
         }
         app.buttons["Close"].tap()
         return output
-    }
-
-    func attachExport(_ text: String, scenario: String) throws {
-        let payload = try JSONEncoder().encode(["contract": "pokelytics-ui-export-v1", "scenario": scenario, "text": text])
-        let attachment = XCTAttachment(data: payload, uniformTypeIdentifier: "public.json")
-        attachment.name = "Showdown-\(scenario).json"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     // Compact runtimes can place Back outside the navigation bar.

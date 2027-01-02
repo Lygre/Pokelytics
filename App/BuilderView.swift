@@ -37,7 +37,7 @@ struct BuilderView: View {
                 HSplitView {
                     macRoster
                         .frame(minWidth: 230, idealWidth: 290, maxWidth: 350, maxHeight: .infinity)
-                    NavigationStack { editor }
+                    MacDetailStack { editor }
                         .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(width: bounds.size.width, height: bounds.size.height)
@@ -153,6 +153,7 @@ struct BuilderView: View {
                     Button("Mark catalog reviewed") { workspace.reviewCatalog() }
                 }
             }
+            MatchupSummary(workspace: workspace)
             if !workspace.team.members.isEmpty {
                 if showOverview { OverviewSummary(workspace: workspace).buttonStyle(.plain) }
                 BuilderPicks(workspace: workspace, actions: actions)
@@ -224,6 +225,8 @@ struct BuilderView: View {
                 }
             }
 
+            MatchupSummary(workspace: workspace)
+
             if !regular && !workspace.team.members.isEmpty {
                 BuilderPicks(workspace: workspace, actions: actions)
             }
@@ -267,6 +270,7 @@ struct BuilderView: View {
                 }
                 if workspace.team.members.count < 6 {
                     Button { route = .add } label: { Label("Add member", systemImage: "plus") }
+                        .accessibilityIdentifier("add-member")
                 }
                 Button { route = .starters } label: {
                     Label(workspace.team.members.isEmpty ? "Choose a starter set" : "Browse sets", systemImage: "list.star")

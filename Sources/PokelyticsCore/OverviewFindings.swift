@@ -43,8 +43,7 @@ public enum OverviewFindings {
                    route: .threat(target), intent: threat.available ? .attackers(target) : nil, protect: providers)
         }
         if let threshold = report.context.benchmark, report.earlier.count <= 1 {
-            let phrase = report.context.scenario.trickRoom ? "below" : "above"
-            append("speed-\(threshold)", "Speed · \(threshold)", "\(report.earlier.count) confirmed \(phrase) this benchmark.",
+            append("speed-\(threshold)", "Speed · \(threshold)", "\(report.earlier.count) confirmed to move before this benchmark.",
                    rank: 1, severity: report.earlier.isEmpty ? 2 : 1, route: .speed, intent: .speed(threshold), protect: report.earlier)
         }
         // Missing optional specialist roles are not findings by themselves.

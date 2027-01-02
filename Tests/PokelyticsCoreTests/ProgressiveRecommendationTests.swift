@@ -27,6 +27,42 @@ final class ProgressiveRecommendationTests: XCTestCase {
         }
     }
 
+    func testOnlyFourMovesPerMemberDisplayCompleteWithoutChangingTheScoringTier() async throws {
+        let f = try Fixture()
+        var team = f.team()
+        let blank = try await f.search(team)
+        XCTAssertEqual(blank.readiness.displayEvidence, .starter)
+        let king = try f.build("kingambit-endgame")
+        team.members = [Member(set: king)]
+        for count in [0, 1, 2, 3, 4, 3] {
+            team.members[0].set.moves = Array(king.moves.prefix(count))
+            let report = try await f.search(team)
+            let displayed: RecommendationEvidence = count == 0 ? .typesOnly : (count == 4 ? .complete : .knownMoves)
+            XCTAssertEqual(report.readiness.displayEvidence, displayed, "Move count: \(count)")
+            XCTAssertEqual(report.readiness.evidence, count == 0 ? .typesOnly : .complete)
+            XCTAssertFalse(report.ranked.isEmpty)
+            XCTAssertTrue(report.ranked.allSatisfy { $0.displayEvidence == displayed })
+            if count > 0 {
+                XCTAssertTrue(report.readiness.pending.isEmpty)
+                XCTAssertTrue(report.ranked.allSatisfy { $0.validation == .local && $0.evidence == .complete })
+            }
+        }
+        for id in ["irontreads-support", "dragonite-dance", "primarina-pivot"] {
+            team.members.append(Member(set: try f.build(id)))
+        }
+        let finish = try await CompletionEngine.search(CompletionRequest(team: team), catalog: f.catalog, index: f.index)
+        XCTAssertEqual(finish.readiness.evidence, .complete)
+        XCTAssertEqual(finish.readiness.displayEvidence, .knownMoves)
+        XCTAssertFalse(finish.ranked.isEmpty)
+        team.members[0].set = king
+        team.members[3].set.nature = nil
+        let pending = try await f.search(team)
+        XCTAssertEqual(pending.readiness.displayEvidence, .knownMoves)
+        team.members[3].set = try f.build("primarina-pivot")
+        let complete = try await f.search(team)
+        XCTAssertEqual(complete.readiness.displayEvidence, .complete)
+    }
+
     func testSpeciesOnlyAtEveryOpenSlot() async throws {
         let fixture = try Fixture(), catalog = fixture.catalog
         var team = fixture.team(), requestIDs = Set<UUID>()
@@ -75,6 +111,10 @@ final class ProgressiveRecommendationTests: XCTestCase {
         let fixture = try Fixture(), catalog = fixture.catalog
         var team = fixture.team("kingambit")
         let original = team.members[0]
+        // Only the fixed, unfiltered Kingambit draft pins this sequence. Check
+        // each exact build and its score before applying it, including the final swap.
+        let reference = [("thundurustherian-plot", 8), ("glimmora-lead", 45), ("azumarill-drum", 24),
+                         ("zoroarkhisui-plot", 6), ("walkingwake-rain", 2), ("scizor-band", 10)]
         var previous: TeamSnapshot?
         var lastUndo: UndoChange?
         for size in 1...6 {
@@ -84,6 +124,10 @@ final class ProgressiveRecommendationTests: XCTestCase {
             let choice = try XCTUnwrap(report.ranked.first, report.message ?? "Size \(size)")
             XCTAssertEqual(report.baseline, TeamAnalyzer.analyze(team, catalog: catalog))
             if let previous { XCTAssertEqual(report.baseline, previous) }
+            let (build, points) = reference[size - 1]
+            XCTAssertEqual(choice.incoming.id, build)
+            XCTAssertEqual(choice.incoming.set, try fixture.build(build))
+            XCTAssertEqual(choice.quarterPoints, points)
             XCTAssertEqual(choice.before, report.baseline)
             XCTAssertEqual(choice.evidence, size == 1 ? .typesOnly : .knownMoves)
             XCTAssertEqual(team, before)

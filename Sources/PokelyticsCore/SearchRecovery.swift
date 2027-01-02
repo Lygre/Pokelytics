@@ -55,6 +55,9 @@ extension SearchReport {
             case .candidateRole(let role):
                 title = "Allow incoming sets without " + role.label.lowercased()
                 options.candidateRoles.remove(role)
+            case .matchup(let id, let name):
+                title = "Stop requiring “\(name)”"
+                options.requiredMatchupTests.remove(id)
             case .teamRole(let role):
                 title = isPartial ? "Drop the requirement for confirmed " + role.label.lowercased()
                                   : "Allow teams without " + role.label.lowercased()

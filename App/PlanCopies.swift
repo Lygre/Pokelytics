@@ -81,6 +81,7 @@ struct ConfirmCopies: View {
                     Text("Save independent teams without changing this draft. Local checks passed. The usual team sync settings apply.")
                     ForEach(receipt.teams) { team in
                         Section(team.name) {
+                            MatchupResultsView(team: team, tests: team.allMatchupTests, catalog: model.catalog)
                             ForEach(team.members) { member in
                                 SetExport(set: member.set, catalog: model.catalog)
                             }

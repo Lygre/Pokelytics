@@ -13,7 +13,8 @@ extension CompletionReport {
         }
         var proposals: [CompletionRepair] = []
         try request.eachRelaxation(catalog: catalog) { title, id, changed in
-            let revised = CompletionGoals(constraints: changed, team: team, comparison: comparison, catalog: catalog)
+            let revised = try CompletionGoals(constraints: changed, team: team, comparison: comparison,
+                                              catalog: catalog, reusing: goals)
             let choices = try pool.candidates(for: revised, catalog: catalog)
             let counts = try CompletionEngine.enumerate(choices, goals: revised, pair: pair) { _, _, _ in }
             guard counts.eligible > 0 else { return }
@@ -56,6 +57,11 @@ extension CompletionRequest {
         }
         if original.differentProviders {
             try tryChange("Allow one teammate to provide both moves") { $0.differentProviders = false }
+        }
+        for test in team.allMatchupTests where original.requiredMatchupTests.contains(test.id) {
+            try tryChange("Stop requiring “\(test.name)”", id: "matchup-" + test.id.uuidString) {
+                $0.requiredMatchupTests.remove(test.id)
+            }
         }
         for (index, move) in moves.enumerated() {
             let name = catalog.moves[move]?.name ?? move

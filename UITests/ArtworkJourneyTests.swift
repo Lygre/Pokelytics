@@ -3,7 +3,7 @@ import XCTest
 extension JourneyTests {
     func testCatalogueSpriteAndShinyPreviewLeaveSetUnchanged() throws {
         launch()
-        tap("Add member", pane: .roster)
+        tap("add-member", pane: .roster)
         let form = app.buttons["species-abomasnow"].firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 8))
         XCTAssertTrue(form.label.contains("Grass") && form.label.contains("Ice"), form.label)
@@ -17,8 +17,8 @@ extension JourneyTests {
         (thumb.exists ? thumb : preview).tap()
         XCTAssertEqual(preview.value as? String, "1")
         capture("Shiny preview")
-        tap("Choose Abomasnow")
-        XCTAssertTrue(app.buttons["Change species or form"].firstMatch.waitForExistence(timeout: 8))
+        tap("choose-species-abomasnow")
+        XCTAssertTrue(app.buttons["editor-species"].firstMatch.waitForExistence(timeout: 8))
         if app.frame.width <= 700 { returnToPreviousScreen() }
         let output = exportText()
         XCTAssertTrue(output.contains("Abomasnow"))

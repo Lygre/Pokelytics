@@ -1,0 +1,32 @@
+=== [gen9ou] Hoopa-U Pivot Spam A ===
+
+Hoopa-Unbound @ Choice Band
+Ability: Magician
+EVs: 40 HP / 252 Atk / 216 Spe
+Tera Type: Dark
+Adamant Nature
+- Hyperspace Fury
+- Zen Headbutt
+- Drain Punch
+- Knock Off
+
+Landorus-Therian (M) @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Ground
+Jolly Nature
+- Earthquake
+- Stone Edge
+- U-turn
+- Stealth Rock
+
+Pecharunt @ Heavy-Duty Boots
+Ability: Poison Puppeteer
+EVs: 252 HP / 228 Def / 28 Spe
+IVs: 0 Atk
+Tera Type: Ghost
+Bold Nature
+- Parting Shot
+- Recover
+- Malignant Chain
+- Shadow Ball

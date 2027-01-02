@@ -62,6 +62,7 @@ struct CompletionGoalsView: View {
                     roleControls("Required team roles", $goals.requiredRoles)
                     typeControls("Keep attacking coverage", $goals.keepCoverage)
                 }
+                MatchupRequirementPicker(team: workspace.team, required: $goals.requiredMatchupTests)
                 if includeSlots {
                 Section {
                     if workspace.team.members.count <= 4 { slot("Fifth", $goals.fifth) }
@@ -103,15 +104,17 @@ struct CompletionGoalsView: View {
 
     @ViewBuilder private func slot(_ name: String, _ slot: Binding<CompletionSlot>) -> some View {
         roleControls(name + " must supply", slot.roles)
-        typeControls(name + " must resist", slot.resist)
+        typeControls(name + " must resist", slot.resist, id: name.lowercased() + "-resist")
     }
 
-    private func typeControls(_ title: String, _ values: Binding<Set<PokeType>>) -> some View {
+    private func typeControls(_ title: String, _ values: Binding<Set<PokeType>>, id: String = "keep-coverage") -> some View {
         DisclosureGroup(title + count(values.wrappedValue.count)) {
             ForEach(PokeType.allCases, id: \.self) { type in
                 Toggle(isOn: values.includes(type)) { TypeBadge(type) }
+                    .accessibilityIdentifier(id + "-" + type.rawValue)
             }
         }
+        .accessibilityIdentifier(id)
     }
 
     private func roleControls(_ title: String, _ values: Binding<Set<UtilityRole>>) -> some View {
@@ -150,7 +153,7 @@ private struct GoalMovePicker: View {
             }
             .accessibilityIdentifier("require-" + move.id)
         }
-        .searchable(text: $query, prompt: "Find an eligible move")
+        .catalogFilter(text: $query, prompt: "Find an eligible move", drawer: true)
         .navigationTitle("Require a move")
     }
 }

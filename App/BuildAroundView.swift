@@ -188,6 +188,12 @@ private struct CorePreview: View {
                     }
                 }
 
+                MatchupChanges(before: plan.original, after: plan.proposed, catalog: catalog)
+                if let full = plan.fullTeam, !full.allMatchupTests.isEmpty {
+                    Section("Full team copy") {
+                        MatchupChanges(before: plan.original, after: full, catalog: catalog)
+                    }
+                }
                 if plan.fullTeam != nil {
                     Section {
                         if let savedName {
@@ -224,8 +230,8 @@ private struct CorePreview: View {
                     roster("Your roster", members: plan.proposed.members)
                 }
                 Section {
-                    Text(plan.readiness.evidence.label).font(.subheadline.bold())
-                    Text(plan.readiness.evidence.explanation).font(.footnote)
+                    Text(plan.readiness.displayEvidence.label).font(.subheadline.bold())
+                    Text(plan.readiness.displayEvidence.explanation).font(.footnote)
                     if plan.fullTeam != nil {
                         Text("The builds passed individual validation. The full team passed local checks only.")
                             .font(.footnote)
@@ -334,8 +340,8 @@ private struct FavoriteSupport: View {
                       let request = workspace.builderSearch.request {
                 let options = FavoritePartner.suggestions(in: report, for: anchor)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(report.readiness.evidence.label).font(.subheadline.bold())
-                    Text(report.readiness.evidence.explanation).font(.footnote)
+                    Text(report.readiness.displayEvidence.label).font(.subheadline.bold())
+                    Text(report.readiness.displayEvidence.explanation).font(.footnote)
                 }
                 if options.isEmpty {
                     Text(report.message ?? "No new benefit stands out. Compare all eligible additions in Insights.")

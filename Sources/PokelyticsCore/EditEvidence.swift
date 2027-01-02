@@ -15,7 +15,7 @@ public extension EditGoal {
         case .speed(let benchmark):
             return report.speeds.filter {
                 guard selected($0.key), let speed = $0.value.effective else { return false }
-                return report.context.scenario.trickRoom ? speed < benchmark : speed > benchmark
+                return SpeedAnalyzer.compare(speed, benchmark, trickRoom: report.context.scenario.trickRoom) == .earlier
             }.count
         }
     }
@@ -26,7 +26,7 @@ public extension EditGoal {
         case .resistance(let type): type.rawValue.capitalized + " resistances or immunities"
         case .weakness(let type): type.rawValue.capitalized + " weaknesses"
         case .role(let role): role.label
-        case .speed(let threshold): trickRoom ? "Move earlier below \(threshold) Speed" : "Speed above \(threshold)"
+        case .speed(let threshold): trickRoom ? "Move before \(threshold) Speed in Trick Room" : "Move before \(threshold) Speed"
         }
     }
 }

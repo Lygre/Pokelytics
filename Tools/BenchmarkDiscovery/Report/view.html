@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pokélytics · From the next pick to the final six</title>
+<style>
+:root{--ink:#192d36;--muted:#516871;--good:#006a56;--warn:#a64a1b;--line:#d5e0e1;--back:#f6f8f7;--paper:#fff;--light:#e7f4ee;--mid:#0f3c42}
+*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1180px;margin:auto;padding:24px 32px}
+header{background:var(--mid);color:white}header>div{padding-top:38px;padding-bottom:34px}
+.brand, h3{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.brand{color:#a4e2cc}h1{margin:10px 0 6px;letter-spacing:-.035em;font-size:clamp(25px,4vw,39px);line-height:1.18}
+p{margin:6px 0 14px}header p{max-width:800px;color:#dfefec;font-size:16px}
+.metrics{display:flex;gap:38px;flex-wrap:wrap;margin-top:24px}
+.metrics b{font-size:27px;margin-right:6px;letter-spacing:-.03em}.metrics span{font-size:13px;color:#dce9e8}
+nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+button,input{font:inherit;font-size:14px;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:white;color:inherit}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--mid);color:white;border-color:var(--mid)}button:hover{box-shadow:inset 0 0 0 1px #80bbaa}
+input{margin-left:auto;min-width:205px}small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:3px}
+#counter{font-weight:650;margin-right:8px}.legend{font-size:13px;color:var(--muted);margin-bottom:15px;max-width:960px}
+.scroll{overflow:auto;border:1px solid var(--line);background:white;border-radius:10px}
+.row{display:grid;grid-template-columns:minmax(215px,2.5fr) repeat(8,minmax(68px,1fr));align-items:center;min-width:852px;padding:12px 14px;text-align:right;gap:5px}
+.labels{color:var(--muted);font-size:12px;font-weight:600;background:#edf3f1}
+.name{text-align:left;font-weight:600;overflow-wrap:anywhere}.name small{margin-left:17px}
+details{border-top:1px solid var(--line);min-width:852px}details[open] summary{background:var(--light)}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}summary:hover{background:#f0f7f5}
+summary .name:before{content:"+";display:inline-block;color:var(--good);width:17px;font-weight:700}
+details[open] .name:before{content:"−"}
+.ok{color:var(--good)}.cost{color:var(--warn);font-weight:600}.na{color:var(--muted);font-size:12px}.delta{color:#3654a4}
+section{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:26px;padding:4px 30px 24px}
+section .details{overflow-wrap:anywhere}h3{margin:19px 0 7px;color:var(--muted)}pre{padding:14px;background:var(--back);font:12px/1.6 ui-monospace,monospace;border-radius:8px;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+a{color:var(--good);font-weight:550}footer{padding:20px 0;font-size:13px;color:var(--muted)}ol{padding-left:20px;margin:0}
+@media(max-width:720px){main,header>div{padding:18px 14px}.metrics{gap:9px 20px}.metrics b{font-size:22px}input{width:100%}button{font-size:13px;padding:7px}}
+@media(max-width:720px){
+  .row,details{min-width:0}.labels{display:none}
+  summary.row{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:14px;text-align:left}
+  .row .name{grid-column:1/-1;font-size:16px}.row .name small{display:inline;margin-left:8px}
+  summary.row>:not(.name):before{display:block;font-size:10px;font-weight:500;color:var(--muted)}
+  summary.row>:nth-child(2):before{content:"Best Q"}summary.row>:nth-child(3):before{content:"First"}
+  summary.row>:nth-child(4):before{content:"Top 3"}summary.row>:nth-child(5):before{content:"Rollout"}
+  summary.row>:nth-child(6):before{content:"Width 1"}summary.row>:nth-child(7):before{content:"Width 12"}
+  summary.row>:nth-child(8):before{content:"Width 24"}summary.row>:nth-child(9):before{content:"Finish / Δ"}
+  section{grid-template-columns:minmax(0,1fr);padding:0 14px 14px;gap:0}aside,pre{overflow-wrap:anywhere}
+  td,th{padding:5px 3px}table{font-size:13px}
+}
+@media print{nav{display:none}body{background:white}.row{min-width:0;font-size:10px;grid-template-columns:2fr repeat(8,1fr)}details{min-width:0;break-inside:avoid}header{background:white;color:black}.metrics span,header p,.brand{color:black}}
+</style>
+<header><div>
+<div class="brand">Pokélytics &nbsp; / &nbsp; Benchmark discovery v1 &nbsp; · &nbsp; Gen 9 OU singles</div>
+<h1>Does the best next pick lead to the best six?</h1>
+<p>On 23 of 34 active drafts, every highest-scoring immediate pick ruled out an optimal finish. The figures below use the fixed catalog and the stated team goals.</p>
+<div class="metrics"><div><b>11/34</b><span>First pick keeps an optimum</span></div><div><b>22/34</b><span>At least one of three does</span></div><div><b>24/34</b><span>Default plan finds one</span></div></div>
+</div></header>
+<main>
+<nav aria-label="Results">
+<button data-filter="active" aria-pressed="true">Active 34</button><button data-filter="archived" aria-pressed="false">Rain 2</button>
+<button data-filter="adversarial" aria-pressed="false">Adversarial 100</button><button data-filter="holdout" aria-pressed="false">Holdouts 6</button>
+<button data-filter="pilot" aria-pressed="false">Pilot 12</button><input type="search" aria-label="Search this group" placeholder="Find a draft or build">
+</nav>
+<div class="legend"><span id="counter" aria-live="polite"></span>Best is the highest gain in quarter-points (Q). Smaller gaps are better. First and Top 3 assume an optimal continuation. Rollout takes the first choice each time. W denotes search width. The last column gives the exact finish gap or the gain from a permitted swap. Open a row for its builds.</div>
+<div class="scroll">
+<div class="row labels"><span class="name">Draft / first pick</span><span>Best Q</span><span>First</span><span>Top 3</span><span>Rollout</span><span>W1</span><span>W12</span><span>W24</span><span>Finish / Δ</span></div>
+<!--RESULTS-->
+</div>
+<footer>Miss marks an unmet rollout goal or a bounded search returning no team despite feasibility. Dead means that the pick prevents completion. Empty marks a proven impossible root. Tier marks a partial-evidence boundary. A dash indicates no comparable number. All scores are structural. No battle outcomes were measured. Each A/B pair shares a source family.<br><br>
+<a href="references.csv">Reference rows</a> · <a href="scenarios.csv">Scenarios</a> · <a href="families.csv">Families</a> · <a href="losses.csv">Where the score was lost</a> · <a href="pilot.json">Pilot manifest</a> · <a href="matrix.json">Evidence matrix</a></footer>
+</main>
+<script>
+const rows=Array.from(document.querySelectorAll('details')), buttons=Array.from(document.querySelectorAll('button[data-filter]')), input=document.querySelector('input');
+let active='active';
+function filter(){
+  const q=input.value.trim().toLowerCase();
+  let n=0;
+  for(const row of rows){
+    const visible=(active==='pilot'? row.dataset.pilot==='1':row.dataset.group===active) &&
+      (!q || row.textContent.toLowerCase().includes(q));
+    row.hidden=!visible;
+    if(visible)n++;
+  }
+  document.querySelector('#counter').textContent=n+' '+(n===1?'case':'cases');
+}
+for(const b of buttons)b.addEventListener('click',()=>{
+  active=b.dataset.filter;
+  input.value='';
+  for(const a of buttons)a.setAttribute('aria-pressed',String(a===b));
+  filter();
+});
+input.addEventListener('input',filter);
+function showLink(){
+  const row=rows.find(d=>d.id===location.hash.slice(1));
+  if(!row)return;
+  buttons.find(b=>b.dataset.filter===row.dataset.group).click();
+  row.open=true;
+  row.scrollIntoView();
+}
+filter();
+showLink();
+window.addEventListener('hashchange',showLink);
+</script>
+</html>

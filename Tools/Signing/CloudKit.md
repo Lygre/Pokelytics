@@ -2,6 +2,14 @@
 
 A clean checkout builds offline. Both apps save locally in SwiftData and rely on the same optional CloudKit transport. The apps exchange saved versions, deletions and unfinished teams in the private `TeamLibraryV2` zone. The Mac has its own local library. Enabling sync on one device leaves the other devices’ choices unchanged. Private Cloud Compute (PCC) stays off.
 
+## Deploy the matchup test schema
+
+Update each device before enabling sync for a library with matchup tests. Existing teams without tests keep schema 1. Saved versions and drafts with tests use schema 2 so older clients can reject unfamiliar data safely. A saved test includes its opponent, conditions and optional loss note.
+
+Create a reusable suite in Development and check that the private zone receives a `MatchupSuiteVersionV1` record with `schema` (Int64), `payload` (Bytes), `suiteID` (String), `parentIDs` (List of String), `date` (Date/Time) and `deleted` (Int64). Deploy the new record type and fields to Production before distribution.
+
+On a second device, copy the suite to a team, edit the original suite offline on both devices, reconnect and resolve the two heads. Check that the team's copy stays unchanged through resolution and library deletion. Verify a saved team and unfinished draft retain their tests after a round trip.
+
 ## Development setup
 
 Use [Apple’s CloudKit setup guide](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app) to check the Apple Developer team and the explicit App ID `app.pokelytics.rebuild`. The team must authorize CloudKit and Push Notifications for both platforms and associate the same container, `iCloud.app.pokelytics.rebuild`. Install an Apple Development certificate with its private key and current development provisioning profiles covering the test Mac and physical iPhone or iPad. Each device needs an iCloud account for live sync.

@@ -24,6 +24,7 @@ struct DraftLibraryView: View {
                             }
                         }
                     }
+                    .accessibilityIdentifier("draft-row")
                 }
                 if workspace.drafts.isEmpty { Text("No unfinished teams to resume.") }
             } footer: {

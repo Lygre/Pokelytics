@@ -25,6 +25,18 @@ struct FinishPreview: View {
             List {
                 if let detail {
                     summary(detail)
+                    if !session.original.allMatchupTests.isEmpty {
+                        let middle = pair.first.map { session.original.matchupRoster(adding: $0.set, snapshot: detail.intermediate) } ?? session.original
+                        let final = middle.matchupRoster(adding: pair.second.set, snapshot: detail.after)
+                        Section("After the sixth pick") {
+                            MatchupChanges(before: session.original, after: final, catalog: catalog)
+                        }
+                        if pair.first != nil {
+                            Section("Fifth pick alone") {
+                                MatchupChanges(before: session.original, after: middle, catalog: catalog)
+                            }
+                        }
+                    }
                     if let first = pair.first, let firstScore = detail.firstScore {
                         step(first, sources: pair.firstSources, score: firstScore, title: "Fifth pick")
                     }
@@ -84,10 +96,10 @@ struct FinishPreview: View {
             if let roles = detail.score.quarterPoints(for: .role) {
                 LabeledContent("Roles", value: points(roles))
             }
-            if pair.evidence.isProvisional { Text(pair.evidence.explanation).font(.footnote) }
+            if report.readiness.displayEvidence.isProvisional { Text(report.readiness.displayEvidence.explanation).font(.footnote) }
             Text(pair.validation.rawValue).font(.footnote.bold())
         } header: {
-            Text(pair.evidence.label).textCase(nil)
+            Text(report.readiness.displayEvidence.label).textCase(nil)
         }
         if !detail.moveProviders.isEmpty {
             Section("Confirmed on the final team") {
@@ -140,6 +152,7 @@ struct FinishPreview: View {
                          set: build.set, heldItem: catalog.heldItem(build.set.item), score: points(score.quarterPoints))
             Text(build.purpose)
             SetExport(set: build.set, catalog: catalog)
+                .accessibilityIdentifier(build.id == pair.first?.id ? "finish-set-five" : "finish-set-six")
             // Showdown omits perfect IVs and zero EVs. Show all six explicitly.
             LabeledContent("EVs", value: spread(build.set.evs))
             LabeledContent("IVs", value: spread(build.set.ivs))

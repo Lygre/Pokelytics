@@ -1,0 +1,21 @@
+=== [gen9ou] Core Utility B ===
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 252 Def / 12 SpD
+Tera Type: Fairy
+Impish Nature
+- Spikes
+- Earthquake
+- Toxic
+- Protect
+
+Clefable @ Leftovers
+Ability: Magic Guard
+Tera Type: Steel
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Moonblast
+- Wish
+- Protect
+- Ice Beam

@@ -28,15 +28,16 @@ struct SyncSettingsView: View {
                 if !sync.available {
                     Text("iCloud is unavailable in this build. You can still edit, save and restore every local team.")
                 } else if sync.zoneLost {
-                    Text("The iCloud library was removed. Keep working locally or rebuild it from this device’s history and unfinished teams.")
+                    Text("The iCloud library was removed. Keep working locally or rebuild it from this device’s team and suite history and unfinished teams.")
                 } else if sync.requiresChoice {
-                    Text("Your iCloud account changed. Stay paused to keep this library local, or explicitly associate all its saved versions and unfinished teams with the current account.")
+                    Text("Your iCloud account changed. Stay paused to keep this library local, or explicitly associate all its saved versions, matchup suites and unfinished teams with the current account.")
                 }
             }
             Section("What syncs") {
-                Text("Saved versions and unfinished teams go to your private iCloud database, including incomplete sets and preserved lines from confirmed imports. All saved versions remain recoverable, even after deletion.")
+                Text("Saved teams, unfinished teams and reusable matchup suites go to your private iCloud database. This includes saved tests, opponent sets, notes, incomplete sets and preserved lines from confirmed imports. Your saved history remains in iCloud after deletion.")
+                Text("Update Pokélytics on each device before syncing matchup tests. Older versions pause sync when they encounter these records.")
                 Text("Saving or discarding a draft retires it. A marker stays in iCloud so older offline changes cannot bring it back.")
-                Text("Selection, undo, targets, analysis settings, computed reports and unconfirmed paste text stay on this device.")
+                Text("Selection, undo, opponent pins, analysis settings, computed results and unconfirmed paste text stay on this device.")
             }
             Section {
                 if sync.enabled && !sync.zoneLost {
@@ -62,7 +63,7 @@ struct SyncSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This sends your full saved history and this device’s unfinished teams to the current iCloud account.")
+            Text("This sends your full team and matchup suite history, test notes and this device’s unfinished teams to the current iCloud account.")
         }
     }
 }

@@ -72,14 +72,16 @@ extension AdaptiveGoals {
         }
         let pool = try CompletionPool(request, comparison: report.comparison, index: RecommendationIndex(catalog: catalog),
                                       catalog: catalog)
+        let starting = try CompletionGoals(constraints: request.constraints, team: request.team,
+                                            comparison: report.comparison, catalog: catalog)
         var offered = [AdaptiveRepair]()
         for change in changes {
             try Task.checkCancellation()
             let context = try PlanContext(change.goals, pins: [], tier: report.readiness.evidence,
                                           catalog: catalog, savedTeams: request.savedTeams)
             let original = PlanCounts(context.original(request.team))
-            let goals = CompletionGoals(constraints: change.goals.completion, team: request.team,
-                                        comparison: report.comparison, catalog: catalog)
+            let goals = try CompletionGoals(constraints: change.goals.completion, team: request.team,
+                                            comparison: report.comparison, catalog: catalog, reusing: starting)
             let candidates = try pool.candidates(for: goals, catalog: catalog)
             var sources = [String: PlanSource](), species = Set<SpeciesPair>(), count = 0
             func resolve(_ build: CompletionBuild) -> PlanSource {

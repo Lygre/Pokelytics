@@ -29,10 +29,18 @@ struct CompletionGoals {
     let moves: [String]
     let constraints: CompletionConstraints
     let original: GoalEvidence
+    let matchups: RequiredMatchups
+    let prefix: [PokemonSet]
 
     init(constraints: CompletionConstraints, team: Team, comparison: RecommendationEngine.Comparison,
-         catalog: Catalog) {
+         catalog: Catalog, reusing prior: CompletionGoals? = nil) throws {
         self.constraints = constraints
+        if let prior, prior.constraints.requiredMatchupTests == constraints.requiredMatchupTests {
+            matchups = prior.matchups
+        } else {
+            matchups = try RequiredMatchups(constraints.requiredMatchupTests, team: team, catalog: catalog)
+        }
+        prefix = matchups.isEmpty ? [] : team.members.map(\.set)
         moves = constraints.moves.map(catalog.resolve)
         var current = GoalEvidence()
         for (member, entry) in zip(team.members, comparison.roster) {

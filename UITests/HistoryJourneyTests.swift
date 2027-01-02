@@ -1,6 +1,49 @@
 import XCTest
 
 extension JourneyTests {
+    func testMoveMemberPreservesSetsAndRestoreAsCopyKeepsTheReorderedSave() throws {
+        launch()
+        try importFixture("ground-trio")
+        let original = exportText()
+        let rows = original.components(separatedBy: "\n\n")
+        XCTAssertEqual(rows.count, 3)
+        let moved = [rows[1], rows[0], rows[2]].joined(separator: "\n\n")
+        tap("Save changes", pane: .roster)
+        let first = app.buttons["member-kingambit"].firstMatch
+        let second = app.buttons["member-irontreads"].firstMatch
+        scroll(until: first, pane: .roster, upward: false)
+        scroll(until: second, pane: .roster)
+        XCTAssertTrue(first.isHittable)
+        // Use the native reorder handles. A long press on the member button
+        // can lift the row and drop it back in its original position.
+        tap("Edit")
+        let source = app.buttons["Reorder Iron Treads"].firstMatch
+        let target = app.buttons["Reorder Kingambit"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5) && target.isHittable)
+        source.press(forDuration: 0.4, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
+        tap("Done")
+        XCTAssertLessThan(second.frame.midY, first.frame.midY, "Iron Treads must precede Kingambit")
+        XCTAssertEqual(exportText(), moved)
+        tap("Save changes", pane: .roster)
+        tap("saved-teams", pane: .roster)
+        tap("Version history")
+        tap("history-root")
+        tap("Restore as copy", pane: .centered)
+        tap("Restore")
+        waitForLibraryClose()
+        XCTAssertEqual(exportText(), original)
+        app.terminate()
+        launch()
+        tap("saved-teams", pane: .roster)
+        selectSavedRow("Fault Line")
+        waitForLibraryClose()
+        XCTAssertEqual(exportText(), moved)
+        tap("saved-teams", pane: .roster)
+        selectSavedRow("Fault Line copy")
+        waitForLibraryClose()
+        XCTAssertEqual(exportText(), original)
+    }
+
     func testSaveCompareRestoreAndRelaunch() throws {
         launch()
         try importFixture("ground-six")

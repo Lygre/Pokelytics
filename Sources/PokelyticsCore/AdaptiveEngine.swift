@@ -131,7 +131,9 @@ public struct AdaptivePool: Sendable {
         canonical.requiredBuilds = requiredBuilds
         let context = try PlanContext(canonical, pins: pins, tier: readiness.evidence, catalog: catalog)
         let counts = PlanCounts(context.original(result))
-        guard counts.meetsRequirements(context), counts.exceeds(goals.weaknessCaps).isEmpty,
+        let matchups = try RequiredMatchups(goals.completion.requiredMatchupTests, team: team, catalog: catalog)
+        guard matchups.passes(result.members.map(\.set)),
+              counts.meetsRequirements(context), counts.exceeds(goals.weaknessCaps).isEmpty,
               counts.evidence(context) == row.evidence else { throw RecommendationFailure.noLongerEligible }
         return result
     }
@@ -191,6 +193,10 @@ public enum AdaptiveEngine {
                 // Original diagnostics can recommend a relaxation that no
                 // longer works once the additional filters are applied.
                 pool.message = "No confirmed finish meets every requirement. Review the pinned slots and final goals together."
+            }
+            if !goals.completion.requiredMatchupTests.isEmpty, !report.ranked.isEmpty || pool.message != report.message {
+                let matchups = try RequiredMatchups(goals.completion.requiredMatchupTests, team: team, catalog: report.catalog)
+                pool.message = matchups.diagnose(pool.message ?? "", rejected: report.reasons)
             }
         }
         return pool

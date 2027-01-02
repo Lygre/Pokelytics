@@ -95,8 +95,7 @@ struct SetLibraryView: View {
                 else { ProgressView("Grouping builds") }
             }
             .navigationTitle("Set library")
-            .searchable(text: $query, placement: .catalogSearch,
-                        prompt: "Species, role, build or move")
+            .catalogFilter(text: $query, prompt: "Species, role, build or move", drawer: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
@@ -193,6 +192,7 @@ private struct LibraryBuildDetail: View {
                 Text(ShowdownCodec.export(Team(members: [Member(set: record.set)]), catalog: catalog))
                     .font(.system(.subheadline, design: .monospaced))
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("library-preview-set")
             }
             stats
             roles
@@ -359,6 +359,7 @@ private struct LibrarySwapPreview: View {
                     Text("This team or library build changed. Review the swap again before applying it.")
                     retry
                 } else if let choice = comparison.choice {
+                    RecommendedMatchupChanges(workspace: workspace, choice: choice)
                     proposal(comparison, choice)
                 } else {
                     Text(comparison.report.message ?? "This build cannot replace the selected member.")
@@ -400,9 +401,9 @@ private struct LibrarySwapPreview: View {
         }
         Section("Add") { LibraryBuildRow(record: selection.record, catalog: workspace.catalog) }
         Section("Team change") {
-            if choice.evidence.isProvisional {
-                Text(choice.evidence.label).font(.headline)
-                Text(choice.evidence.explanation).font(.subheadline)
+            if choice.displayEvidence.isProvisional {
+                Text(choice.displayEvidence.label).font(.headline)
+                Text(choice.displayEvidence.explanation).font(.subheadline)
                 if let pending = comparison.report.pendingSummary {
                     Text("Current roster · " + pending).font(.footnote)
                 }

@@ -182,7 +182,7 @@ struct ProviderEvidence: View {
                 }
                 if model.axes.contains(.speed) {
                     Text("Two fastest at default Speed").bold()
-                    let lines = team.members.map { ($0, SpeedAnalyzer.line(set: $0.set, catalog: catalog)) }
+                    let lines = team.members.map { ($0, SpeedAnalyzer.defaultLine(set: $0.set, catalog: catalog)) }
                         .sorted { ($0.1.effective ?? 0) > ($1.1.effective ?? 0) }
                     ForEach(Array(lines.prefix(2)), id: \.0.id) { member, line in
                         if let speed = line.effective {

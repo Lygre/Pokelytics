@@ -53,7 +53,7 @@ extension Recommendation {
                 benefit = defensiveBenefit(gain)
             case let (.coverage(old), .coverage(new)):
                 let type = gain.type?.rawValue.capitalized ?? ""
-                let qualifier = evidence.isProvisional ? "confirmed " : ""
+                let qualifier = displayEvidence.isProvisional ? "confirmed " : ""
                 if old.count >= new.count { benefit = "Adds \(qualifier)super-effective STAB against \(type)." }
                 else if old.count > 0 { benefit = "Adds another \(qualifier)attacker against \(type)." }
                 else { benefit = "Adds \(qualifier)coverage against \(type)." }
@@ -61,7 +61,7 @@ extension Recommendation {
                 let role = gain.role?.label.lowercased() ?? "utility"
                 let source = gain.after.moves.values.flatMap { $0 }.sorted().first
                 let move = source.flatMap { catalog.moves[$0]?.name }
-                let qualifier = evidence.isProvisional ? "confirmed " : ""
+                let qualifier = displayEvidence.isProvisional ? "confirmed " : ""
                 benefit = "Adds \(qualifier)\(role)" + (move.map { " with \($0)." } ?? ".")
             default: benefit = nil
             }
@@ -113,10 +113,10 @@ struct RecommendationGuidance: View {
 
     var body: some View {
         let readiness = report.readiness
-        if readiness.evidence.isProvisional && (readiness.blocking.isEmpty || !report.ranked.isEmpty) {
+        if readiness.displayEvidence.isProvisional && (readiness.blocking.isEmpty || !report.ranked.isEmpty) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(readiness.evidence.label).font(.headline)
-                Text(readiness.evidence.explanation).font(.subheadline)
+                Text(readiness.displayEvidence.label).font(.headline)
+                Text(readiness.displayEvidence.explanation).font(.subheadline)
             }
         }
         if !readiness.blocking.isEmpty {

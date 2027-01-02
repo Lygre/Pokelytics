@@ -54,6 +54,28 @@ def check_item_icons(items, path=ROOT / "App/HeldItems.json"):
     print("Verified", len(icons), "held-item icons")
 
 
+def check_picker(ids):
+    groups = json.loads((RESOURCES / "species-picker.json").read_text())
+    check({name: len(values) for name, values in groups.items()} == {"cosmetic": 89, "NFE": 110, "LC": 226},
+          "picker groups")
+    extra = set().union(*groups.values())
+    check(len(extra) == sum(map(len, groups.values())) and extra <= ids["species"].keys(), "invalid picker IDs")
+    eligible = {key for key, species in ids["species"].items() if species["eligible"]}
+    listed = eligible.difference(groups["cosmetic"])
+    regular = eligible - extra
+
+    # Independent snapshots of Showdown's BattleTeambuilderTable.tiers (client ff6bfb92).
+    # Take the species IDs from formatSlices.OU to the end, or stop at formatSlices.NFE.
+    def digest(entries):
+        return hashlib.sha256("".join(key + "\n" for key in sorted(entries)).encode()).hexdigest()
+
+    check(len(eligible) == 842 and len(listed) == 791 and
+          digest(listed) == "ee9381684db2a375ca61c48ea314b69364a91dd110e5a1018c06a54b1a25e166", "Showdown OU list")
+    check(len(regular) == 455 and
+          digest(regular) == "e0d800ebdb7e98ad8c3e710c05e4dca31b86b629e57d54e08c0cce4c0a3c5088", "Showdown regular tiers")
+    check(all(build["set"]["species"] in regular for build in ids["set"].values()), "hidden suggested species")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, default=RESOURCES / "catalog.sqlite")
@@ -85,6 +107,7 @@ def main():
     eligible = {kind: sum(row["eligible"] for row in ids[kind].values())
                 for kind in ("species", "move", "ability", "item")}
     check(eligible == manifest.get("eligible"), "eligible record counts")
+    check_picker(ids)
     references = set().union(*(rows.keys() for rows in ids.values()))
     learnsets = set(db.execute("SELECT species,move FROM learnsets"))
     check(all(s in ids["species"] and m in ids["move"] for s, m in learnsets), "orphan learnset")

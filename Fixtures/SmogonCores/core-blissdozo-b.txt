@@ -1,0 +1,22 @@
+=== [gen9ou] BlissDozo B ===
+
+Blissey @ Heavy-Duty Boots
+Ability: Natural Cure
+Tera Type: Dark
+EVs: 252 Def / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Seismic Toss
+- Flamethrower
+- Calm Mind
+- Soft-Boiled
+
+Dondozo @ Heavy-Duty Boots
+Ability: Unaware
+Tera Type: Fighting
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Body Press
+- Avalanche
+- Rest
+- Sleep Talk

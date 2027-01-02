@@ -1,0 +1,21 @@
+=== [gen9ou] Standard Sand B ===
+
+Tyranitar @ Leftovers
+Ability: Sand Stream
+EVs: 252 HP / 16 Def / 240 SpD
+Tera Type: Ghost
+Sassy Nature
+- Knock Off
+- Ice Beam
+- Thunder Wave
+- Stealth Rock
+
+Excadrill @ Air Balloon
+Ability: Sand Rush
+EVs: 252 Atk / 4 Def / 252 Spe
+Tera Type: Ground
+Jolly Nature
+- Earthquake
+- Rapid Spin
+- Iron Head
+- Substitute

@@ -5,11 +5,18 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_dispatch:
+    inputs:
+      all_smogon_cores:
+        description: Run only the complete Smogon UI matrix (36 per device, 108 total)
+        type: boolean
+        default: false
 concurrency:
   group: verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  JOURNEY_SUITE: ${{ github.event_name == 'push' && 'smoke' || inputs.all_smogon_cores && 'cores' || 'full' }}
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -37,17 +44,24 @@ jobs:
           python3 -m unittest discover -s Tools/Catalog
           swift test
       - name: Rebuild pinned data and compare logical content
+        if: github.event_name != 'push'
         run: |
           Tools/Catalog/prepare.sh
+          node Tools/check-smogon-cores.cjs --fixture
+          node --test Tools/check-smogon-cores.test.cjs
           node Tools/StatReferences.cjs
           node Tools/MatchupReferences.cjs
+          node Tools/check-matchup-damage.cjs
+          node Tools/BuilderReferences.cjs
           git diff --exit-code -- '*.json'
           swift test
       - name: Compare exchange and validate legality
+        if: github.event_name != 'push'
         run: |
           swift build -c release --product PokelyticsCodecCheck
           node Tools/check-exchange.cjs .upstream/pokemon-showdown .build/release/PokelyticsCodecCheck Sources/PokelyticsCore/Resources/catalog.sqlite
-      - run: swift run -c release RecommendationBenchmark
+      - if: github.event_name != 'push'
+        run: swift run -c release RecommendationBenchmark
   simulator:
     runs-on: macos-15
     strategy:
@@ -74,15 +88,14 @@ jobs:
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
             POKELYTICS_CLOUDKIT=YES POKELYTICS_CONTAINER=iCloud.offline.fixture build
       - name: Prepare offline reference validator
-        run: |
-          Tools/Catalog/prepare.sh
-          git diff --exit-code -- '*.json'
-      - run: Tools/test-simulator.sh ${{ matrix.family }}
+        if: github.event_name != 'push'
+        run: Tools/Catalog/prepare-validator.sh
+      - run: Tools/test-simulator.sh ${{ matrix.family }} "$JOURNEY_SUITE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results-${{ matrix.family }}
-          path: .build/simulator/
+          path: .build/journeys/
           include-hidden-files: true
   macos:
     runs-on: macos-26
@@ -110,17 +123,21 @@ jobs:
           info="$RUNNER_TEMP/MacCloud/Build/Products/Release/PokelyticsMac.app/Contents/Info.plist"
           test "$(plutil -extract PokelyticsCloudContainer raw "$info")" = iCloud.offline.fixture
           test "$(plutil -extract PokelyticsCloudEnvironment raw "$info")" = Development
+      - uses: actions/setup-node@v4
+        if: github.event_name != 'push'
+        with:
+          node-version-file: .node-version
+      - name: Prepare offline reference validator
+        if: github.event_name != 'push'
+        run: Tools/Catalog/prepare-validator.sh
       - name: Run native Mac app and UI tests
-        run: |
-          xcodebuild -project Pokelytics.xcodeproj -scheme PokelyticsMac -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/Mac" \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MacTests.xcresult" \
-            CODE_SIGN_IDENTITY=- test
+        run: POKELYTICS_DERIVED_DATA="$RUNNER_TEMP/Mac" Tools/run-journeys.sh Mac "$JOURNEY_SUITE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results-macOS
-          path: ${{ runner.temp }}/MacTests.xcresult
+          path: .build/journeys/
+          include-hidden-files: true
 
   release:
     name: Release integrity

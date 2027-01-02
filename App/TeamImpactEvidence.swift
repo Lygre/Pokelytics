@@ -15,6 +15,7 @@ struct TeamImpactEvidence: View {
     }
 
     var body: some View {
+        MatchupChanges(before: before.team, after: after.team, catalog: catalog)
         let changes = roleChanges + activeChanges
         ForEach(changes) { change in
             VStack(alignment: .leading, spacing: 4) {

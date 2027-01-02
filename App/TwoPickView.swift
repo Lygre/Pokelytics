@@ -192,6 +192,9 @@ struct TwoPickView: View {
         let requirements = model.goals.requiredRoles.count + model.goals.keepCoverage.count
         var pieces = moves
         if requirements > 0 { pieces.append("\(requirements) role or coverage goals") }
+        if !model.goals.requiredMatchupTests.isEmpty {
+            pieces.append("Required matchup tests · \(model.goals.requiredMatchupTests.count)")
+        }
         return pieces.isEmpty ? "Optional" : pieces.joined(separator: " + ")
     }
 
@@ -219,7 +222,7 @@ struct TwoPickView: View {
     }
 
     @ViewBuilder private func results(_ report: CompletionReport) -> some View {
-        let evidence = report.readiness.evidence
+        let evidence = report.readiness.displayEvidence
         Section {
             Text(countLabel(report)).font(.headline).accessibilityIdentifier("pair-count")
             if let message = report.message { Text(message) }
@@ -426,7 +429,7 @@ private struct FinishCard: View {
                     } else if let build = [pair.first, pair.second].compactMap({ $0 }).first(where: { !$0.drawback.isEmpty }) {
                         Text("Trade-off · " + build.drawback).font(.footnote)
                     }
-                    Text(pair.evidence.label + " · " + pair.validation.rawValue)
+                    Text(report.readiness.displayEvidence.label + " · " + pair.validation.rawValue)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)

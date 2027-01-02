@@ -6,6 +6,7 @@ import SwiftUI
 /// change. Counts come from the same report as the evidence below the table.
 struct MacAnalysisRow: Identifiable {
     let id: PokeType
+    let summary: String
     let weak, fourfold, resistant, immune, neutral: Int
     let attackers, stabAttackers, moves: Int
     var name: String { id.rawValue.capitalized }
@@ -17,6 +18,7 @@ struct MacAnalysisRow: Identifiable {
     private init(type: PokeType, report: TeamReport) {
         id = type
         let defense = report.defense[type]
+        summary = defense.map(defenseSummary) ?? ""
         weak = defense?.weak ?? 0
         fourfold = defense?.fourfold ?? 0
         resistant = defense?.resistant ?? 0
@@ -43,7 +45,12 @@ struct MacAnalysisTable: View {
         Group {
             if weakness {
                 Table(rows, selection: $selection, sortOrder: $sortOrder) {
-                    TableColumn("Incoming", value: \.name) { TypeBadge($0.id) }.width(min: 100)
+                    TableColumn("Incoming", value: \.name) { row in
+                        TypeBadge(row.id)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("defense-" + row.id.rawValue)
+                            .accessibilityValue(row.summary)
+                    }.width(min: 100)
                     TableColumn("Weak", value: \.weak) { Text($0.weak, format: .number) }
                     TableColumn("4×", value: \.fourfold) { Text($0.fourfold, format: .number) }
                     TableColumn("Resistant", value: \.resistant) { Text($0.resistant, format: .number) }
@@ -53,7 +60,12 @@ struct MacAnalysisTable: View {
                 .accessibilityIdentifier("weakness-table")
             } else {
                 Table(rows, selection: $selection, sortOrder: $sortOrder) {
-                    TableColumn("Defender", value: \.name) { TypeBadge($0.id) }.width(min: 100)
+                    TableColumn("Defender", value: \.name) { row in
+                        TypeBadge(row.id)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("coverage-" + row.id.rawValue)
+                            .accessibilityValue("\(row.attackers) attackers")
+                    }.width(min: 100)
                     TableColumn("Attackers", value: \.attackers) { Text($0.attackers, format: .number) }
                     TableColumn("STAB attackers", value: \.stabAttackers) { Text($0.stabAttackers, format: .number) }
                     TableColumn("Equipped moves", value: \.moves) { Text($0.moves, format: .number) }

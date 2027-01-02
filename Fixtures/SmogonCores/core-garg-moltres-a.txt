@@ -1,0 +1,21 @@
+=== [gen9ou] Garg Moltres A ===
+
+Garganacl @ Leftovers
+Ability: Purifying Salt
+EVs: 252 HP / 52 Def / 204 SpD
+Tera Type: Fairy
+Careful Nature
+- Stealth Rock
+- Salt Cure
+- Recover
+- Protect
+
+Moltres @ Heavy-Duty Boots
+Ability: Flame Body
+EVs: 248 HP / 248 Def / 12 Spe
+Tera Type: Grass
+Bold Nature
+- Flamethrower
+- Roost
+- U-turn
+- Roar

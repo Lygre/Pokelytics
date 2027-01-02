@@ -8,10 +8,21 @@ private enum MacSheet: String, Identifiable {
     var id: Self { self }
 }
 
+// SwiftUI compares paths across detail stacks when the sidebar changes.
+// Keep the same element type as AnalysisView even in sections that only
+// push view destinations, or switching away from a threat can trap on macOS.
+struct MacDetailStack<Content: View>: View {
+    @State private var path: [AnalysisRoute] = []
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        NavigationStack(path: $path) { content() }
+    }
+}
+
 struct MacWorkspaceView: View {
     @Bindable var workspace: Workspace
     @State private var sheet: MacSheet?
-    @State private var proposedName = ""
     @State private var confirmNew = false
     @State private var importing = false
     @State private var importText = ""
@@ -49,7 +60,7 @@ struct MacWorkspaceView: View {
                 case .builder: BuilderView(workspace: workspace)
                 case .coverage: AnalysisView(workspace: workspace, weakness: false)
                 case .weakness: AnalysisView(workspace: workspace, weakness: true)
-                case .insights: NavigationStack { InsightsView(workspace: workspace) }
+                case .insights: MacDetailStack { InsightsView(workspace: workspace) }
                 }
             }
             .navigationTitle(workspace.team.name)
@@ -90,7 +101,7 @@ struct MacWorkspaceView: View {
             case .compare: libraryPage { TeamComparisonView(workspace: workspace) }
             case .exchange: ExchangeView(workspace: workspace, initialText: importText)
             case .export: ExchangeView(workspace: workspace, exporting: true)
-            case .copy: copyForm
+            case .copy: MacTeamCopyForm(workspace: workspace, done: done)
             }
         }
     }
@@ -111,30 +122,13 @@ struct MacWorkspaceView: View {
         }
     }
 
-    private var copyForm: some View {
-        Form {
-            TextField("Team name", text: $proposedName)
-            if let issue = workspace.message { Text(issue).foregroundStyle(.secondary) }
-            HStack {
-                Button("Cancel") { sheet = nil }.keyboardShortcut(.cancelAction)
-                Button("Save a copy") {
-                    if workspace.save(asCopy: true, name: proposedName) { done() }
-                }
-                .disabled(proposedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-    }
-
     private func perform(_ action: MacTeamAction) {
         guard sheet == nil, !importing, !confirmNew, NSApp.keyWindow?.sheetParent == nil else { return }
         switch action {
         case .new:
             if workspace.dirty { confirmNew = true } else { createTeam() }
         case .save: workspace.save()
-        case .copy:
-            proposedName = workspace.team.name + " copy"
-            sheet = .copy
+        case .copy: sheet = .copy
         case .open: importing = true
         case .export: sheet = .export
         case .destination(let tab): workspace.destination = tab
@@ -148,6 +142,35 @@ struct MacWorkspaceView: View {
     private func done() {
         sheet = nil
         workspace.destination = .builder
+    }
+}
+
+/// The field and its validation must read the same initial value on first presentation.
+private struct MacTeamCopyForm: View {
+    let workspace: Workspace
+    let done: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var proposedName: String
+
+    init(workspace: Workspace, done: @escaping () -> Void) {
+        self.workspace = workspace
+        self.done = done
+        _proposedName = State(initialValue: workspace.team.name + " copy")
+    }
+
+    var body: some View {
+        Form {
+            TextField("Team name", text: $proposedName)
+            if let issue = workspace.message { Text(issue).foregroundStyle(.secondary) }
+            HStack {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save a copy") {
+                    if workspace.save(asCopy: true, name: proposedName) { done() }
+                }
+                .disabled(proposedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
     }
 }
 

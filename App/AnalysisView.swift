@@ -18,8 +18,13 @@ struct AnalysisView: View {
         NavigationStack(path: path) {
             Group {
                 if workspace.team.members.isEmpty {
-                    ContentUnavailableView("Your roster is empty", systemImage: "person.3",
-                                           description: Text("Add a member in Builder to see its matchups."))
+                    ContentUnavailableView {
+                        Label("Your roster is empty", systemImage: "person.3")
+                    } description: {
+                        Text("Add a member in Builder to see its matchups.")
+                    } actions: {
+                        if !weakness { matchupTestsLink }
+                    }
                 } else if let report = input.current(model) {
                     results(report)
                 } else { ProgressView("Checking matchups") }
@@ -30,6 +35,7 @@ struct AnalysisView: View {
                 case .threats: ThreatView(workspace: workspace)
                 case .threat(let target): ThreatDetail(workspace: workspace, target: target)
                 case .speed: SpeedView(workspace: workspace)
+                case .matchupTests: MatchupTestsView(workspace: workspace)
                 case .dependencies(let member): DependencyView(workspace: workspace, initial: member)
                 case .tera(let member): TeraPreviewView(workspace: workspace, initial: member)
                 case .defense(let type): DefenseDetail(workspace: workspace, type: type)
@@ -68,6 +74,13 @@ struct AnalysisView: View {
         }
     }
 
+    private var matchupTestsLink: some View {
+        NavigationLink(value: AnalysisRoute.matchupTests) {
+            Label("Matchup tests", systemImage: "checklist")
+        }
+        .accessibilityIdentifier("analysis-matchup-tests")
+    }
+
     @ViewBuilder private var analysisActions: some View {
         @Bindable var model = workspace.analysis
         if weakness {
@@ -86,6 +99,7 @@ struct AnalysisView: View {
                 .accessibilityIdentifier("analysis-speed")
             NavigationLink(value: AnalysisRoute.dependencies(nil)) { Label("Dependencies", systemImage: "person.2") }
                 .accessibilityIdentifier("analysis-dependencies")
+            matchupTestsLink
         }
     }
 
@@ -93,8 +107,11 @@ struct AnalysisView: View {
         let snapshot = report.base
         #if os(macOS)
         return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                analysisActions
+            HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { analysisActions }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 8) { analysisActions }
+                }
                 Spacer()
                 if !report.limitations.isEmpty {
                     Label("Partial analysis", systemImage: "exclamationmark.triangle")
@@ -150,6 +167,7 @@ struct AnalysisView: View {
                                 LabeledContent { Text(defenseSummary(row)) } label: { TypeBadge(type) }
                             }
                             .accessibilityIdentifier("defense-" + type.rawValue)
+                            .accessibilityValue(defenseSummary(row))
                         }
                     }
                 }
@@ -162,6 +180,8 @@ struct AnalysisView: View {
                             } label: {
                                 LabeledContent { Text("\(row.count) attackers") } label: { TypeBadge(type) }
                             }
+                            .accessibilityIdentifier("coverage-" + type.rawValue)
+                            .accessibilityValue("\(row.count) attackers")
                         }
                     }
                 }
@@ -200,9 +220,14 @@ struct AnalysisView: View {
         Section("Team utility") {
             ForEach(UtilityRole.allCases, id: \.self) { role in
                 let providers = snapshot.roles[role] ?? [:]
+                let names = workspace.team.members.compactMap { member in
+                    providers[member.id] == nil ? nil : snapshot.names[member.id]
+                }
                 DisclosureGroup {
                     evidence(providers, stab: [:], snapshot: snapshot)
                 } label: { LabeledContent(role.label, value: "\(providers.count)") }
+                .accessibilityIdentifier("utility-" + role.rawValue)
+                .accessibilityValue((["\(providers.count)"] + names).joined(separator: ", "))
             }
         }
     }

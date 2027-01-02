@@ -4,7 +4,7 @@ public enum DeepEditSearch {
     public static func run(_ request: EditRequest, catalog: Catalog, budget: SearchBudget = .init(),
                            progress: @Sendable (SearchProgress) -> Void = { _ in }) async throws -> EditReport {
         var search = try EditEvaluation(request, catalog: catalog)
-        if request.goal.gap(search.initial[0]) == 0 { return try search.finish(limits: "No changes needed.") }
+        if search.alreadyMeetsGoal { return try search.finish(limits: "No changes needed.") }
         let within = budget.states - min(10_000, budget.states / 5 * 2)
         var lists = [[EditOption]]()
         var atomic = Set<MemberEdit>()
@@ -64,10 +64,11 @@ public enum DeepEditSearch {
             // Preserve a route for each distinct set of unmet requirements. Never
             // enforce them on a prefix: a later teammate may repair a broken role.
             next.sort()
-            var seen = Set<[Int]>()
+            var seen = Set<ProgressPattern>()
             var leaders = [Path](), others = [Path]()
             for path in next {
-                if seen.insert(search.counts(path.options)).inserted { leaders.append(path) }
+                let pattern = ProgressPattern(counts: search.counts(path.options), missing: search.unmet(path.options))
+                if seen.insert(pattern).inserted { leaders.append(path) }
                 else { others.append(path) }
             }
             beam = Array((leaders + others).prefix(budget.beam))
@@ -77,6 +78,11 @@ public enum DeepEditSearch {
         try Task.checkCancellation()
         progress(search.progress)
         return try search.finish(limits: budget.description)
+    }
+
+    private struct ProgressPattern: Hashable {
+        let counts: [Int]
+        let missing: Set<UUID>
     }
 
     private struct Path: Comparable {
@@ -93,18 +99,17 @@ public enum DeepEditSearch {
     private static func compose(_ member: Member, from singles: [EditOption], search: inout EditEvaluation,
                                 budget: SearchBudget, limit: Int,
                                 progress: @Sendable (SearchProgress) -> Void) throws -> [EditOption] {
-        let reverse = search.request.context.scenario.trickRoom
-        let speedGoal = search.request.objectives.contains { if case .speed = $0.metric { true } else { false } }
+        let trickRoom = search.request.context.scenario.trickRoom
+        let speedGoal = search.request.needsSpeedAlternatives
         let grouped = Dictionary(grouping: singles.filter { $0.edit.fields.count == 1 }) { $0.edit.fields.first! }
         var choices = [EditOption]()
         for field in grouped.keys.sorted(by: { $0.index < $1.index }) {
             guard let bucket = grouped[field] else { continue }
             if speedGoal && (field == .nature || field == .evs || field == .item) {
                 let fastest = bucket.sorted {
-                    if $0.speed != $1.speed {
-                        let a = $0.speed ?? (reverse ? Int.max : 0), b = $1.speed ?? (reverse ? Int.max : 0)
-                        return reverse ? a < b : a > b
-                    }
+                    let a = $0.speed.map { SpeedAnalyzer.actionSpeed($0, trickRoom: trickRoom) } ?? -1
+                    let b = $1.speed.map { SpeedAnalyzer.actionSpeed($0, trickRoom: trickRoom) } ?? -1
+                    if a != b { return a > b }
                     return $0.rank < $1.rank
                 }
                 choices += fastest.prefix(budget.perField)

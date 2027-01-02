@@ -38,7 +38,7 @@ public enum EditCandidates {
             }
             try add(set, template: template)
         }
-        let speed = request.objectives.contains { if case .speed = $0.metric { true } else { false } }
+        let speed = request.needsSpeedAlternatives
         let available = (catalog.learnsets[species.id] ?? []).subtracting(original.moves.map(catalog.resolve))
         let preferred = request.movePool[member.id].map { Set($0.map(catalog.resolve)) } ?? available
         for field in permitted {

@@ -25,7 +25,7 @@ struct DependencyView: View {
                         }
                     }.accessibilityIdentifier("bench-" + member.set.species)
                 }
-                if benched != nil { Button("Restore full team") { benched = nil } }
+                if benched != nil { Button("Restore full team") { benched = nil }.accessibilityIdentifier("bench-restore") }
             }
             if let benched {
                 if let delta, delta.before.team == input.team, delta.before.context == input.context,
@@ -70,14 +70,15 @@ struct DependencyView: View {
                         }
                         Text(intentName(loss.intent, catalog: catalog)).font(.headline)
                     }
-                    if loss.lastProvider { Text("Last provider lost").fontWeight(.semibold) }
+                    if loss.lastProvider { Text("Last provider lost").fontWeight(.semibold).accessibilityIdentifier("bench-last-provider") }
                     Text("Before · " + names(loss.original, report: delta.before))
                     Text("Remaining · " + names(loss.remaining, report: delta.after))
                     if loss.incomplete { Text("Partial evidence. Some alternatives are unresolved.").font(.footnote) }
+                    if case .role(let role) = loss.intent { saveTest(role, source: "loss") }
                     Button("Find a backup") {
                         workspace.requestFix(loss.intent, context: delta.before.context, protecting: [benched])
                     }.disabled(!delta.before.canSearch)
-                }
+                }.buttonStyle(.borderless)
             }
             if !delta.fewerWeaknesses.isEmpty {
                 let types = delta.fewerWeaknesses.map { $0.rawValue.capitalized }.joined(separator: ", ")
@@ -89,6 +90,13 @@ struct DependencyView: View {
     private func names(_ ids: Set<UUID>, report: TeamReport) -> String {
         let names = report.team.members.filter { ids.contains($0.id) }.compactMap { report.base.names[$0.id] }
         return names.isEmpty ? "None confirmed" : names.joined(separator: ", ")
+    }
+
+    private func saveTest(_ role: TeamRole, source: String) -> some View {
+        var rule = MatchupRule(kind: .resilience)
+        rule.role = role
+        return NewMatchupTestButton(workspace: workspace, rule: rule,
+                                    identifier: "matchup-" + source + "-" + role.rawValue)
     }
 
     @ViewBuilder private func roles(_ report: TeamReport) -> some View {
@@ -109,6 +117,7 @@ struct DependencyView: View {
                             }
                         }
                     }
+                    saveTest(role, source: "role")
                     Button("Find another provider") {
                         workspace.requestFix(.role(role), context: report.context, protecting: providers.count == 1 ? Set(providers.keys) : [])
                     }.disabled(!report.canSearch)

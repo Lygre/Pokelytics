@@ -16,16 +16,18 @@ struct BuilderPicks: View {
     private var model: InsightsModel { workspace.builderSearch }
 
     var body: some View {
+        @Bindable var model = model
+        MatchupRequirementPicker(team: workspace.team, required: $model.options.requiredMatchupTests)
         if let report = model.currentReport(in: workspace), let request = model.request {
             if let choice = report.ranked.first {
                 Section {
-                    suggestion(choice, request: request, canKeep: report.readiness.blocking.isEmpty)
+                    suggestion(choice, request: request, canKeep: report.readiness.blocking.isEmpty && report.currentPassesMatchups)
                 } header: {
                     let action = request.mode == .add ? "Add" : "Swap"
-                    Text("\(action) · \(request.team.members.count)/6 · \(choice.evidence.label)")
+                    Text("\(action) · \(request.team.members.count)/6 · \(choice.displayEvidence.label)")
                         .textCase(nil)
                         .accessibilityIdentifier("recommendation-status")
-                        .accessibilityHint(choice.evidence.explanation)
+                        .accessibilityHint(choice.displayEvidence.explanation)
                 } footer: {
                     if let pending = report.pendingSummary { Text(pending) }
                 }

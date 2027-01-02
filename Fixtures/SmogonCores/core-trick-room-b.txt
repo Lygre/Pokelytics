@@ -1,0 +1,22 @@
+=== [gen9ou] Trick Room B ===
+
+Hatterene @ Focus Sash
+Ability: Magic Bounce
+EVs: 252 HP / 4 Def / 252 SpA
+IVs: 0 Atk / 0 Spe
+Tera Type: Steel
+Quiet Nature
+- Trick Room
+- Psychic Noise
+- Dazzling Gleam
+- Healing Wish
+
+Ursaluna @ Flame Orb
+Ability: Guts
+EVs: 248 HP / 252 Atk / 8 Def
+Tera Type: Ghost
+Adamant Nature
+- Facade
+- Headlong Rush
+- Fire Punch
+- Swords Dance

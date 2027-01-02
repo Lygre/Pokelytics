@@ -141,7 +141,14 @@ for (const s of dex.species.all()) {
         speciesByID.set(forme.id, forme);
     }
 }
+const picker = {cosmetic: [], NFE: [], LC: []};
 for (const species of [...speciesByID.values()].filter(s => official(s) && s.num > 0)) {
+    // The teambuilder keeps tiered pre-evolutions in the regular tiers.
+    if (dex.species.get(species.baseSpecies).cosmeticFormes?.includes(species.name)) {
+        picker.cosmetic.push(species.id);
+    } else if (species.tier === 'NFE' || species.tier === 'LC') {
+        picker[species.tier].push(species.id);
+    }
     const eligible = !species.battleOnly && !validator.checkSpecies(testSet, species, species, {});
     const record = {
         id: species.id, num: species.num, name: species.name, baseSpecies: toID(species.baseSpecies),
@@ -187,6 +194,7 @@ const chart = Object.fromEntries(typings.map(a => [toID(a), Object.fromEntries(t
     [toID(d), dex.getImmunity(a,d) ? 2 ** dex.getEffectiveness(a,d) : 0]))]));
 const metadata = {revision, formatID, schemaVersion: '2', complete: 'true',
     rules: JSON.stringify([...validator.ruleTable.entries()].sort())};
-fs.writeFileSync(process.argv[3], JSON.stringify({metadata, records, learnsets, aliases, quarantine, chart}));
+for (const ids of Object.values(picker)) ids.sort();
+fs.writeFileSync(process.argv[3], JSON.stringify({metadata, records, learnsets, aliases, quarantine, chart, picker}));
 console.log('Validated ' + records.set.length + ' builds; quarantined ' + quarantine.length);
 for (const bad of quarantine) console.warn(bad.id, bad.reasons);

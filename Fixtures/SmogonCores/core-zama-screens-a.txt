@@ -1,0 +1,31 @@
+=== [gen9ou] Zama Screens A ===
+
+Zamazenta @ Light Clay
+Ability: Dauntless Shield
+EVs: 252 HP / 4 Def / 252 Spe
+Tera Type: Steel
+Jolly Nature
+- Reflect
+- Light Screen
+- Close Combat
+- Heavy Slam
+
+Cresselia @ Leftovers
+Ability: Levitate
+EVs: 80 HP / 252 SpA / 176 Spe
+Tera Type: Fairy
+Modest Nature
+- Calm Mind
+- Stored Power
+- Moonblast
+- Lunar Blessing
+
+Ceruledge @ Life Orb
+Ability: Weak Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Tera Type: Ghost
+Adamant Nature
+- Swords Dance
+- Bitter Blade
+- Shadow Sneak
+- Poltergeist

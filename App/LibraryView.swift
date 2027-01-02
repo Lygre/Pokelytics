@@ -127,6 +127,7 @@ struct LibraryView: View {
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
+                            .accessibilityIdentifier("saved-team-\(team.name)")
                             if let displayed = workspace.store.state.graph.current(team.id) {
                                 Menu {
                                     Button("Rename") { name = team.name; naming = .rename(team.id, displayed.id) }

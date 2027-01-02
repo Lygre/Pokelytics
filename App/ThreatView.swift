@@ -32,7 +32,7 @@ struct ThreatView: View {
     }
 
     private var species: [SpeciesRecord] {
-        catalog.species.values.filter { $0.eligible && matches($0) }.sorted {
+        catalog.species.values.filter { $0.isRegularChoice && matches($0) }.sorted {
             let a = counts[.types($0.types)] ?? 7, b = counts[.types($1.types)] ?? 7
             return a != b ? a < b : $0.name < $1.name
         }
@@ -41,7 +41,7 @@ struct ThreatView: View {
     private var pairs: [ThreatTarget] {
         let key = catalog.resolve(query)
         let forms: Set<ThreatTarget> = key.isEmpty ? [] : Set(catalog.species.values.compactMap { form in
-            form.eligible && form.id.contains(key) ? .types(form.types) : nil
+            form.isRegularChoice && form.id.contains(key) ? .types(form.types) : nil
         })
         return ThreatTarget.typeCombinations.filter { forms.contains($0) || matches(types: $0.typing(catalog: catalog)) }.sorted {
             (counts[$0] ?? 7) < (counts[$1] ?? 7)
@@ -97,7 +97,8 @@ struct ThreatView: View {
             case .sets:
                 Section("Known sets · Validated individually") {
                     ForEach(catalog.sets.filter { build in
-                        guard build.validated, let form = catalog.effectiveSpecies(for: build.set) else { return false }
+                        guard build.validated, let form = catalog.effectiveSpecies(for: build.set),
+                              form.isRegularChoice else { return false }
                         return matches(form) || build.purpose.localizedCaseInsensitiveContains(query)
                     }) { build in
                         choice(.template(build.id), subtitle: nil, set: build.set)
@@ -171,8 +172,9 @@ struct ThreatView: View {
     }
 }
 
-private struct OpponentPaste: View {
+struct OpponentPaste: View {
     let catalog: Catalog
+    var actionTitle = "Analyze opponent"
     let choose: (ThreatTarget) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -204,7 +206,7 @@ private struct OpponentPaste: View {
                                 }
                             }
                             Text("Local check only. Additional fields are preserved but unchecked.").font(.footnote)
-                            Button("Analyze opponent") {
+                            Button(actionTitle) {
                                 dismiss()
                                 choose(target)
                             }
@@ -263,6 +265,9 @@ struct ThreatDetail: View {
                     }
                     Text("\(threat.attackerIDs.count) of \(team.members.count) attackers")
                         .font(.title2.bold()).accessibilityIdentifier("threat-attackers")
+                        .accessibilityLabel("\(threat.attackerIDs.count) of \(team.members.count) attackers")
+                        .accessibilityValue(team.members.filter { threat.attackerIDs.contains($0.id) }
+                            .compactMap { report.base.names[$0.id] }.joined(separator: ", "))
                     if !threat.unknownIDs.isEmpty { Text("\(threat.unknownIDs.count) unresolved") }
                     Button {
                         workspace.activeEditID = nil
@@ -275,6 +280,10 @@ struct ThreatDetail: View {
                     .disabled(!pinned && (!threat.available || pins.count == 6))
                     .accessibilityIdentifier("threat-pin")
                     if !pinned && pins.count == 6 { Text("Unpin a target to save this one.").font(.footnote) }
+                    if threat.available {
+                        NewMatchupTestButton(workspace: workspace, rule: answersRule,
+                                             identifier: "matchup-threat")
+                    }
                     Button("Find another attacker") {
                         workspace.requestFix(.attackers(target), context: report.context,
                                              protecting: threat.attackerIDs.count == 1 ? threat.attackerIDs : [])
@@ -350,6 +359,13 @@ struct ThreatDetail: View {
         .navigationTitle(target.name(catalog: catalog))
         .inlineNavigationTitle()
         .onAppear { model.select(target) }
+    }
+
+    private var answersRule: MatchupRule {
+        var rule = MatchupRule(kind: .answers)
+        rule.target = target.frozen(in: catalog)
+        rule.incomingMove = attackOptions(target.knownSet(catalog: catalog), catalog).first ?? ""
+        return rule
     }
 
     @ViewBuilder private func opposing(_ set: PokemonSet, report: TeamReport) -> some View {

@@ -53,9 +53,16 @@ struct SpeedView: View {
                 if let threshold = report.context.benchmark {
                     Section("Benchmark · \(threshold)") {
                         Text("\(report.earlier.count) teammates \(model.trickRoom ? "move earlier at equal priority" : "strictly outspeed").")
+                        saveTest(report, benchmark: threshold)
                         Button("Find another earlier move") { workspace.requestFix(.speed(threshold), context: report.context) }
                             .disabled(!report.canSearch)
                         NavigationLink("Check benchmark dependencies", value: AnalysisRoute.dependencies(nil))
+                    }
+                }
+                if let opponent = report.context.scenario.opponent,
+                   opponent.knownSet(catalog: workspace.catalog) != nil {
+                    Section("Against " + opponent.testLabel(in: workspace.catalog)) {
+                        saveTest(report, opponent: opponent)
                     }
                 }
                 order(report)
@@ -87,20 +94,66 @@ struct SpeedView: View {
         }
     }
 
+    @ViewBuilder private func saveTest(_ report: TeamReport, opponent: ThreatTarget? = nil,
+                                      benchmark: Int? = nil) -> some View {
+        if let rule = speedRule(report, opponent: opponent, benchmark: benchmark) {
+            NewMatchupTestButton(workspace: workspace, rule: rule,
+                                 identifier: opponent == nil ? "matchup-speed-number" : "matchup-speed-opponent")
+        } else {
+            Text("Choose the same weather for your teammate and opponent in Adjust Speed conditions before saving this test.")
+                .font(.footnote)
+                .accessibilityIdentifier("matchup-speed-weather-conflict")
+        }
+    }
+
+    private func speedRule(_ report: TeamReport, opponent: ThreatTarget?, benchmark: Int?) -> MatchupRule? {
+        let scenario = report.context.scenario
+        let modified = report.team.members.filter { scenario.speed[$0.id] != nil }
+        let subject = modified.count == 1 ? modified.first : workspace.selectedMember ?? report.team.members.first
+        let own = subject.flatMap { scenario.speed[$0.id] } ?? SpeedModifiers()
+        guard let conditions = MatchupConditions.speedPreview(own: own, opponent: opponent == nil ? nil : scenario.opponentSpeed,
+                                                               trickRoom: scenario.trickRoom,
+                                                               withAbilities: scenario.withAbilities) else { return nil }
+        var rule = MatchupRule(kind: .speed)
+        rule.benchmark = benchmark
+        rule.target = opponent?.frozen(in: workspace.catalog)
+        rule.conditions = conditions
+        if let subject {
+            rule.subject = workspace.catalog.effectiveSpecies(for: subject.set)?.id ?? subject.set.species
+            rule.conditions.own.tera = scenario.tera?.memberID == subject.id
+        }
+        if let tera = scenario.opposingTera, case .set(var foe) = rule.target {
+            switch tera {
+            case .ordinary(let type):
+                foe.teraType = type
+                foe.stellarTera = nil
+            case .stellar:
+                foe.teraType = nil
+                foe.stellarTera = true
+            }
+            rule.target = .set(foe)
+            rule.conditions.opponent.tera = true
+        }
+        return rule
+    }
+
     @ViewBuilder private func order(_ report: TeamReport) -> some View {
         let rows = entries(report)
-        let speeds = Set(rows.compactMap(\.line.effective)).sorted { model.trickRoom ? $0 < $1 : $0 > $1 }
-        ForEach(speeds, id: \.self) { speed in
-            let group = rows.filter { $0.line.effective == speed }
+        let groups = Dictionary(grouping: rows) { row in
+            row.line.effective.map { SpeedAnalyzer.actionSpeed($0, trickRoom: model.trickRoom) }
+        }
+        ForEach(groups.keys.compactMap { $0 }.sorted(by: >), id: \.self) { key in
+            let group = groups[key] ?? []
+            let speeds = Set(group.compactMap(\.line.effective)).sorted().map(String.init).joined(separator: " / ")
             Section {
                 ForEach(group) { entry in speedEntry(entry) }
             } header: {
                 if group.count > 1 {
-                    Text("Tie · \(speed)").accessibilityIdentifier("speed-tie-\(speed)")
-                } else { Text("Speed · \(speed)") }
+                    Text("Tie · \(speeds)").accessibilityIdentifier("speed-tie-\(speeds)")
+                } else { Text("Speed · \(speeds)") }
             }
         }
-        let unknown = rows.filter { $0.line.effective == nil }
+        let unknown = groups[nil] ?? []
         if !unknown.isEmpty {
             Section("Unresolved") {
                 ForEach(unknown) { entry in speedEntry(entry) }
@@ -115,6 +168,12 @@ struct SpeedView: View {
         let species = catalog.effectiveSpecies(for: set)
         let base = species?.baseStats.spe
         let nature = set.nature.flatMap { catalog.natures[catalog.resolve($0)]?.name } ?? "Unknown nature"
+        let prefix = switch entry.id {
+        case .member: "speed-member-"
+        case .opponent: "speed-opponent-"
+        }
+        let raw = line.raw.map(String.init) ?? "?"
+        let effective = line.effective.map(String.init) ?? "?"
         return DisclosureGroup {
             Text("Level \(set.level) · Base \(base.map(String.init) ?? "?") · \(set.ivs.spe) IV · \(set.evs.spe) EV · \(nature)")
             ForEach(line.factors, id: \.self) { Text($0) }
@@ -135,14 +194,14 @@ struct SpeedView: View {
                 }
             }
         } label: {
-            let raw = line.raw.map(String.init) ?? "?"
-            let effective = line.effective.map(String.init) ?? "?"
             LabeledContent {
                 Text(raw == effective ? raw : "\(raw) → \(effective)").monospacedDigit()
             } label: {
                 AnalysisPokemonLabel(species: species, set: set, name: entry.name)
             }
         }
+        .accessibilityIdentifier(prefix + set.species)
+        .accessibilityValue(raw == effective ? raw : "\(raw) → \(effective)")
     }
 }
 
@@ -160,7 +219,7 @@ private struct SpeedControls: View {
                     ForEach(SpeedWeather.allCases, id: \.self) { Text($0.rawValue.capitalized) }
                 }
                 Toggle("Quark Drive or Protosynthesis Speed trigger", isOn: $value.speedBoost)
-                Text("Conditions apply to this row only. Weather needs a matching ability. A Speed trigger requires Speed to be the highest stat after stages.")
+                Text("Conditions apply to this row only. Sun and Booster Energy activate matching abilities automatically. Use the trigger for an already active boost. Speed must be the highest stat after stages.")
                     .font(.footnote)
                 Button("Clear conditions") { value = .init() }
             }

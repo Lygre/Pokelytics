@@ -44,7 +44,7 @@ IVs: 0 Atk
 Dragapult @ Choice Specs
 Ability: Infiltrator
 Tera Type: Ghost
-EVs: 4 SpD / 252 SpA / 252 Spe
+EVs: 252 SpA / 4 SpD / 252 Spe
 Timid Nature
 - Shadow Ball
 - Draco Meteor

@@ -24,6 +24,7 @@ enum CloudRecord {
         let type = switch value {
         case .version: "TeamVersionV1"
         case .draft: "DraftV1"
+        case .suiteVersion: "MatchupSuiteVersionV1"
         }
         let record: CKRecord
         if let fields {
@@ -35,7 +36,7 @@ enum CloudRecord {
         } else {
             record = CKRecord(recordType: type, recordID: id(value.key))
         }
-        record["schema"] = NSNumber(value: 1)
+        record["schema"] = NSNumber(value: value.storageSchema)
         record["payload"] = try JSONEncoder().encode(value) as NSData
         switch value {
         case .version(let version):
@@ -51,14 +52,21 @@ enum CloudRecord {
             record["date"] = draft.date as NSDate
             record["baseVersion"] = draft.base?.uuidString as NSString?
             record["retired"] = NSNumber(value: draft.team == nil)
+        case .suiteVersion(let version):
+            record["suiteID"] = version.suiteID.uuidString as NSString
+            record["parentIDs"] = version.parents.map(\.uuidString).sorted() as NSArray
+            record["date"] = version.date as NSDate
+            record["deleted"] = NSNumber(value: version.suite == nil)
         }
         return record
     }
 
     static func decode(_ record: CKRecord) throws -> SyncRecord {
-        guard (record["schema"] as? NSNumber)?.intValue == 1 else { throw LibraryError.unsupported }
+        guard let schema = (record["schema"] as? NSNumber)?.intValue,
+              schema == 1 || schema == 2 else { throw LibraryError.unsupported }
         guard let data = record["payload"] as? Data else { throw LibraryError.invalidRecord }
         let value = try JSONDecoder().decode(SyncRecord.self, from: data)
+        guard value.storageSchema == schema else { throw LibraryError.invalidRecord }
         guard record.recordID == id(value.key) else { throw LibraryError.collision }
         switch value {
         case .version(let version):
@@ -75,6 +83,12 @@ enum CloudRecord {
                   record["session"] as? String == draft.id.session.uuidString,
                   record["baseVersion"] as? String == draft.base?.uuidString,
                   record["deviceClass"] as? String == draft.device else { throw LibraryError.invalidRecord }
+        case .suiteVersion(let version):
+            guard record.recordType == "MatchupSuiteVersionV1",
+                  record["suiteID"] as? String == version.suiteID.uuidString,
+                  Set(record["parentIDs"] as? [String] ?? []) == Set(version.parents.map(\.uuidString)),
+                  (record["deleted"] as? NSNumber)?.boolValue == (version.suite == nil)
+            else { throw LibraryError.invalidRecord }
         }
         return value
     }

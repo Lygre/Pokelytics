@@ -91,6 +91,7 @@ struct InsightsView: View {
             if workspace.fixIntent?.teamID == workspace.team.id { keep = true }
         }
         .onChange(of: workspace.team.id) {
+            if !model.options.requiredMatchupTests.isEmpty { model.options.requiredMatchupTests = [] }
             if workspace.fixIntent?.teamID != workspace.team.id { workspace.fixIntent = nil; keep = false }
         }
         .onChange(of: workspace.team.members.isEmpty) {
@@ -139,7 +140,7 @@ struct InsightsView: View {
                 if let message = report.message, report.readiness.blocking.isEmpty || !report.ranked.isEmpty {
                     Text(message)
                 }
-                if model.request?.mode == .swap && report.readiness.blocking.isEmpty {
+                if model.request?.mode == .swap && report.readiness.blocking.isEmpty && report.currentPassesMatchups {
                     LabeledContent("Keep current team", value: "0.00")
                     if let best = report.ranked.first, best.score.quarterPoints < 0 {
                         Text("The lowest-cost qualifying swap scores \(points(best.score.quarterPoints)) compared with keeping this team.")
@@ -202,7 +203,7 @@ struct InsightsView: View {
                         }
                     }
                 }
-                Section { Text(report.readiness.evidence.assumptions).font(.footnote) }
+                Section { Text(report.readiness.displayEvidence.assumptions).font(.footnote) }
             } else if let failure = model.failure {
                 Text(failure)
                 Button("Try search again") { model.invalidate() }
@@ -237,7 +238,7 @@ struct InsightsView: View {
         }
         // A swap can complete the last unfinished set. Validation belongs to
         // each proposed roster and cannot describe the entire ranking.
-        if report.readiness.evidence.isProvisional {
+        if report.readiness.displayEvidence.isProvisional {
             return model.request?.mode == .swap ? "Possible swaps" : "Suggested teammates"
         }
         return report.ranked.first?.validation.rawValue ?? "Team changes"
@@ -254,8 +255,8 @@ struct InsightsView: View {
                 if let id = choice.outgoingID {
                     Text("Replace " + (choice.before.names[id] ?? "member")).font(.subheadline.bold())
                 }
-                if choice.evidence.isProvisional {
-                    Text(choice.evidence.label).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
+                if choice.displayEvidence.isProvisional {
+                    Text(choice.displayEvidence.label).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
                 }
                 Text(choice.incoming.purpose).font(.subheadline)
                     .foregroundStyle(Color.secondary)
@@ -308,6 +309,35 @@ struct TeammateFilters: View {
         Set(availableSets.map { workspace.catalog.effectiveSpecies(for: $0.set)?.id ?? $0.set.species }).sorted()
     }
 
+    private func outgoingName(_ member: Member) -> String {
+        let name = member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
+        return member.locked ? name + " (locked)" : name
+    }
+
+    #if os(macOS)
+    // Pop-up pickers can still select disabled Text tags on macOS. Menu
+    // actions let AppKit disable each locked slot while keeping it visible.
+    private var outgoingMenu: some View {
+        let members = workspace.protectedTeam.members
+        return LabeledContent("Replace only") {
+            Menu {
+                Button("Any unlocked member") { options.pinnedOutgoing = nil }
+                ForEach(members) { member in
+                    Button(outgoingName(member)) { options.pinnedOutgoing = member.id }
+                        .disabled(member.locked)
+                }
+            } label: {
+                if let id = options.pinnedOutgoing {
+                    Text(members.first { $0.id == id }.map(outgoingName) ?? "Previous member is no longer on the team")
+                } else {
+                    Text("Any unlocked member")
+                }
+            }
+            .accessibilityIdentifier("pin-outgoing")
+        }
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             Form {
@@ -342,24 +372,23 @@ struct TeammateFilters: View {
                     }
                     .accessibilityIdentifier("pin-incoming")
                     if options.mode == .swap || workspace.team.members.count == 6 {
+                        #if os(macOS)
+                        outgoingMenu
+                        #else
                         Picker("Replace only", selection: $options.pinnedOutgoing) {
                             Text("Any unlocked member").tag(nil as UUID?)
                             if let id = options.pinnedOutgoing, !workspace.team.members.contains(where: { $0.id == id }) {
                                 Text("Previous member is no longer on the team").tag(Optional(id))
                             }
                             ForEach(workspace.protectedTeam.members) { member in
-                                let name = member.set.nickname ?? workspace.catalog.effectiveSpecies(for: member.set)?.name ?? member.set.species
-                                Text(member.locked ? name + " (locked)" : name)
+                                Text(outgoingName(member))
                                     .tag(Optional(member.id))
                                     .disabled(member.locked)
                             }
                         }
-                        #if os(macOS)
-                        .pickerStyle(.menu)
-                        #else
                         .pickerStyle(.navigationLink)
-                        #endif
                         .accessibilityIdentifier("pin-outgoing")
+                        #endif
                     }
                     DisclosureGroup("Exclude sets") {
                         ForEach(availableSets, id: \.id) { set in
@@ -389,6 +418,7 @@ struct TeammateFilters: View {
                     typeControls("Keep attacking coverage", $options.keepCoverage)
                     roleControls("Required team roles", $options.requiredRoles)
                 }
+                MatchupRequirementPicker(team: workspace.team, required: $options.requiredMatchupTests)
                 ScoringPreferences(profile: $options.profile)
                 Button("Reset filters and preferences") { options = SearchOptions() }
             }
@@ -489,16 +519,18 @@ struct ChangePreview: View {
     var body: some View {
         NavigationStack {
             List {
+                RecommendedMatchupChanges(workspace: workspace, choice: choice)
                 Section("Proposed change") {
                     BuildHeading(species: workspace.catalog.species[choice.speciesID],
                                  name: buildName(choice.incoming, workspace.catalog), set: choice.incoming.set, large: true)
                         .accessibilityIdentifier("recommendation-preview")
                     if let id = choice.outgoingID { Text("Replace " + (choice.before.names[id] ?? "member")) }
-                    if choice.evidence.isProvisional {
+                    if choice.displayEvidence.isProvisional {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(choice.evidence.label).font(.headline)
+                            Text(choice.displayEvidence.label).font(.headline)
                             Text(choice.reason(in: workspace.catalog))
-                            Text(choice.evidence.explanation).font(.footnote).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("recommendation-reason")
+                            Text(choice.displayEvidence.explanation).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                     if let item = choice.incoming.set.item {
@@ -515,6 +547,7 @@ struct ChangePreview: View {
                     }
                     Text(ShowdownCodec.export(Team(members: [Member(set: choice.incoming.set)]), catalog: workspace.catalog))
                         .font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                        .accessibilityIdentifier("recommendation-set")
                 }
                 if !choice.isStarter {
                     Section("Change under your preferences") {
@@ -606,7 +639,7 @@ struct ChangePreview: View {
     }
 
     private var roleChanges: some View {
-        Section(choice.evidence.isProvisional ? "Confirmed team roles" : "Team roles") {
+        Section(choice.displayEvidence.isProvisional ? "Confirmed team roles" : "Team roles") {
             ForEach(UtilityRole.allCases, id: \.self) { role in
                 let previous = choice.before.roles[role] ?? [:]
                 let proposed = choice.after.roles[role] ?? [:]
@@ -623,7 +656,7 @@ struct ChangePreview: View {
     }
 
     private func summary(_ item: Contribution) -> String {
-        let qualifier = choice.evidence.isProvisional && item.metric != .defense ? "Confirmed · " : ""
+        let qualifier = choice.displayEvidence.isProvisional && item.metric != .defense ? "Confirmed · " : ""
         return qualifier + item.before.summary + " → " + item.after.summary
     }
 
@@ -642,7 +675,7 @@ struct ChangePreview: View {
             }
             return name + " · " + moves.joined(separator: ", ")
         }
-        if rows.isEmpty { return choice.evidence.isProvisional ? "None confirmed" : "None" }
+        if rows.isEmpty { return choice.displayEvidence.isProvisional ? "None confirmed" : "None" }
         return rows.joined(separator: "\n")
     }
 }

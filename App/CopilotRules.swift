@@ -200,7 +200,7 @@ struct CopilotInput: Sendable {
             for name in species {
                 guard let form = snapshot.catalog.species[name] else { return .clarify(.form) }
                 if !form.name.contains("-") && !snapshot.species.contains(name)
-                    && snapshot.catalog.species.values.contains(where: { $0.eligible && $0.num == form.num && $0.id != name }) {
+                    && snapshot.catalog.species.values.contains(where: { $0.isRegularChoice && $0.num == form.num && $0.id != name }) {
                     return .clarify(.form)
                 }
             }

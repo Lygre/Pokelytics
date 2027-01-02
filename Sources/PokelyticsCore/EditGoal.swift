@@ -30,6 +30,7 @@ public struct EditRequest: Identifiable, Sendable {
     public let context: AnalysisContext
     public let goal: EditGoal
     public let constraints: [EditGoal]
+    public let requiredMatchupTests: Set<UUID>
     public let protected: [UUID: Set<EditField>]
     public let allowed: Set<EditKind>
     public let profile: ScoringProfile
@@ -39,10 +40,12 @@ public struct EditRequest: Identifiable, Sendable {
 
     public init(team: Team, goal: EditGoal, context: AnalysisContext = .init(), constraints: [EditGoal] = [],
                 protected: [UUID: Set<EditField>] = [:], allowed: Set<EditKind> = Set(EditKind.allCases),
-                profile: ScoringProfile = .init(), movePool: [UUID: Set<String>] = [:]) {
+                profile: ScoringProfile = .init(), movePool: [UUID: Set<String>] = [:],
+                requiredMatchupTests: Set<UUID> = []) {
         self.team = team
         self.goal = goal
         self.constraints = constraints
+        self.requiredMatchupTests = requiredMatchupTests
         self.protected = protected
         self.allowed = allowed
         self.profile = profile
@@ -57,6 +60,17 @@ public struct EditRequest: Identifiable, Sendable {
     }
 
     var objectives: [EditGoal] { [goal] + constraints }
+
+    /// A protected Speed benchmark can be the only reason to try a nature
+    /// outside the species' catalog builds.
+    var needsSpeedAlternatives: Bool {
+        if objectives.contains(where: { if case .speed = $0.metric { true } else { false } }) { return true }
+        guard !requiredMatchupTests.isEmpty else { return false }
+        return team.allMatchupTests.contains { test in
+            requiredMatchupTests.contains(test.id) && (test.rule.kind == .speed || test.rule.kind == .endgame
+                || (test.rule.kind == .answers && test.rule.standard == .fasterKO))
+        }
+    }
 
     func permits(_ edit: MemberEdit, catalog: Catalog) -> Bool {
         edit.fields.isDisjoint(with: protected[edit.memberID] ?? []) && edit.fields.allSatisfy { field in

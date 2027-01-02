@@ -27,6 +27,7 @@ struct ActiveDraft: Codable, Equatable {
 
 struct LibraryContents: Equatable {
     var graph = VersionGraph()
+    var suites = SuiteVersionGraph()
     var active: ActiveDraft?
     var drafts = DraftLedger()
     var sync = SyncMetadata()
@@ -81,6 +82,18 @@ struct LibraryContents: Equatable {
 private struct Record<Value: Codable>: Codable {
     let schema: Int
     let value: Value
+
+    static func schema(for value: Value) -> Int {
+        switch value {
+        case let draft as ActiveDraft: draft.team.storageSchema
+        case let draft as DraftSnapshot: SyncRecord.draft(draft).storageSchema
+        case let version as TeamVersion: SyncRecord.version(version).storageSchema
+        case let version as SuiteVersion: SyncRecord.suiteVersion(version).storageSchema
+        case let record as SyncRecord: record.storageSchema
+        case let team as Team: team.storageSchema
+        default: 1
+        }
+    }
 }
 
 @MainActor @Observable
@@ -107,11 +120,12 @@ final class TeamLibraryStore {
     private func read() throws {
         let decoder = JSONDecoder()
         var versions: [TeamVersion] = []
+        var suites: [SuiteVersion] = []
         for row in try context.fetch(FetchDescriptor<LocalTeamRecord>()) {
             rows[row.key] = row
             func decode<T: Codable>(_ type: T.Type) throws -> T {
                 let record = try decoder.decode(Record<T>.self, from: row.payload)
-                guard record.schema == 1 else { throw LibraryError.unsupported }
+                guard record.schema == Record<T>.schema(for: record.value) else { throw LibraryError.unsupported }
                 return record.value
             }
             switch row.key {
@@ -133,6 +147,10 @@ final class TeamLibraryStore {
                 let version = try decode(TeamVersion.self)
                 guard row.key == "version/\(version.id)" else { throw LibraryError.invalidRecord }
                 versions.append(version)
+            case let key where key.hasPrefix("suite/"):
+                let version = try decode(SuiteVersion.self)
+                guard key == "suite/\(version.id)" else { throw LibraryError.invalidRecord }
+                suites.append(version)
             case let key where key.hasPrefix("draft/"):
                 let draft = try decode(DraftSnapshot.self)
                 guard key == "draft/\(draft.id.key)" else { throw LibraryError.invalidRecord }
@@ -146,6 +164,7 @@ final class TeamLibraryStore {
             }
         }
         try state.graph.insert(versions)
+        try state.suites.insert(suites)
         if let active = state.active, let base = active.base,
            state.graph.versions[base]?.teamID != active.team.id { throw LibraryError.invalidRecord }
         if state.migrated && rows["meta/installation"] == nil { throw LibraryError.incompleteMigration }
@@ -195,8 +214,9 @@ final class TeamLibraryStore {
             try next.updateSession(previous: state.active, transition: transition, device: device)
         }
         let graphChanged = next.graph.versions.count != state.graph.versions.count
+        let suitesChanged = next.suites.versions.count != state.suites.versions.count
         let draftChanged = next.drafts != state.drafts
-        if graphChanged || draftChanged { next.reconcileOutbox() }
+        if graphChanged || draftChanged || suitesChanged { next.reconcileOutbox() }
         let additions = next.outbox.filter { state.outbox[$0.key] != $0.value }
         let encoder = JSONEncoder()
         var newRows: [String: LocalTeamRecord] = [:]
@@ -215,7 +235,7 @@ final class TeamLibraryStore {
                 if let row = rows[key] { context.delete(row); removed.insert(key) }
                 return
             }
-            let data = try encoder.encode(Record(schema: 1, value: value))
+            let data = try encoder.encode(Record(schema: Record<T>.schema(for: value), value: value))
             if !state.migrated && next.migrated {
                 guard try JSONDecoder().decode(Record<T>.self, from: data).value == value else {
                     throw LibraryError.incompleteMigration
@@ -234,6 +254,11 @@ final class TeamLibraryStore {
             if draftChanged {
                 for (id, value) in next.drafts.records where state.drafts.records[id] != value {
                     try write("draft/\(id.key)", value)
+                }
+            }
+            if suitesChanged {
+                for (key, version) in next.suites.versions where state.suites.versions[key] == nil {
+                    try write("suite/\(key)", version)
                 }
             }
             if graphChanged {

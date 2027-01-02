@@ -109,7 +109,7 @@ struct ReviewEvidence {
         switch fact.metric {
         case .speed2:
             return team.members.compactMap { member -> (Int, String)? in
-                let line = SpeedAnalyzer.line(set: member.set, catalog: catalog)
+                let line = SpeedAnalyzer.defaultLine(set: member.set, catalog: catalog)
                 guard let value = line.effective else { return nil }
                 return (value, ([name(member), String(value)] + line.factors + line.limitations).joined(separator: " · "))
             }.sorted { $0.0 > $1.0 }.prefix(2).map(\.1)
