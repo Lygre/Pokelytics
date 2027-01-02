@@ -104,6 +104,19 @@ extension MatchupEvaluator {
         }
     }
 
+    // Successful Fake Out and Upper Hand hits always flinch unless the
+    // attack loses its secondary effect or the target prevents it.
+    private func flinches(_ target: PokemonSet, from source: PokemonSet) -> Bool {
+        let attacker = orderAbilityActive(source, against: target, catalog: catalog)
+            ? source.ability.map(catalog.resolve) : nil
+        let defender = orderAbilityActive(target, against: source, catalog: catalog)
+            ? target.ability.map(catalog.resolve) : nil
+        let item = defender == "klutz" ? nil : target.item.map(catalog.resolve)
+        if attacker == "sheerforce" || item == "covertcloak" { return false }
+        let bypass = ["moldbreaker", "turboblaze", "teravolt"].contains(attacker ?? "") && item != "abilityshield"
+        return bypass || (defender != "innerfocus" && defender != "shielddust")
+    }
+
     private struct Reply {
         var set: PokemonSet
         var conditions: MatchupConditions
@@ -147,7 +160,9 @@ extension MatchupEvaluator {
                 incoming = hit
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
-                if hit.outcomes?.contains(where: { $0.attackerHP == 0 }) == true {
+                let move = catalog.resolve(request.move)
+                if ["explosion", "mistyexplosion", "selfdestruct"].contains(move)
+                    || hit.outcomes?.contains(where: { $0.attackerHP == 0 }) == true {
                     return .review(prefix + "The opponent can faint before the reply.")
                 }
                 if let type = hit.attackerType {
@@ -156,14 +171,20 @@ extension MatchupEvaluator {
                 if let ability = hit.absorbedBy {
                     details.append("\(ability) activated before the reply.")
                 }
-                if hit.maximum > 0, drainingAttacks.contains(catalog.resolve(rule.incomingMove)),
+                if hit.maximum > 0, drainingAttacks.contains(move),
                    (conditions.opponent.hp ?? request.attacker.maxHP) < request.attacker.maxHP {
                     return .review(prefix + "Check the opponent’s recovery before the reply.")
                 }
                 if hit.maximum > 0 {
+                    if ["fakeout", "upperhand"].contains(move), flinches(set, from: foe) {
+                        return CheckEvidence(.fail, details + [request.move + " prevents the reply by flinching the target."])
+                    }
+                    if ["dragontail", "circlethrow"].contains(move) {
+                        return .review(prefix + "Check whether \(request.move) forces a switch before the reply.")
+                    }
                     try applyReplyStages(after: request, boosts: &conditions.own.boosts,
                                          lowered: &statLowered, details: &details)
-                    if catalog.resolve(request.move) == "scaleshot" {
+                    if move == "scaleshot" {
                         let item = request.attacker.item.map(catalog.resolve)
                         if item == "whiteherb" || item == "ejectpack" {
                             return .review(prefix + "Check the opponent’s item after Scale Shot.")
@@ -177,7 +198,7 @@ extension MatchupEvaluator {
                         conditions.opponent.boosts = boosts
                         details.append("Scale Shot · opponent DEF \(boosts.def), SPE \(boosts.spe) before the reply.")
                     }
-                    if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(catalog.resolve(request.move)) {
+                    if !conditions.terrain.isEmpty, ["icespinner", "steelroller"].contains(move) {
                         details.append("\(request.move) removed \(conditions.terrain) Terrain before the reply.")
                         conditions.terrain = ""
                     }
@@ -186,7 +207,7 @@ extension MatchupEvaluator {
                 // the return hit. Do not invent a post-hit state in these cases.
                 if hit.maximum > 0 && (["knockoff", "trick", "switcheroo", "uturn", "voltswitch", "flipturn",
                                         "closecombat", "headlongrush", "superpower", "makeitrain",
-                                        "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(catalog.resolve(rule.incomingMove))
+                                        "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(move)
                     || ["weaknesspolicy", "ejectbutton", "redcard"].contains(set.item.map(catalog.resolve) ?? "")
                     || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(set.ability.map(catalog.resolve) ?? "")) {
                     return .review(prefix + "Check the change of state before the reply.")

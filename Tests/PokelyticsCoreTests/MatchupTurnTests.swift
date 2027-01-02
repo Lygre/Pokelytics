@@ -473,6 +473,46 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(dark, dog, .pass, reply: true, conditions: c)
     }
 
+    func testGuaranteedFlinchPreventsAReplyUnlessBlocked() throws {
+        let monkey = PokemonSet(species: "Ambipom", ability: "Technician", nature: "Jolly",
+                                evs: physical, moves: ["Fake Out"])
+        var breloom = PokemonSet(species: "Breloom", ability: "Technician", nature: "Jolly",
+                                 evs: physical, moves: ["Close Combat"])
+        _ = try incoming(breloom, monkey, expected: .pass)
+        try verify(breloom, monkey, .fail, reply: true)
+        breloom.item = "Covert Cloak"
+        try verify(breloom, monkey, .pass, reply: true)
+        var lucario = PokemonSet(species: "Lucario", ability: "Inner Focus", nature: "Jolly",
+                                 evs: physical, moves: ["Close Combat"])
+        try verify(lucario, monkey, .pass, reply: true)
+        lucario.ability = "Justified"
+        try verify(lucario, monkey, .fail, reply: true)
+        lucario.moves = ["Upper Hand"]
+        breloom.item = nil
+        breloom.moves = ["Mach Punch"]
+        var c = MatchupConditions()
+        c.opponent.hp = 80
+        try verify(breloom, lucario, .fail, reply: true, conditions: c)
+    }
+
+    func testCannotCertifyReplyAfterExplosionOrAForcedSwitch() throws {
+        var c = MatchupConditions()
+        c.opponent.hp = 80
+        let gold = PokemonSet(species: "Gholdengo", ability: "Good as Gold", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        let spinner = PokemonSet(species: "Forretress", ability: "Overcoat", nature: "Jolly",
+                                 evs: physical, moves: ["Explosion"])
+        _ = try incoming(gold, spinner, expected: .pass)
+        try verify(gold, spinner, .review, reply: true, conditions: c)
+        // Both use Dragon Tail. The faster Garchomp can drag Dragonite
+        // out if a bench member is still available.
+        let dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Dragon Tail"])
+        let shark = PokemonSet(species: "Garchomp", ability: "Rough Skin", nature: "Jolly",
+                               evs: physical, moves: ["Dragon Tail"])
+        try verify(dragon, shark, .review, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
