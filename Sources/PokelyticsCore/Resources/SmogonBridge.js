@@ -96,6 +96,7 @@ function matchupRange(json) {
         defenderSide: side(input.defender.side)
     });
     const result = calc.calculate(gen, a, d, move, field);
+    const triggered = hitItem(gen, result, a, d, aAbility, dAbility, dItem);
     // Contact damage happens after each successful hit. Rough Skin and
     // Iron Barbs stack with Rocky Helmet, rounding independently.
     let attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
@@ -105,12 +106,13 @@ function matchupRange(json) {
     const recoil = contact ?
         (['Rough Skin', 'Iron Barbs'].includes(dAbility) ? Math.max(1, Math.floor(a.maxHP() / 8)) : 0)
         + (dItem === 'Rocky Helmet' ? Math.max(1, Math.floor(a.maxHP() / 6)) : 0) : 0;
-    let contactHits;
-    if (recoil && result.damage.length > 1 && Array.isArray(result.damage[0])) {
-        const limit = Math.ceil(a.curHP() / recoil);
+    let limitedHits;
+    const berryDamage = triggered?.retaliation || 0;
+    if ((recoil || berryDamage) && result.damage.length > 1 && Array.isArray(result.damage[0])) {
+        const limit = berryDamage >= a.curHP() ? 1 : recoil ? Math.ceil((a.curHP() - berryDamage) / recoil) : Infinity;
         if (limit < result.damage.length) {
-            if (aItem?.endsWith(' Berry') || data.drain) throw Error('Check recovery between contact hits.');
-            contactHits = limit;
+            if (aItem?.endsWith(' Berry') || data.drain) throw Error('Check recovery between hits.');
+            limitedHits = limit;
             result.damage = result.damage.slice(0, limit);
         }
     }
@@ -118,7 +120,7 @@ function matchupRange(json) {
     if (shock && !a.teraType && hi > 0) {
         attackerType = a.types.find(type => type !== 'Electric');
     }
-    const reaction = hitReaction(result, hi, contactHits ?? move.hits, d.maxHP());
+    const reaction = hitReaction(result, hi, limitedHits ?? move.hits, d.maxHP());
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
     if (halfHP && hi > 0) {
         lo = hi = Math.max(1, Math.floor(d.curHP() / 2));
@@ -150,7 +152,7 @@ function matchupRange(json) {
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo) throw Error('No supported damage range.');
     // The calculator gives raw damage. Its cloned defender already accounts
     // for Mold Breaker, Neutralizing Gas and Ability Shield.
-    const survives = d.curHP() === d.maxHP() && (contactHits ?? move.hits) === 1 &&
+    const survives = d.curHP() === d.maxHP() && (limitedHits ?? move.hits) === 1 &&
         (dItem === 'Focus Sash' ||
          result.defender.ability === 'Sturdy');
     // False Swipe caps damage before Sturdy and Focus Sash and applies
@@ -166,20 +168,20 @@ function matchupRange(json) {
     // item. Only consume it when the calculation actually used the berry.
     const resisted = dItem?.endsWith(' Berry') && result.rawDesc.defenderItem === dItem;
     const status = input.forReply && hi > 0 ? replyStatus(result, d, aAbility, dAbility, dItem) : {};
-    const effect = status.cured || (resisted ? {amount: 0, threshold: d.maxHP()}
+    const effect = status.cured || triggered || (resisted ? {amount: 0, threshold: d.maxHP()}
         : hpBerry(dItem, dAbility, aAbility, data.name, d.maxHP()));
-    const berry = effect && hi > 0 && d.curHP() - hi <= effect.threshold ? effect : undefined;
-    if (berry?.boost && move.hits > 1 && ['def', 'spd'].includes(berry.boost.stat)) {
+    const item = effect && hi > 0 && d.curHP() - hi <= effect.threshold ? effect : undefined;
+    if (item?.boost && !item.afterMove && move.hits > 1 && ['def', 'spd'].includes(item.boost.stat)) {
         throw Error('Check the defensive boost between hits.');
     }
-    if (berry && ['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
+    if (item && dItem.endsWith(' Berry') && ['Bug Bite', 'Pluck', 'Incinerate'].includes(data.name)) {
         throw Error('Check berry removal during ' + data.name + '.');
     }
     // A reply targets the HP left after contact, move recoil and Life Orb.
     // Life Orb is paid once per attack, even when it hits several times.
     let flatCost = 0, fraction;
     if (input.forReply && hi > 0 && aAbility !== 'Magic Guard') {
-        flatCost = recoil * (contactHits ?? move.hits);
+        flatCost = recoil * (limitedHits ?? move.hits) + berryDamage;
         if (aItem === 'Life Orb' && !(aAbility === 'Sheer Force' && data.secondaries)) {
             flatCost += Math.max(1, Math.floor(a.maxHP() / 10));
         }
@@ -193,18 +195,18 @@ function matchupRange(json) {
     const balloon = dItem === 'Air Balloon' && hi > 0;
     const threshold = input.forReply && hi > 0 && ['Anger Shell', 'Berserk'].includes(dAbility) &&
         !(aAbility === 'Sheer Force' && data.secondaries) ? dAbility : undefined;
-    if (berry || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply) {
+    if (item || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
         if (flatCost || fraction) attackerBerry = hpBerry(aItem, aAbility, dAbility, '', a.maxHP());
-        outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold});
+        outcomes = resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     if (reaction.heal) {
         outcomes = [{hp: Math.min(d.maxHP(), d.curHP() + reaction.heal), consumed: false}];
     }
     return JSON.stringify({minimum: Math.min(cap, lo), maximum: Math.min(cap, hi),
-                           hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, contactHits,
-                           outcomes, consumedItem, berryBoost: berry?.boost, attackerBerryBoost: attackerBerry?.boost,
+                           hp: d.curHP(), maxHP: d.maxHP(), protected: protectedHit, rolls, limitedHits,
+                           outcomes, consumedItem, itemBoost: item?.boost, attackerBerryBoost: attackerBerry?.boost,
                            attackerType, absorbedBy: reaction.absorbedBy, abilityBoost: reaction.boost,
                            statusAfterHit: status.value, charged: reaction.charged,
                            fieldChange: reaction.fieldChange, attackerHurt: !!(flatCost || fraction)});
@@ -330,6 +332,44 @@ function blocksBerries(source) {
     return ['Unnerve', 'As One (Glastrier)', 'As One (Spectrier)'].includes(source);
 }
 
+function itemBoost(stat, ability, berry) {
+    const doubled = ability === 'Simple' || (berry && ability === 'Ripen');
+    return {stat, stages: ability === 'Contrary' ? -1 : doubled ? 2 : 1};
+}
+
+// These items respond to the move, independently of an HP threshold.
+function hitItem(gen, result, a, d, source, ability, item) {
+    const {name, category, type, secondaries} = result.move;
+    const trigger = {'Absorb Bulb': ['Water', 'spa'], 'Cell Battery': ['Electric', 'atk'],
+        'Luminous Moss': ['Water', 'spd'], Snowball: ['Ice', 'atk']}[item];
+    if (trigger && trigger[0] === type) {
+        return {amount: 0, threshold: d.maxHP(), boost: itemBoost(trigger[1], ability, false)};
+    }
+    if (!item?.endsWith(' Berry') || blocksBerries(source)) return;
+    const effect = {amount: ability === 'Cheek Pouch' ? Math.floor(d.maxHP() / 3) : 0, threshold: d.maxHP()};
+    const physical = category === 'Physical';
+    if (item === (physical ? 'Kee Berry' : 'Maranga Berry')) {
+        if (source === 'Sheer Force' && secondaries) return;
+        return {...effect, boost: itemBoost(physical ? 'def' : 'spd', ability, true), afterMove: true};
+    }
+    if (item === (physical ? 'Jaboca Berry' : 'Rowap Berry') && source !== 'Magic Guard') {
+        return {...effect, retaliation: Math.max(1, Math.floor(a.maxHP() / (ability === 'Ripen' ? 4 : 8)))};
+    }
+    if (item === 'Enigma Berry') {
+        // Freeze-Dry and Flying Press depart from the normal type chart.
+        const types = d.teraType ? [d.teraType] : d.types.filter(Boolean);
+        const multiplier = types.reduce((value, target) => {
+            if (name === 'Freeze-Dry' && target === 'Water') return value * 2;
+            const extra = name === 'Flying Press' ? gen.types.get('flying').effectiveness[target] : 1;
+            return value * extra * (gen.types.get(type.toLowerCase()).effectiveness[target] || 1);
+        }, 1);
+        if (multiplier > 1) {
+            effect.amount += Math.floor(d.maxHP() / 4) * (ability === 'Ripen' ? 2 : 1);
+            return effect;
+        }
+    }
+}
+
 function hpBerry(item, ability, source, move, maxHP) {
     if (!item?.endsWith(' Berry')) return;
     if (blocksBerries(source)) return;
@@ -347,7 +387,7 @@ function hpBerry(item, ability, source, move, maxHP) {
         if (!stat) return;
         amount = 0;
         if (ability !== 'Gluttony') threshold = maxHP / 4;
-        boost = {stat, stages: ability === 'Contrary' ? -1 : ['Simple', 'Ripen'].includes(ability) ? 2 : 1};
+        boost = itemBoost(stat, ability, true);
     }
     if (amount && move === 'Psychic Noise' && ability !== 'Shield Dust' && source !== 'Sheer Force') return;
     if (ability === 'Ripen') amount *= 2;
@@ -357,7 +397,7 @@ function hpBerry(item, ability, source, move, maxHP) {
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining
 // only the extreme rolls misses berries that activate on part of the range.
-function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold}) {
+function resolveOutcomes(hits, a, d, {item, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold}) {
     let states = [{hp: d.curHP(), consumed: false}];
     if (fraction && hits.length !== 1) throw Error('Check the recoil between hits.');
     for (const hit of hits) {
@@ -372,12 +412,13 @@ function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fract
                 // Anger Shell and Berserk delay healing berries for a single
                 // hit. For multiple hits the berry can heal in between.
                 const beforeRecovery = hp;
-                const eat = berry && !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
-                if (eat) hp = Math.min(d.maxHP(), hp + berry.amount);
+                const activate = item && !state.consumed && hp > 0 && hp <= item.threshold && damage > 0 &&
+                    (!item.afterMove || hit === hits[hits.length - 1]);
+                if (activate) hp = Math.min(d.maxHP(), hp + item.amount);
                 const remaining = hits.length === 1 ? beforeRecovery : hp;
                 const halfHPAbility = d.curHP() > d.maxHP() / 2 && remaining > 0 && remaining <= d.maxHP() / 2
                     ? threshold : undefined;
-                const consumed = state.consumed || !!eat || (balloon && damage > 0) || (sash && roll > cap);
+                const consumed = state.consumed || !!activate || (balloon && damage > 0) || (sash && roll > cap);
                 const recoil = fraction ? Math.max(1, Math.round(damage * fraction[0] / fraction[1])) : 0;
                 let left = Math.max(0, a.curHP() - flatCost - recoil);
                 const attackerConsumed = !!attackerBerry && left > 0 && left <= attackerBerry.threshold;

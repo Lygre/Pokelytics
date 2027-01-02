@@ -187,7 +187,7 @@ extension MatchupEvaluator {
             position.foeConsumedItem = outcome.attackerConsumed == true
             if outcome.consumed {
                 position.set.item = nil
-                hit.berryBoost?.apply(to: &position.conditions.own.boosts)
+                hit.itemBoost?.apply(to: &position.conditions.own.boosts)
             }
             if position.foeConsumedItem {
                 hit.attackerBerryBoost?.apply(to: &position.conditions.opponent.boosts)

@@ -548,7 +548,7 @@ for (const [item, hp, target, remaining, stat] of [
         assert.equal(range.consumedItem, a.item ? undefined : item, item);
         if (stat) {
             assert.equal(a.boosts[stat], 1);
-            assert.deepEqual(range.berryBoost, {stat, stages: 1});
+            assert.deepEqual(range.itemBoost, {stat, stages: 1});
         }
     });
 }
@@ -847,3 +847,31 @@ turn(statusFighter, reactionSet('Azelf', 'Levitate', 'Uproar'), (battle, a, d) =
     assert.equal(hit.statusAfterHit, a.status);
 });
 console.log('Spit Up layers, Aura Wheel users and Uproar matched Showdown');
+
+const itemBird = {species: 'Hawlucha', ability: 'Unburden', nature: 'Adamant',
+    evs: {hp: 252, atk: 252}, moves: ['Acrobatics']};
+const iceTusk = {...physical, species: 'Great Tusk', ability: 'Protosynthesis', moves: ['Ice Spinner']};
+const pulseDuck = {...reactionSet('Golduck', 'Damp', 'Water Pulse'), nature: 'Timid', evs: {spa: 252, spe: 252}};
+for (const [item, source, stat] of [
+    ['Snowball', iceTusk, 'atk'], ['Cell Battery', {...boltMouse, moves: ['Thunder Shock']}, 'atk'],
+    ['Absorb Bulb', pulseDuck, 'spa'], ['Luminous Moss', pulseDuck, 'spd'],
+    ['Kee Berry', iceTusk, 'def'], ['Maranga Berry', pulseDuck, 'spd'], ['Enigma Berry', iceTusk],
+    ['Jaboca Berry', iceTusk], ['Rowap Berry', pulseDuck],
+]) {
+    turn({...itemBird, item}, source, (battle, a, d) => {
+        const input = {attacker: combatant(d), defender: combatant(a), move: source.moves[0], forReply: true};
+        const attack = battle.dex.getActiveMove(source.moves[0]);
+        attack.willCrit = false;
+        battle.actions.runMove(attack, d, 1);
+        battle.eachEvent('Update');
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        assert.equal(a.item, '', item);
+        assert.equal(hit.consumedItem, item);
+        assert.ok(hit.outcomes.some(o => o.hp === a.hp && o.consumed && o.attackerHP === d.hp), item);
+        if (stat) {
+            assert.equal(a.boosts[stat], 1, item);
+            assert.deepEqual(hit.itemBoost, {stat, stages: 1});
+        }
+    });
+}
+console.log('9 type- and damage-triggered items matched Showdown on both sides');

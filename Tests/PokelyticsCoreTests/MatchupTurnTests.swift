@@ -1154,6 +1154,77 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(ghost, foe, .review, reply: true, conditions: c)
     }
 
+    private let acrobaticsUser = PokemonSet(species: "Hawlucha", ability: "Unburden", nature: "Adamant",
+                                         evs: Stats(hp: 252, atk: 252), moves: ["Acrobatics"])
+
+    func testTypeTriggeredItemsAreConsumedAndBoostTheRightStat() throws {
+        for (item, species, ability, move, hp, damage) in [
+            ("Snowball", "Great Tusk", "Protosynthesis", "Ice Spinner", 371, "372–438"),
+            ("Cell Battery", "Raichu", "Static", "Thunder Shock", 180, "188–222"),
+            ("Absorb Bulb", "Golduck", "Damp", "Water Pulse", 186, "192–226"),
+            ("Luminous Moss", "Golduck", "Damp", "Water Pulse", 186, "192–226")
+        ] {
+            var bird = acrobaticsUser
+            bird.item = item
+            let ice = move == "Ice Spinner"
+            let foe = PokemonSet(species: species, ability: ability, nature: ice ? "Jolly" : "Timid",
+                                 evs: ice ? physical : Stats(spa: 252, spe: 252), moves: [move])
+            var c = MatchupConditions()
+            c.opponent.hp = hp
+            let hit = try verify(bird, foe, .pass, reply: true, conditions: c)
+            XCTAssertTrue(hit.details.joined().contains(damage), "\(hit.details)")
+            bird.item = ice ? "Cell Battery" : "Snowball"
+            try verify(bird, foe, .fail, reply: true, conditions: c)
+        }
+    }
+
+    func testKeeMarangaAndEnigmaBerriesChangeTheReturnHit() throws {
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Ice Spinner"])
+        let duck = PokemonSet(species: "Golduck", ability: "Damp", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Water Pulse"])
+        for (item, foe, hp) in [("Kee Berry", tusk, 245), ("Maranga Berry", duck, 190), ("Enigma Berry", tusk, 245)] {
+            var bird = acrobaticsUser
+            bird.item = item
+            var c = MatchupConditions()
+            c.opponent.hp = hp
+            let hit = try verify(bird, foe, .pass, reply: true, conditions: c)
+            XCTAssertTrue(hit.details.joined().contains(item + " consumed"))
+            if item == "Enigma Berry" { XCTAssertTrue(hit.details.joined().contains("186–226 HP")) }
+        }
+    }
+
+    func testJabocaAndRowapBerriesHurtTheAttackerOnceBeforeAcrobatics() throws {
+        let tusk = PokemonSet(species: "Great Tusk", ability: "Protosynthesis", nature: "Jolly",
+                              evs: physical, moves: ["Ice Spinner"])
+        let duck = PokemonSet(species: "Golduck", ability: "Damp", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Water Pulse"])
+        for (item, foe, hp) in [("Jaboca Berry", tusk, 290), ("Rowap Berry", duck, 225)] {
+            var bird = acrobaticsUser
+            bird.item = item
+            var c = MatchupConditions()
+            c.opponent.hp = hp
+            try verify(bird, foe, .pass, reply: true, conditions: c)
+            bird.item = item == "Jaboca Berry" ? "Rowap Berry" : "Jaboca Berry"
+            try verify(bird, foe, .fail, reply: true, conditions: c)
+        }
+    }
+
+    func testJabocaCanStopANoncontactMoveWithoutReportingContact() throws {
+        let mouse = PokemonSet(species: "Cinccino", ability: "Skill Link", nature: "Jolly",
+                               evs: physical, moves: ["Bullet Seed"])
+        let slow = PokemonSet(species: "Slowbro", item: "Jaboca Berry", ability: "Regenerator",
+                              nature: "Modest", evs: Stats(hp: 252, spa: 252), moves: ["Surf"])
+        var c = MatchupConditions()
+        c.own.hp = 30
+        c.opponent.hp = 120
+        let result = try verify(mouse, slow, .fail, conditions: c)
+        XCTAssertTrue(result.details.joined().contains("1 hit"))
+        XCTAssertFalse(result.details.joined().contains("Contact"))
+        c.own.hp = 37
+        try verify(mouse, slow, .pass, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

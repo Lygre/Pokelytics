@@ -129,10 +129,10 @@ public struct DamageRange: Codable, Equatable, Sendable {
     public let minimum, maximum, hp, maxHP: Int
     public let protected: Bool
     let rolls: [Int]?
-    let contactHits: Int?
+    let limitedHits: Int?
     let outcomes: [Outcome]?
     let consumedItem: String?
-    let berryBoost, attackerBerryBoost, abilityBoost: StageChange?
+    let itemBoost, attackerBerryBoost, abilityBoost: StageChange?
     let charged: Bool?
     let statusAfterHit: String?
     let fieldChange: FieldChange?
@@ -147,10 +147,10 @@ public struct DamageRange: Codable, Equatable, Sendable {
         self.maxHP = maxHP
         self.protected = protected
         rolls = nil
-        contactHits = nil
+        limitedHits = nil
         outcomes = nil
         consumedItem = nil
-        berryBoost = nil
+        itemBoost = nil
         attackerBerryBoost = nil
         abilityBoost = nil
         charged = nil
@@ -170,7 +170,7 @@ public struct DamageRange: Codable, Equatable, Sendable {
         return "\(minimum)–\(maximum) damage (\(percent)) · \(hp)/\(maxHP) HP → \(remaining) HP" +
             (consumedItem.map { " · \($0) consumed\(sometimes)" } ?? "") +
             (protected ? " · Single-hit protection" : "") +
-            (contactHits.map { " · Contact damage limits the move to \($0) " + ($0 == 1 ? "hit" : "hits") } ?? "")
+            (limitedHits.map { " · Damage to the attacker limits the move to \($0) " + ($0 == 1 ? "hit" : "hits") } ?? "")
     }
 }
 
