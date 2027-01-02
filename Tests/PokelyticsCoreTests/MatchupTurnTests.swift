@@ -1083,6 +1083,36 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(snake, rock, .pass, reply: true, conditions: c)
     }
 
+    func testAngerShellChecksTheHalfHPBoundaryBeforeSitrusRecovery() throws {
+        var crab = PokemonSet(species: "Klawf", item: "Sitrus Berry", ability: "Anger Shell",
+                              nature: "Adamant", evs: physical, moves: ["Stone Edge"])
+        var dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Outrage"])
+        let hit = try verify(crab, dragon, .pass, reply: true)
+        XCTAssertTrue(hit.details.joined().contains("468–552"))
+        crab.item = nil
+        try verify(crab, dragon, .pass, reply: true)
+        dragon.moves = ["Dragon Claw"] // Only the highest roll reaches half HP.
+        try verify(crab, dragon, .fail, reply: true)
+        dragon.moves = ["Ice Spinner"]
+        var c = MatchupConditions()
+        c.own.hp = 140 // Already below half.
+        try verify(crab, dragon, .fail, reply: true, conditions: c)
+    }
+
+    func testBerserkRequiresEveryRelevantRollToBoostTheReturnHit() throws {
+        let bird = PokemonSet(species: "Moltres-Galar", ability: "Berserk", nature: "Modest",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Fiery Wrath"])
+        var dragon = PokemonSet(species: "Dragonite", ability: "Inner Focus", nature: "Jolly",
+                                evs: physical, moves: ["Ice Spinner"])
+        var c = MatchupConditions()
+        c.opponent.hp = 195
+        let hit = try verify(bird, dragon, .pass, reply: true, conditions: c)
+        XCTAssertTrue(hit.details.joined().contains("202–238"))
+        dragon.moves = ["Dragon Claw"]
+        try verify(bird, dragon, .fail, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -182,6 +182,7 @@ extension MatchupEvaluator {
         return outcomes.map { outcome in
             var position = Reply(set: set, conditions: conditions)
             position.conditions.own.hp = outcome.hp
+            outcome.halfHPAbility?.apply(to: &position.conditions.own.boosts)
             if let hp = outcome.attackerHP { position.conditions.opponent.hp = hp }
             position.foeConsumedItem = outcome.attackerConsumed == true
             if outcome.consumed {
@@ -218,6 +219,13 @@ extension MatchupEvaluator {
                 incoming = hit
                 details.append(prefix + request.move + " incoming · " + hit.display)
                 guard hit.survives else { return CheckEvidence(.fail, details) }
+                if let trigger = hit.outcomes?.compactMap(\.halfHPAbility).first {
+                    if trigger == .angerShell, request.defender.item == "Eject Pack" {
+                        return .review(prefix + "Check whether Eject Pack switches the user out after Anger Shell.")
+                    }
+                    let partial = hit.outcomes?.contains { $0.halfHPAbility == nil } == true
+                    details.append(trigger.rawValue + (partial ? " activates on some rolls." : " activates before the reply."))
+                }
                 let move = catalog.resolve(request.move)
                 if ["explosion", "mistyexplosion", "selfdestruct"].contains(move)
                     || hit.outcomes?.contains(where: { $0.attackerHP == 0 }) == true {
@@ -274,7 +282,7 @@ extension MatchupEvaluator {
                                         "closecombat", "headlongrush", "superpower", "makeitrain",
                                         "armorcannon", "dragonascent", "hyperspacefury", "psyshieldbash"].contains(move)
                     || ["weaknesspolicy", "ejectbutton", "redcard"].contains(set.item.map(catalog.resolve) ?? "")
-                    || ["stamina", "weakarmor", "berserk", "angerpoint", "emergencyexit", "wimpout"].contains(catalog.resolve(request.defender.ability))) {
+                    || ["stamina", "weakarmor", "angerpoint", "emergencyexit", "wimpout"].contains(catalog.resolve(request.defender.ability))) {
                     return .review(prefix + "Check the change of state before the reply.")
                 }
                 positions = replies(set, after: hit, conditions: conditions)

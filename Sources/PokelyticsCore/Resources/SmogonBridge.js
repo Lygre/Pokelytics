@@ -187,10 +187,12 @@ function matchupRange(json) {
     let outcomes, consumedItem, attackerBerry;
     const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && protectedHit;
     const balloon = dItem === 'Air Balloon' && hi > 0;
-    if (berry || flatCost || fraction || sash || balloon || input.hpDependentReply) {
+    const threshold = input.forReply && hi > 0 && ['Anger Shell', 'Berserk'].includes(dAbility) &&
+        !(aAbility === 'Sheer Force' && data.secondaries) ? dAbility : undefined;
+    if (berry || flatCost || fraction || sash || balloon || threshold || input.hpDependentReply) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
         if (flatCost || fraction) attackerBerry = hpBerry(aItem, aAbility, dAbility, '', a.maxHP());
-        outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry});
+        outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold});
         if (outcomes.some(o => o.consumed)) consumedItem = dItem;
     }
     if (reaction.heal) {
@@ -349,7 +351,7 @@ function hpBerry(item, ability, source, move, maxHP) {
 
 // Keep one entry per attainable (HP, item) state after each hit. Combining
 // only the extreme rolls misses berries that activate on part of the range.
-function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry}) {
+function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry, threshold}) {
     let states = [{hp: d.curHP(), consumed: false}];
     if (fraction && hits.length !== 1) throw Error('Check the recoil between hits.');
     for (const hit of hits) {
@@ -361,15 +363,21 @@ function resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fract
             for (const roll of rolls) {
                 const damage = Math.min(roll, cap, state.hp);
                 let hp = state.hp - damage;
+                // Anger Shell and Berserk delay healing berries for a single
+                // hit. For multiple hits the berry can heal in between.
+                const beforeRecovery = hp;
                 const eat = berry && !state.consumed && hp > 0 && hp <= berry.threshold && damage > 0;
                 if (eat) hp = Math.min(d.maxHP(), hp + berry.amount);
+                const remaining = hits.length === 1 ? beforeRecovery : hp;
+                const halfHPAbility = d.curHP() > d.maxHP() / 2 && remaining > 0 && remaining <= d.maxHP() / 2
+                    ? threshold : undefined;
                 const consumed = state.consumed || !!eat || (balloon && damage > 0) || (sash && roll > cap);
                 const recoil = fraction ? Math.max(1, Math.round(damage * fraction[0] / fraction[1])) : 0;
                 let left = Math.max(0, a.curHP() - flatCost - recoil);
                 const attackerConsumed = !!attackerBerry && left > 0 && left <= attackerBerry.threshold;
                 if (attackerConsumed) left = Math.min(a.maxHP(), left + attackerBerry.amount);
-                const key = [hp, consumed, left, attackerConsumed].join('/');
-                next.set(key, {hp, consumed, attackerHP: left, attackerConsumed});
+                const key = [hp, consumed, left, attackerConsumed, halfHPAbility].join('/');
+                next.set(key, {hp, consumed, attackerHP: left, attackerConsumed, halfHPAbility});
             }
         }
         states = [...next.values()];

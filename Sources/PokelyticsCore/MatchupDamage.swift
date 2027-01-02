@@ -104,11 +104,26 @@ public struct DamageRange: Codable, Equatable, Sendable {
         }
     }
 
+    enum HalfHPAbility: String, Codable, Sendable {
+        case angerShell = "Anger Shell", berserk = "Berserk"
+
+        func apply(to boosts: inout Stats) {
+            boosts.spa = min(6, boosts.spa + 1)
+            if self == .angerShell {
+                boosts.atk = min(6, boosts.atk + 1)
+                boosts.spe = min(6, boosts.spe + 1)
+                boosts.def = max(-6, boosts.def - 1)
+                boosts.spd = max(-6, boosts.spd - 1)
+            }
+        }
+    }
+
     struct Outcome: Codable, Equatable, Sendable {
         let hp: Int
         let consumed: Bool
         var attackerHP: Int?
         var attackerConsumed: Bool?
+        var halfHPAbility: HalfHPAbility?
     }
 
     public let minimum, maximum, hp, maxHP: Int

@@ -783,3 +783,28 @@ turn({...physical, species: 'Cinderace', ability: 'Blaze', moves: ['Pyro Ball']}
         assert.equal(d.hp, 0);
     });
 console.log('Pyro Ball thawed its user before damage');
+
+const crab = {species: 'Klawf', ability: 'Anger Shell', nature: 'Adamant', evs: {atk: 252, spe: 252}, moves: ['Stone Edge']};
+const berserkBird = {species: 'Moltres-Galar', ability: 'Berserk', nature: 'Modest', evs: {spa: 252, spe: 252}, moves: ['Fiery Wrath']};
+for (const [user, move] of [[{...crab, item: 'Sitrus Berry'}, 'Outrage'], [crab, 'Dragon Claw'],
+    [berserkBird, 'Ice Spinner'], [berserkBird, 'Dragon Claw']]) {
+    for (const roll of [0, 15]) {
+        turn(user, {...physical, species: 'Dragonite', ability: 'Inner Focus', moves: [move]}, (battle, a, d) => {
+            const input = {attacker: combatant(d), defender: combatant(a), move, forReply: true};
+            const attack = battle.dex.getActiveMove(move);
+            attack.willCrit = false;
+            battle.randomizer = value => Math.floor(value * (100 - roll) / 100);
+            battle.actions.runMove(attack, d, 1);
+            battle.eachEvent('Update'); // Allow the berry that waited for Anger Shell.
+            const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+            const state = hit.outcomes?.find(o => o.hp === a.hp && o.consumed === !!a.lastItem);
+            assert.ok(state, user.ability + ' HP and held item');
+            assert.equal(state.halfHPAbility, a.boosts.spa ? user.ability : undefined, move);
+            if (user.ability === 'Anger Shell') {
+                assert.deepEqual([a.boosts.atk, a.boosts.spe, a.boosts.def, a.boosts.spd],
+                    a.boosts.spa ? [1, 1, -1, -1] : [0, 0, 0, 0]);
+            }
+        });
+    }
+}
+console.log('Anger Shell and Berserk activated on the same rolls as Showdown');
