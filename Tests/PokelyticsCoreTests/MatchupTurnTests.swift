@@ -751,6 +751,39 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(mushroom, rabbit, .pass, reply: true, conditions: c)
     }
 
+    func testDoubleShockRequiresElectricTypingAtTheTimeOfTheMove() throws {
+        let dragon = PokemonSet(species: "Dragonite", ability: "Multiscale", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Earthquake"])
+        var mouse = PokemonSet(species: "Pawmot", ability: "Natural Cure", nature: "Jolly",
+                               evs: physical, teraType: .water, moves: ["Double Shock"])
+        var c = MatchupConditions()
+        c.own.hp = 50
+        c.opponent.hp = 100
+        c.opponent.tera = true
+        try verify(dragon, mouse, .pass, reply: true, conditions: c)
+        mouse.teraType = .electric
+        try verify(dragon, mouse, .fail, reply: true, conditions: c)
+        let painter = PokemonSet(species: "Smeargle", ability: "Own Tempo", nature: "Jolly",
+                                 evs: physical, moves: ["Double Shock"])
+        _ = try incoming(dragon, painter, hp: 10, expected: .pass)
+    }
+
+    func testOnlyASuccessfulNonTeraDoubleShockRemovesTheElectricWeakness() throws {
+        let dragon = PokemonSet(species: "Dragonite", ability: "Multiscale", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Earthquake"])
+        let mouse = PokemonSet(species: "Pawmot", ability: "Natural Cure", nature: "Jolly",
+                               evs: physical, teraType: .electric, moves: ["Double Shock"])
+        let plain = try verify(dragon, mouse, .fail, reply: true)
+        XCTAssertTrue(plain.details.joined().contains("164–194"))
+        var c = MatchupConditions()
+        c.opponent.tera = true
+        try verify(dragon, mouse, .pass, reply: true, conditions: c)
+        let immune = PokemonSet(species: "Flygon", ability: "Levitate", nature: "Adamant",
+                                evs: Stats(hp: 252, atk: 252), moves: ["Earthquake"])
+        let resisted = try verify(immune, mouse, .pass, reply: true)
+        XCTAssertFalse(resisted.details.joined().contains("became Fighting"))
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])

@@ -570,3 +570,29 @@ for (const [item, remaining] of [['Apicot Berry', 11], ['Liechi Berry', 0]]) {
     });
 }
 console.log('Rocky Helmet triggered the attacker’s pinch berry before Pollen Puff');
+
+const quakeDragon = {species: 'Dragonite', nature: 'Adamant', ability: 'Multiscale',
+    evs: {hp: 252, atk: 252}, moves: ['Earthquake']};
+for (const [tera, dragonHP, mouseHP] of [[null, 290, 99], ['Water', 386, 113], ['Electric', 258, 0]]) {
+    const mouse = {...physical, species: 'Pawmot', ability: 'Natural Cure',
+        moves: ['Double Shock'], teraType: tera || 'Electric'};
+    turn(quakeDragon, mouse, (battle, a, d) => {
+        const attacker = combatant(d);
+        if (tera) {
+            battle.actions.terastallize(d);
+            attacker.tera = d.terastallized;
+        }
+        const input = {attacker, defender: combatant(a), move: 'Double Shock', forReply: true};
+        const hit = JSON.parse(context.matchupRange(JSON.stringify(input)));
+        battle.actions.runMove('Double Shock', d, 1);
+        assert.equal(a.hp, dragonHP);
+        assert.ok(a.maxhp - a.hp >= hit.minimum && a.maxhp - a.hp <= hit.maximum);
+        assert.equal(hit.attackerType, tera ? undefined : 'Fighting');
+        const reply = {attacker: combatant(a), defender: attacker, move: 'Earthquake', defenderType: hit.attackerType};
+        const range = JSON.parse(context.matchupRange(JSON.stringify(reply)));
+        battle.actions.runMove('Earthquake', a, 1);
+        assert.equal(d.hp, mouseHP);
+        assert.ok(d.hp >= Math.max(0, d.maxhp - range.maximum) && d.hp <= Math.max(0, d.maxhp - range.minimum));
+    });
+}
+console.log('Double Shock checked the user’s current type and only removed Electric after a successful non-Tera hit');

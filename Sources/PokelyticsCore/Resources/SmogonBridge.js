@@ -42,6 +42,12 @@ function matchupRange(json) {
     const a = build(input.attacker, undefined, input.attackerAbilityOn), d = build(input.defender, input.defenderType);
     const data = lookup(gen.moves, input.move);
     if (data.category === 'Status') throw Error("Choose a damaging move.");
+    const shock = data.name === 'Double Shock';
+    // This check uses current typing, even though a Tera user can still
+    // receive the original type's STAB on ordinary attacks.
+    if (shock && !a.hasType('Electric')) {
+        return JSON.stringify({minimum: 0, maximum: 0, hp: d.curHP(), maxHP: d.maxHP(), protected: false});
+    }
     if (d.ability === 'Disguise' || (d.ability === 'Ice Face' && data.category === 'Physical')) {
         throw Error('Check whether ' + d.ability + ' can absorb this hit.');
     }
@@ -86,7 +92,7 @@ function matchupRange(json) {
     const result = calc.calculate(gen, a, d, move, field);
     // Contact damage happens after each successful hit. Rough Skin and
     // Iron Barbs stack with Rocky Helmet, rounding independently.
-    const attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
+    let attackerType = !a.teraType && ['Protean', 'Libero'].includes(aAbility)
         ? result.move.type : undefined;
     const contact = move.flags.contact && !['Long Reach', 'Magic Guard'].includes(aAbility)
         && aItem !== 'Protective Pads' && !(move.flags.punch && aItem === 'Punching Glove');
@@ -103,6 +109,9 @@ function matchupRange(json) {
         }
     }
     let [lo, hi] = result.range();
+    if (shock && !a.teraType && hi > 0) {
+        attackerType = a.types.find(type => type !== 'Electric');
+    }
     const absorbedBy = hi === 0 && result.move.type === 'Fire' && result.defender.ability === 'Flash Fire'
         ? 'Flash Fire' : undefined;
     let raw = Array.isArray(result.damage) ? result.damage : [result.damage];
