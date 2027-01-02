@@ -151,6 +151,60 @@ final class TeamAnalysisJourneyTests: BuilderCase {
     func testAnalysisAtFive() throws { try edit(5) }
     func testAnalysisAtSix() throws { try edit(6) }
 
+    func testGlimmoraNatureUpdatesSpeedBenchmarkAndUndoRestoresIt() throws {
+        let url = try XCTUnwrap(Bundle(for: BuilderCase.self).url(
+            forResource: "core-screens-ho-a", withExtension: "txt", subdirectory: "SmogonCores"))
+        start()
+        importRoster(try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))
+        let original = try exported()
+
+        // The pinned Showdown sets straddle 285. Leaving Coverage clears the manual benchmark.
+        func checkSpeed(glimmora: Int, earlier: Int) throws {
+            tab("Coverage")
+            choose("analysis-speed", .report, up: true)
+            try checkRows("speed-member-", ["deoxysspeed": "504", "glimmora": String(glimmora)])
+            let field = visible("speed-benchmark", .report, up: true)
+            replaceText(field, with: "285")
+            checkText(field, "285")
+            let count = "\(earlier) teammates strictly outspeed."
+            #if os(macOS)
+            // AppKit exposes the heading in the outline snapshot, outside
+            // the list of addressable static texts.
+            let result = app.staticTexts.matching(NSPredicate(format: "value == %@", count)).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 10), count)
+            func hasHeading(_ row: any XCUIElementSnapshot) -> Bool {
+                row.label == "Benchmark · 285" || row.title == "Benchmark · 285"
+                    || row.children.contains(where: hasHeading)
+            }
+            XCTAssertTrue(hasHeading(try app.snapshot()), "Benchmark · 285")
+            #else
+            XCTAssertTrue(app.staticTexts["Benchmark · 285"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts[count].firstMatch.waitForExistence(timeout: 10), count)
+            #endif
+            #if os(iOS)
+            // The number pad can obscure the tab bar on a compact phone.
+            let builder = app.buttons["Builder"].firstMatch
+            if !builder.exists || !builder.isHittable {
+                let back = app.buttons["BackButton"].firstMatch
+                press(back.exists ? back : app.navigationBars.buttons.firstMatch)
+            }
+            #endif
+            tab("Builder")
+        }
+
+        try checkSpeed(glimmora: 298, earlier: 2)
+        choose("member-glimmora", .roster, up: true)
+        pickMenu("editor-nature", "Modest")
+        roster()
+        // Both members start Timid. Only the second set should change.
+        let nature = try XCTUnwrap(original.range(of: "Timid Nature", options: .backwards))
+        XCTAssertEqual(try exported(), original.replacingCharacters(in: nature, with: "Modest Nature"))
+        try checkSpeed(glimmora: 271, earlier: 1)
+        undo()
+        try checkSpeed(glimmora: 298, earlier: 2)
+        XCTAssertEqual(try exported(), original)
+    }
+
     func testFullTeamSwapChangesGroundWeakness() throws {
         start()
         let original = try fixture(6)

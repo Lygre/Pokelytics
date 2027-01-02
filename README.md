@@ -229,7 +229,9 @@ The shared UI journeys live in `SharedUITests/`. `Tools/BuilderReferences.cjs` r
 
 [SV OU Good Cores, post 2](https://www.smogon.com/forums/threads/sv-ou-good-cores.3732908/#post-9899282) supplies the 18 featured cores and archived Standard Rain. The [fixture index](Fixtures/SmogonCores/index.json) records the individual PokéPaste links, selections, support goals and feature coverage. All inputs are local to the tests. Each named Showdown fixture imports only the starting two or three members. The completed teams are produced during the run.
 
-The Swift package tests exercise all **36 variants** on every run. Each imports the core, uses live recommendations or a verified partner, finishes the six under the selected constraints, and checks legality in the app and ordered reimport. Run just that test with `swift test --filter SmogonCoreTests`. The separate Node fixture check uses pinned Pokémon Showdown.
+The Swift package tests run **72 cases** across 36 starting builds. Each build starts fresh twice. One route adds the final pair together. The other protects an exact favorite, adds the fifth member and searches for the sixth with the same goals. Each checks the previews, intermediate analysis, original core, completed team, legality and ordered reimport. The two routes can produce different valid teams. Run `swift test --filter SmogonCoreTests` for these cases and the Rain, Sand and Hazard Stack regressions. The separate Node fixture check uses pinned Pokémon Showdown.
+
+Use a short UI test when an edit changes a visible result. For example, the shared Glimmora test changes Timid to Modest and undoes it. It checks Speed 298 → 271 → 298 and the count above 285 on the original two-member team. Leaving Coverage clears the temporary benchmark, so the test enters it on each visit.
 
 The regular UI suites run **three focused journeys** across the three platforms. Each imports the fixture, builds to six, compares the ordered sets with the previews, switches away from a named save, relaunches, reopens it and reimports the export.
 
@@ -244,12 +246,34 @@ Run just these journeys locally, one destination at a time. Keep the Mac desktop
 ```sh
 Tools/Catalog/prepare-validator.sh
 node Tools/check-smogon-cores.cjs --fixture
-node --test Tools/check-smogon-cores.test.cjs
+node --test Tools/check-smogon-cores.test.cjs Tools/extended-cores.test.cjs
 export POKELYTICS_DERIVED_DATA="$(mktemp -d "${TMPDIR:-/tmp}/PokelyticsCores.XXXXXXXX")"
 Tools/run-journeys.sh Mac focused-cores
 Tools/test-simulator.sh iPhone focused-cores
 Tools/test-simulator.sh iPad focused-cores
 ```
+
+#### Manual pre-release check
+
+1. In **Verify rebuild**, choose the candidate branch, leave `all_smogon_cores` unchecked and set `extended_round` to **1**, **2** or **3**. Start with 1 and advance one round for each subsequent check. Reuse the same round for a rerun. The default `off` keeps normal PR and manual coverage.
+2. Check that each platform ran its assigned A and B journeys. Each full journey must pass XCTest and independent export validation. Inspect the job summary or `extended-cores.md`, then use `smogon-cores.json` and the XCTest bundle to investigate failures.
+3. Record the commit and round with the release notes for testing. Compare per-case UI time separately from xcodebuild wall time (which includes those tests), CI setup and the Swift package test log.
+
+| Round | Mac | iPhone | iPad |
+| --- | --- | --- | --- |
+| 1 | Hazard Stack A + Grassy Terrain BO B | Torn & Hatt A + Weezing-G FWG B | Blimax A + BlissDozo B |
+| 2 | Blimax A + BlissDozo B | Hazard Stack A + Grassy Terrain BO B | Torn & Hatt A + Weezing-G FWG B |
+| 3 | Torn & Hatt A + Weezing-G FWG B | Blimax A + BlissDozo B | Hazard Stack A + Grassy Terrain BO B |
+
+For a local round, prepare the validator as above and use the same round on each destination. Leave `POKELYTICS_CORE_IDS` unset.
+
+```sh
+POKELYTICS_CORE_ROUND=1 Tools/run-journeys.sh Mac extended-cores
+POKELYTICS_CORE_ROUND=1 Tools/test-simulator.sh iPhone extended-cores
+POKELYTICS_CORE_ROUND=1 Tools/test-simulator.sh iPad extended-cores
+```
+
+The [rotation](Tools/extended-cores.cjs) covers all 25 declared feature categories across six journeys per round. Three rounds exercise all 18 selected fixture and platform combinations. The [selection tests](Tools/extended-cores.test.cjs) check the assignments and feature list. When adding a feature, give it representative coverage or document and test a dedicated regression alongside the selection check. Keep competitive data in the fixture index and device assignments for these rounds in the rotation.
 
 #### Optional full matrix
 

@@ -79,7 +79,19 @@ final class SmogonCoreJourneyTests: BuilderCase {
             }
             return copy
         }
-        press(find("exchange"))
+        // A restored 1220-point window can place the toolbar outside a small CI display.
+        // The empty roster has its own import action. A saved six can also open
+        // the same sheet via Export and switch the segmented picker to Import.
+        let startImport = find("start-import")
+        let toolbar = find("exchange")
+        if startImport.exists {
+            press(startImport)
+        } else if toolbar.exists && toolbar.isHittable {
+            press(toolbar)
+        } else {
+            app.typeKey("e", modifierFlags: [.command, .shift])
+            press(app.sheets.radioButtons["Import"].firstMatch)
+        }
         press(find("exchange-text"))
         board.clearContents()
         XCTAssertTrue(board.setString(text, forType: .string))
