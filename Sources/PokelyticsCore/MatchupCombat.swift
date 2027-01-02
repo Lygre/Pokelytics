@@ -135,6 +135,11 @@ extension MatchupEvaluator {
                 var request = try DamageRequest(attacker: foe, defender: set, move: rule.incomingMove,
                                                 conditions: conditions, incoming: true, catalog: catalog)
                 request.forReply = true
+                // A power curve and a threshold ability (Eruption and
+                // Blaze, for example) can put the worst roll in the middle.
+                request.hpDependentReply = set.moves.contains {
+                    ["eruption", "waterspout", "dragonenergy", "flail", "reversal"].contains(catalog.resolve($0))
+                }
                 let hit = try damage.range(request)
                 incoming = hit
                 details.append(prefix + request.move + " incoming · " + hit.display)

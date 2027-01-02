@@ -143,7 +143,7 @@ function matchupRange(json) {
     let outcomes, consumedItem;
     const sash = dItem === 'Focus Sash' && result.defender.ability !== 'Sturdy' && hi > cap;
     const balloon = dItem === 'Air Balloon' && hi > 0;
-    if (berry || flatCost || fraction || sash || balloon) {
+    if (berry || flatCost || fraction || sash || balloon || input.hpDependentReply) {
         const hits = Array.isArray(raw[0]) ? raw : [raw];
         const attackerBerry = (flatCost || fraction) && recoveryBerry(aItem, aAbility, dAbility, '', a.maxHP());
         outcomes = resolveOutcomes(hits, a, d, {berry, sash, balloon, cap, flatCost, fraction, attackerBerry});

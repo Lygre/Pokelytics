@@ -54,6 +54,7 @@ public struct DamageRequest: Encodable, Hashable, Sendable {
     // Transient type for a return hit. The saved opponent stays unchanged.
     var defenderType: String?
     var forReply = false
+    var hpDependentReply = false
     var damagedEarlier = false
     var attackerAbilityOn = false
     let priority: Int?

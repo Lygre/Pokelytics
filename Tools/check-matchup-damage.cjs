@@ -370,3 +370,30 @@ for (const [source, target, startHP] of [
     });
 }
 console.log('Crash damage, contact healing, Focus Sash and Air Balloon matched Showdown');
+
+// Eruption gets weaker as HP drops until Blaze activates. The worst reply
+// can come from a middle roll, just above one third of the user's max HP.
+const eruption = {...fast, species: 'Typhlosion', ability: 'Blaze', moves: ['Eruption']};
+const specter = {...fast, species: 'Dragapult', ability: 'Infiltrator', moves: ['Shadow Ball']};
+turn(specter, eruption, (battle, a, d) => {
+    d.hp = 236;
+    const input = {attacker: combatant(a), defender: combatant(d), move: 'Shadow Ball',
+        forReply: true, hpDependentReply: true};
+    const result = JSON.parse(context.matchupRange(JSON.stringify(input)));
+    const randomizer = battle.randomizer;
+    const points = new Map();
+    for (let i = 0; i < 16; ++i) {
+        d.hp = 236;
+        const shadow = battle.dex.getActiveMove('Shadow Ball');
+        const lava = battle.dex.getActiveMove('Eruption');
+        shadow.willCrit = lava.willCrit = false;
+        battle.randomizer = damage => randomizer.call({trunc: battle.trunc, random() { return i; }}, damage);
+        d.hp -= battle.actions.getDamage(a, d, shadow, true);
+        battle.randomizer = damage => randomizer.call({trunc: battle.trunc, random() { return 15; }}, damage);
+        points.set(d.hp, battle.actions.getDamage(d, a, lava, true));
+    }
+    assert.deepEqual([points.get(110), points.get(100), points.get(88)], [51, 46, 60]);
+    assert.equal(Math.min(...points.values()), 46);
+    assert.deepEqual(new Set(result.outcomes.map(o => o.hp)), new Set(points.keys()));
+});
+console.log('All attainable HP totals matched around the Blaze threshold');

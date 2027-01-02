@@ -392,6 +392,31 @@ final class MatchupTurnTests: AnalysisTestCase {
         try verify(bird, tusk, .fail, reply: true, conditions: c)
     }
 
+    func testEruptionMinimumCanOccurBetweenTheStrongestAndWeakestIncomingRolls() throws {
+        let fire = PokemonSet(species: "Typhlosion", ability: "Blaze", nature: "Timid",
+                              evs: Stats(spa: 252, spe: 252), moves: ["Eruption"])
+        var foe = PokemonSet(species: "Dragapult", ability: "Infiltrator", nature: "Timid",
+                             evs: Stats(spa: 252, spe: 252), moves: ["Shadow Ball"])
+        var c = MatchupConditions()
+        // Shadow Ball leaves 88–110 HP. Eruption deals at least 60 or 51
+        // at the two endpoints, but only 46 at 100 HP just before Blaze.
+        c.own.hp = 236
+        c.opponent.hp = 50
+        try verify(fire, foe, .fail, reply: true, conditions: c)
+        c.opponent.hp = 47
+        let result = try verify(fire, foe, .fail, reply: true, conditions: c)
+        XCTAssertTrue(result.details.joined().contains("46–"), "\(result.details)")
+        c.opponent.hp = 46
+        try verify(fire, foe, .pass, reply: true, conditions: c)
+        foe.moves = ["Dragon Darts"]
+        foe.nature = "Hasty"
+        c.own.hp = 270 // Two 85 HP hits reach the same threshold.
+        c.opponent.hp = 50
+        try verify(fire, foe, .fail, reply: true, conditions: c)
+        c.opponent.hp = 46
+        try verify(fire, foe, .pass, reply: true, conditions: c)
+    }
+
     func testAbilityShieldPreservesSturdyAgainstMoldBreakerAtFullHP() throws {
         var drill = PokemonSet(species: "Excadrill", item: "Choice Band", ability: "Mold Breaker",
                                nature: "Adamant", evs: physical, moves: ["Earthquake"])
